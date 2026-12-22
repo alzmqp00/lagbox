@@ -1,0 +1,82 @@
+# lagbox
+
+Your computer is slow. This tells you why, in one sentence.
+
+```
+$ lagbox
+
+  Your computer is out of memory.
+
+  llama-server holds 8.1 GB of 16 GB. Windows has to use the disk as
+  extra memory, which is many times slower.
+
+  Close llama-server. That gives back up to 8.1 GB.
+
+  memory free            212 MB of 16 GB   normal: over 10 %
+  read back from disk    2400 pages/s      normal: near 0
+```
+
+And when the lag is already over:
+
+```
+$ lagbox back 10m
+
+  17:20, for 30 seconds
+
+  ffmpeg was using your whole processor.
+
+  It kept 11 of 16 cores busy, so everything else got what was left.
+```
+
+For the second one, leave `lagbox record` running. It works like the black box
+in a plane: it keeps the last day and throws away the rest.
+
+## Why
+
+A program filled the memory of my laptop until almost nothing worked. Task
+Manager had all the numbers and none of the answer. Finding the culprit took
+several commands and knowing what "commit charge" means. That should be one word.
+
+## What it can tell apart
+
+- memory is full and spills onto the disk
+- the disk cannot keep up
+- one program takes the whole processor
+- many programs share it
+- the processor was slowed down by heat or power saving
+- the computer is fine, but one program is stuck on a single core
+- nothing is overloaded, so look at the network
+
+If the numbers do not point anywhere, it says that. A wrong culprit is worse than
+none, and every answer shows the numbers behind it.
+
+## What it will not do
+
+- **Use the network.** There is no networking code in the program. A test fails if
+  somebody adds it.
+- **Change anything.** It closes nothing and deletes nothing except its own record.
+- **Ask for administrator rights.**
+- **Remember private things.** The record holds program names and numbers. No
+  command lines, window titles or file names. It stays below 20 MB on your
+  computer, and `lagbox forget` removes it.
+
+It is written in Go with the standard library only, so there is no other code to trust.
+
+## How well does it work?
+
+`test/induce` makes a computer slow on purpose, in random order, and lagbox has to
+name the cause without being told. The first version got 4 of 8. The current one gets
+8 of 8 on the one Windows laptop it was tried on: full processor, one full core, busy
+disk, and nothing at all. Memory, heat and other computers are still to come.
+
+Recording costs about 0.1 % of one core and 22 MB of memory.
+
+## Status
+
+Windows works. Linux is written but has not been tested on a real machine yet.
+macOS is being worked on.
+
+    go build ./cmd/lagbox
+
+If it blames the wrong program, please open an issue with the output of
+`lagbox -json`. Those reports are the most useful thing you can send.
