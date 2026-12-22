@@ -1,4 +1,7 @@
-package window
+// Package example invents a day for the tests and the pictures, so that they show nothing
+// of anybody's computer. Every lag in it uses numbers that were measured. It is not part
+// of the program.
+package example
 
 import (
 	"math"
@@ -8,9 +11,6 @@ import (
 	"github.com/alzmqp00/lagbox/internal/recorder"
 	"github.com/alzmqp00/lagbox/internal/sample"
 )
-
-// The day in the pictures is invented, so that they show nothing of anybody's computer.
-// Every lag in it uses numbers that were measured in the tests.
 
 const gb = 1 << 30
 
@@ -46,8 +46,8 @@ var lags = []lag{
 	}},
 }
 
-// writeDay writes the example into a folder.
-func writeDay(folder string) error {
+// WriteDay writes the example into a folder. It ends now.
+func WriteDay(folder string) error {
 	box, err := recorder.Open(folder)
 	if err != nil {
 		return err

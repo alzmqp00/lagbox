@@ -11,6 +11,7 @@ var chinese = Language{
   lagbox back 10m     顯示最近十分鐘發生的狀況
   lagbox at 14:32     顯示該時間前後發生的狀況
   lagbox events       Windows 記錄的過熱、當機與磁碟錯誤
+  lagbox live         在終端機中即時查看圖表與狀況
   lagbox forget       刪除紀錄
   lagbox window       開啟視窗（Windows，與雙擊程式相同）
   lagbox language     列出可用的語言；lagbox language en 會改用英文

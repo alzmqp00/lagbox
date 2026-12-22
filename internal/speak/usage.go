@@ -8,6 +8,7 @@ const usage = `lagbox explains why a computer is slow.
   lagbox back 10m     show what happened in the last ten minutes
   lagbox at 14:32     show what happened around that time
   lagbox events       overheating, crashes and disk errors recorded by Windows
+  lagbox live         watch the computer in the terminal, with graphs and events
   lagbox forget       delete the record
   lagbox window       open the window (Windows; the same as a double click)
   lagbox language     list the languages; "lagbox language de" chooses one

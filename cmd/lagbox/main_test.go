@@ -17,26 +17,6 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-func TestLinesFitTheScreen(t *testing.T) {
-	for text, limit := range map[string]int{
-		"Node.js 佔了 968 MB 裡的 844 MB。Linux 只好拿磁碟來頂替，速度慢了很多倍。下次再發生時，關掉它。": 30,
-		"a program that nobody can stop from talking about itself":       20,
-	} {
-		lines := wrap(text, limit)
-		for _, line := range lines {
-			if width(line) > limit+2 || strings.HasPrefix(line, "，") || strings.HasPrefix(line, "。") || strings.HasPrefix(line, " ") {
-				t.Errorf("%q in %q", line, lines)
-			}
-		}
-		if strings.ReplaceAll(strings.Join(lines, ""), " ", "") != strings.ReplaceAll(text, " ", "") {
-			t.Errorf("something is lost: %q", lines)
-		}
-	}
-	if got := width("可用 a"); got != 6 {
-		t.Errorf("width %d", got)
-	}
-}
-
 func TestClockMeansTheLastTime(t *testing.T) {
 	now := time.Date(2026, 12, 22, 9, 15, 0, 0, time.UTC)
 	for text, want := range map[string]time.Time{"09:10": now.Add(-5 * time.Minute), "14:32": time.Date(2026, 12, 21, 14, 32, 0, 0, time.UTC)} {

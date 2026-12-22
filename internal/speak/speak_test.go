@@ -197,7 +197,7 @@ func TestEveryLanguageIsComplete(t *testing.T) {
 				t.Errorf("%s: no name for %q", tag, english)
 			}
 		}
-		for _, command := range []string{"record", "back 10m", "at 14:32", "events", "forget", "window", "language", "startup", "-json", "-lang", "-version"} {
+		for _, command := range []string{"record", "back 10m", "at 14:32", "events", "live", "forget", "window", "language", "startup", "-json", "-lang", "-version"} {
 			if !strings.Contains(l.usage, command) {
 				t.Errorf("%s: the help does not explain %q", tag, command)
 			}

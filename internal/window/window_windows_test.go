@@ -13,6 +13,7 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/alzmqp00/lagbox/internal/example"
 	"github.com/alzmqp00/lagbox/internal/settings"
 	"github.com/alzmqp00/lagbox/internal/speak"
 	"github.com/alzmqp00/lagbox/internal/watch"
@@ -35,7 +36,7 @@ func TestTheWindow(t *testing.T) {
 	pictures := os.Getenv("LAGBOX_PICTURES")
 	folder := t.TempDir()
 	className = "lagbox-test"
-	if err := writeDay(folder); err != nil {
+	if err := example.WriteDay(folder); err != nil {
 		t.Fatal(err)
 	}
 	settings.Save(folder, settings.Settings{Language: "zh-TW"})

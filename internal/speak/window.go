@@ -43,6 +43,11 @@ func init() {
 		"Memory latency": "記憶體延遲", "Disk active time": "磁碟使用中時間", "Disk response time": "磁碟回應時間", "Disk transfer (read / write)": "磁碟傳輸（讀取 / 寫入）", "Disk temperature": "磁碟溫度",
 		"Free space on the system disk": "系統磁碟可用空間", "Graphics load": "顯示卡使用率", "Graphics memory": "顯示卡記憶體", "Graphics temperature": "顯示卡溫度", "Packets sent again": "重新傳送的封包",
 
+		// the live view in the terminal; these stand in one line at the bottom
+		"Select": "選取", "Back": "返回", "Check": "檢查", "Period": "期間", "View": "檢視", "Quit": "結束",
+		"No slowdown has been recorded. Keep lagbox running, and return after the next slowdown.": "尚未記錄到變慢的狀況。請讓 lagbox 繼續執行，下次電腦變慢後再回來查看。",
+		"The terminal window is too small.": "終端機視窗太小。", "This command needs a terminal.": "此指令必須在終端機中執行。",
+
 		"lagbox now answers in English.": "lagbox 之後會使用繁體中文。",
 	} {
 		chinese.words[english] = other

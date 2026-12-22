@@ -14,12 +14,15 @@ import (
 	"time"
 
 	"github.com/alzmqp00/lagbox/internal/diagnose"
+	"github.com/alzmqp00/lagbox/internal/live"
 	"github.com/alzmqp00/lagbox/internal/look"
 	"github.com/alzmqp00/lagbox/internal/notes"
 	"github.com/alzmqp00/lagbox/internal/recorder"
 	"github.com/alzmqp00/lagbox/internal/sample"
 	"github.com/alzmqp00/lagbox/internal/settings"
 	"github.com/alzmqp00/lagbox/internal/speak"
+	"github.com/alzmqp00/lagbox/internal/term"
+	"github.com/alzmqp00/lagbox/internal/view"
 	"github.com/alzmqp00/lagbox/internal/window"
 )
 
@@ -141,6 +144,11 @@ func run(args []string, w io.Writer) error {
 			return noFolder
 		}
 		return window.Run(folder, version, *hidden)
+	case "live":
+		if noFolder != nil {
+			return noFolder
+		}
+		return live.Run(folder, view.Text{Language: language}, wanted())
 	case "language":
 		if noFolder != nil {
 			return noFolder
@@ -253,7 +261,7 @@ func past(w io.Writer, folder string, from, to time.Time, asJSON bool) error {
 			hidden = language.Words("If something felt slow, the cause may have been the network or the program itself. These cannot be checked here.")
 		}
 		fmt.Fprintf(w, language.Words("\n  Nothing was overloaded between %s and %s.\n\n"), hour(seen[0].Time), hour(seen[len(seen)-1].Time))
-		for _, line := range wrap(hidden, 68) {
+		for _, line := range term.Wrap(hidden, 68) {
 			fmt.Fprintf(w, "  %s\n", line)
 		}
 		fmt.Fprintln(w)
@@ -310,7 +318,7 @@ func events(w io.Writer, asJSON bool) error {
 	}
 	fmt.Fprintf(w, "\n  %s\n\n", bold(language.Words("Recorded by Windows in the last three months")))
 	for _, n := range found {
-		lines := wrap(language.Sentence(n.Text), 54)
+		lines := term.Wrap(language.Sentence(n.Text), 54)
 		if n.Count > 1 && n.Kind != notes.Crash && n.Kind != notes.Hang {
 			lines = append(lines, faint(fmt.Sprintf(language.Words("%d times since %s"), n.Count, n.First.Local().Format("2006-01-02"))))
 		}
@@ -368,7 +376,7 @@ func now(w io.Writer, folder string, seconds int, asJSON bool) error {
 	case n := <-noted:
 		if n.ok {
 			text := fmt.Sprintf(language.Words("%s, recorded by Windows: %s"), n.Time.Local().Format("2006-01-02 15:04"), language.Sentence(n.Text))
-			for _, line := range wrap(text, 68) {
+			for _, line := range term.Wrap(text, 68) {
 				fmt.Fprintf(w, "  %s\n", line)
 			}
 			fmt.Fprintf(w, "  %s\n\n", faint(language.Words("See also: lagbox events")))
@@ -382,7 +390,7 @@ func print(w io.Writer, verdicts []diagnose.Verdict) {
 	v := verdicts[0]
 	fmt.Fprintf(w, "\n  %s\n\n", bold(language.Sentence(v.Headline)))
 	for _, text := range []string{v.Because, v.Advice} {
-		for _, line := range wrap(language.Sentence(text), 68) {
+		for _, line := range term.Wrap(language.Sentence(text), 68) {
 			fmt.Fprintf(w, "  %s\n", line)
 		}
 		fmt.Fprintln(w)
@@ -392,13 +400,12 @@ func print(w io.Writer, verdicts []diagnose.Verdict) {
 	for _, f := range v.Facts {
 		f = language.Fact(f)
 		facts = append(facts, f)
-		name, value = max(name, width(f.Name)), max(value, width(f.Value))
+		name, value = max(name, term.Width(f.Name)), max(value, term.Width(f.Value))
 	}
-	pad := func(text string, to int) string { return text + strings.Repeat(" ", max(to-width(text), 0)) }
 	for _, f := range facts {
-		line := pad(f.Name, name) + "   " + f.Value
+		line := term.Pad(f.Name, name) + "   " + f.Value
 		if f.Normal != "" {
-			line = pad(f.Name, name) + "   " + pad(f.Value, value) + "   " + faint(language.Words("normal: ")+f.Normal)
+			line = term.Pad(f.Name, name) + "   " + term.Pad(f.Value, value) + "   " + faint(language.Words("normal: ")+f.Normal)
 		}
 		fmt.Fprintf(w, "  %s\n", line)
 	}
@@ -406,57 +413,4 @@ func print(w io.Writer, verdicts []diagnose.Verdict) {
 		fmt.Fprintf(w, language.Words("\n  Also: %s\n"), language.Sentence(other.Headline))
 	}
 	fmt.Fprintln(w)
-}
-
-// width is the space that a text takes on a screen. Chinese characters take two places.
-func width(text string) int {
-	n := 0
-	for _, r := range text {
-		n++
-		if wide(r) {
-			n++
-		}
-	}
-	return n
-}
-
-func wide(r rune) bool { return r >= 0x2e80 && r <= 0xffef || r >= 0x20000 }
-
-// wrap breaks a text into lines, between words or between Chinese characters.
-func wrap(text string, limit int) []string {
-	var lines []string
-	line, used := "", 0
-	add := func(word string, space bool) {
-		if space && line != "" {
-			word = " " + word
-		}
-		if line != "" && used+width(word) > limit {
-			lines = append(lines, line)
-			line, used, word = "", 0, strings.TrimLeft(word, " ")
-		}
-		line, used = line+word, used+width(word)
-	}
-	for _, word := range strings.Fields(text) {
-		space, narrow := true, ""
-		for _, r := range word {
-			if !wide(r) {
-				narrow += string(r)
-				continue
-			}
-			if narrow != "" {
-				add(narrow, space)
-				space, narrow = false, ""
-			}
-			if strings.ContainsRune("，。、；：）！？", r) && line != "" {
-				line, used = line+string(r), used+2 // these never begin a line
-			} else {
-				add(string(r), space)
-			}
-			space = false
-		}
-		if narrow != "" {
-			add(narrow, space)
-		}
-	}
-	return append(lines, line)
 }

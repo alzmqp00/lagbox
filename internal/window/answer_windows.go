@@ -1,21 +1,18 @@
 package window
 
 import (
-	"fmt"
-
-	"github.com/alzmqp00/lagbox/internal/diagnose"
 	"github.com/alzmqp00/lagbox/internal/view"
 )
 
-// shown is the answer at the top, with a line above it that says what it is about.
-func (a *app) shown() (when string, v diagnose.Verdict, sign view.Degree) {
-	if e := a.selection; e != nil {
-		return fmt.Sprintf(a.tr("%s, duration %s"), e.From.Local().Format("2006-01-02 15:04:05"), a.text.Lasting(e.To.Sub(e.From))), e.Verdict, view.DegreeOf(e.Verdict)
+// shown is the answer at the top: about an event that somebody has chosen, or about now.
+func (a *app) shown() view.Answer {
+	if a.selection != nil {
+		return a.text.About(*a.selection)
 	}
-	if a.checking || len(a.current) == 0 {
-		return a.tr("Current state"), diagnose.Verdict{Headline: a.tr("Checking the computer..."), Because: a.tr("This takes about four seconds.")}, view.Fine
+	if a.checking {
+		return a.text.Current(nil, a.checked)
 	}
-	return fmt.Sprintf(a.tr("Current state, checked at %s"), a.checked.Format("15:04:05")), a.current[0], view.DegreeOf(a.current[0])
+	return a.text.Current(a.current, a.checked)
 }
 
 // The answer is made of ordinary text controls, so that a screen reader can read it.
@@ -39,12 +36,9 @@ func (a *app) fontOf(part int) uintptr {
 
 // answer writes the texts at the top, puts them in their place and returns where they end.
 func (a *app) answer(width int) (bottom int) {
-	when, v, sign := a.shown()
-	a.sign = sign
-	texts := [len(a.words)]string{when, a.text.Sentence(v.Headline), a.text.Sentence(v.Because), a.text.Sentence(v.Advice)}
-	if a.selection == nil && !a.checking && len(a.current) > 1 {
-		texts[partAlso] = fmt.Sprintf(a.tr("Also: %s"), a.text.Sentence(a.current[1].Headline))
-	}
+	shown := a.shown()
+	a.sign = shown.Degree
+	texts := [len(a.words)]string{shown.When, shown.Headline, shown.Because, shown.Advice, shown.Also}
 	dc := user("GetDC", a.window)
 	defer user("ReleaseDC", a.window, dc)
 	left, y := a.px(16+32+14), a.px(14)

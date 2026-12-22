@@ -279,6 +279,36 @@ func (t Text) Note(n notes.Note) []string {
 	return []string{n.Time.Local().Format("2006-01-02 15:04"), fmt.Sprint(n.Count), t.Sentence(n.Text)}
 }
 
+// Answer is what stands at the top, in the language of the reader.
+type Answer struct {
+	When                      string // what it is about
+	Headline, Because, Advice string
+	Also                      string // a second thing that is wrong, or ""
+	Degree                    Degree
+}
+
+// About tells an event of the past.
+func (t Text) About(e diagnose.Episode) Answer {
+	when := fmt.Sprintf(t.Words("%s, duration %s"), e.From.Local().Format("2006-01-02 15:04:05"), t.Lasting(e.To.Sub(e.From)))
+	return t.answer(when, e.Verdict)
+}
+
+// Current tells how the computer is. Without a verdict it is still being examined.
+func (t Text) Current(verdicts []diagnose.Verdict, checked time.Time) Answer {
+	if len(verdicts) == 0 {
+		return Answer{When: t.Words("Current state"), Headline: t.Words("Checking the computer..."), Because: t.Words("This takes about four seconds.")}
+	}
+	a := t.answer(fmt.Sprintf(t.Words("Current state, checked at %s"), checked.Format("15:04:05")), verdicts[0])
+	if len(verdicts) > 1 {
+		a.Also = fmt.Sprintf(t.Words("Also: %s"), t.Sentence(verdicts[1].Headline))
+	}
+	return a
+}
+
+func (t Text) answer(when string, v diagnose.Verdict) Answer {
+	return Answer{When: when, Headline: t.Sentence(v.Headline), Because: t.Sentence(v.Because), Advice: t.Sentence(v.Advice), Degree: DegreeOf(v)}
+}
+
 // Facts lists what was behind the answer about something that is over.
 func (t Text) Facts(v diagnose.Verdict) [][]string {
 	var out [][]string

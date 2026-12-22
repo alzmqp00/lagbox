@@ -343,14 +343,20 @@ func (a *app) say(s string, kind uintptr) uintptr {
 }
 
 func (a *app) copy() {
-	when, v, _ := a.shown()
+	v := diagnose.Verdict{}
+	switch {
+	case a.selection != nil:
+		v = a.selection.Verdict
+	case len(a.current) > 0:
+		v = a.current[0]
+	}
 	var s string
 	a.watcher.See(func(now *watch.State) {
 		last := now.Last
 		if a.selection != nil {
 			last = sample.Snapshot{}
 		}
-		s = a.text.Report(v, when, last, now.History.Episodes, a.version)
+		s = a.text.Report(v, a.shown().When, last, now.History.Episodes, a.version)
 	})
 	u, err := syscall.UTF16FromString(s)
 	if err != nil || user("OpenClipboard", a.window) == 0 {
