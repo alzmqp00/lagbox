@@ -1,43 +1,47 @@
 @ 45.1 $ lagbox 
-@ 48.2
+@ 48.8
 
   Your computer is out of memory.
 
-  Node.js holds 844 MB of 968 MB. Linux has to use the disk as extra
-  memory, which is many times slower.
+  Node.js needs 820 MB of the 968 MB in this computer. Linux has to
+  use the disk as extra memory, which is many times slower.
 
-  Close Node.js. That gives back up to 844 MB.
+  Close Node.js. That gives back up to 820 MB.
 
-  memory free              5 MB of 968 MB   normal: over 10 %
-  moved to and from disk   122 MB/s         normal: near 0
+  memory free                9 MB of 968 MB                    normal: over 10%
+  moved to and from disk     122 MB/s                          normal: near 0
+  removed and needed again   57 MB/s                           normal: near 0
+  Node.js                    waits for 1888 pages per second
 
 @ build is still running: true
-@ 83.3 $ lagbox 
-@ 86.3
+@ 83.9 $ lagbox 
+@ 87.5
 
   Nothing on this computer is overloaded.
 
-  Processor, memory and disk all have room to spare.
+  Processor, memory and disk all have spare capacity.
 
-  If it still feels slow, it may be the network, the graphics card or
-  the program itself. I cannot see those.
+  If it still feels slow, the cause may be the network, the graphics
+  card or the program itself. These cannot be checked here.
 
-  processor busy   1 %                normal: under 85 %
-  memory free      859 MB of 968 MB   normal: over 10 %
-  disk busy        1 %                normal: under 50 %
+  processor load     1%                 normal: under 85%
+  memory free        824 MB of 968 MB   normal: over 10%
+  disk active time   0%                 normal: under 50%
 
-@ 86.4 $ lagbox back 10m
-@ 86.4
+@ 87.5 $ lagbox back 10m
+@ 87.5
 
-  14:12, for 35 seconds
+  19:41, for 40 seconds
 
   Your computer was out of memory.
 
-  Node.js held 867 MB of 968 MB. Linux had to use the disk as extra
-  memory, which is many times slower.
+  Node.js needed 843 MB of the 968 MB in this computer. Linux had to
+  use the disk as extra memory, which is many times slower.
 
-  If it happens again, close Node.js. That gives back up to 867 MB.
+  If it happens again, close Node.js. That gives back up to 843 MB.
 
-  memory free              168 KB of 968 MB   normal: over 10 %
-  moved to and from disk   117 MB/s           normal: near 0
+  memory free                1 MB of 968 MB                    normal: over 10%
+  moved to and from disk     129 MB/s                          normal: near 0
+  removed and needed again   55 MB/s                           normal: near 0
+  Node.js                    waits for 1771 pages per second
 
