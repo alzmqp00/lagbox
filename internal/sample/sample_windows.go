@@ -86,7 +86,7 @@ type windowsReader struct {
 	threads  map[uintptr]threadTime
 	idle     int64 // of all cores together
 	total    int64
-	at       time.Time
+	at       time.Duration
 	buffer   []byte
 }
 
@@ -98,6 +98,8 @@ func New() (Reader, error) {
 	}
 	for name, path := range map[string]string{
 		"pages": `\Memory\Pages Input/sec`,
+		"out":   `\Memory\Pages Output/sec`,
+		"reads": `\Memory\Page Reads/sec`,
 		"idle":  `\PhysicalDisk(*)\% Idle Time`,
 		"delay": `\PhysicalDisk(*)\Avg. Disk sec/Transfer`,
 		"speed": `\Processor Information(_Total)\% Processor Performance`,
@@ -141,7 +143,7 @@ func (r *windowsReader) Read() (Snapshot, error) {
 	if err != nil {
 		return Snapshot{}, err
 	}
-	s := Snapshot{Time: r.at, Cores: runtime.NumCPU(), CPU: r.busy(), GPU: -1}
+	s := Snapshot{Time: time.Now(), Cores: runtime.NumCPU(), CPU: r.busy(), GPU: -1}
 	if use := r.values("gpu"); len(use) > 0 {
 		s.GPU = graphics(use, all)
 	}
@@ -153,7 +155,7 @@ func (r *windowsReader) Read() (Snapshot, error) {
 			}
 		}
 	}
-	s.PageIns = first(r.values("pages"), 1)
+	s.PageIns, s.PageOuts = first(r.values("pages"), 1), first(r.values("out"), 1)
 	s.Speed = first(r.values("speed"), 100)
 	s.DiskBusy, s.DiskDelay = -1, -1
 	delays := r.values("delay")
@@ -164,6 +166,12 @@ func (r *windowsReader) Read() (Snapshot, error) {
 				s.DiskDelay = time.Duration(delay * float64(time.Second))
 			}
 		}
+	}
+
+	// A program that needs a page from disk stands still until it is there. Loading a
+	// program takes few large reads, a lack of memory causes many small ones.
+	if reads := first(r.values("reads"), 1); reads >= 0 && s.DiskDelay >= 0 {
+		s.Pressure = &Pressure{CPU: -1, Memory: min(reads*s.DiskDelay.Seconds(), 1), Disk: -1}
 	}
 
 	m := struct {
@@ -210,8 +218,8 @@ func (r *windowsReader) processes() ([]process, error) {
 		}
 		r.buffer = make([]byte, max(int(need)+1<<16, 2*len(r.buffer)))
 	}
-	now := time.Now()
-	elapsed := now.Sub(r.at).Seconds()
+	now := clock()
+	elapsed := (now - r.at).Seconds()
 	seen := make(map[uintptr]times, len(r.last))
 	threads := make(map[uintptr]threadTime, len(r.threads))
 	var out []process

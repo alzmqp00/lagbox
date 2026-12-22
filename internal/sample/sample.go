@@ -31,16 +31,30 @@ type Snapshot struct {
 	CPU       float64       `json:"cpu"`   // 0 to 1, all cores together
 	Speed     float64       `json:"speed"` // clock relative to the nominal one, 0.4 is slowed down
 	MemTotal  uint64        `json:"memTotal"`
-	MemFree   uint64        `json:"memFree"`  // available without moving anything to disk
-	Commit    float64       `json:"commit"`   // 0 to 1, promised memory including the page file
-	PageIns   float64       `json:"pageIns"`  // pages per second that had to come back from disk
-	DiskBusy  float64       `json:"diskBusy"` // 0 to 1, the busiest disk
+	MemFree   uint64        `json:"memFree"`        // available without moving anything to disk
+	Zram      bool          `json:"zram,omitempty"` // the swap space is compressed memory, not a disk
+	Commit    float64       `json:"commit"`         // 0 to 1, promised memory including the page file
+	PageIns   float64       `json:"pageIns"`        // pages per second that had to come back from disk
+	PageOuts  float64       `json:"pageOuts"`       // pages per second that were moved to disk to make room
+	DiskBusy  float64       `json:"diskBusy"`       // 0 to 1, the busiest disk
 	DiskDelay time.Duration `json:"diskDelay"`
-	GPU       float64       `json:"gpu"`   // 0 to 1, the busiest engine of all graphics cards
-	Late      time.Duration `json:"late"`  // how long a program waits for its turn; 0 is unknown
-	Worst     time.Duration `json:"worst"` // the longest single wait, which a mean would hide
+	GPU       float64       `json:"gpu"`                // 0 to 1, the busiest engine of all graphics cards
+	Late      time.Duration `json:"late"`               // how long a program waits for its turn; 0 is unknown
+	Worst     time.Duration `json:"worst"`              // the longest single wait, which a mean would hide
+	Slower    float64       `json:"slower,omitempty"`   // how many times longer 10 ms of work take than alone; 0 is unknown
+	Pressure  *Pressure     `json:"pressure,omitempty"` // nil where the system does not tell
 	Programs  []Program     `json:"programs"`
 	Hung      []string      `json:"hung,omitempty"` // programs with a window that does not respond
+}
+
+// Pressure is the share of time, 0 to 1, in which at least one program could not go
+// on because it had to wait for something. The Linux kernel measures it. On Windows
+// only the wait for memory is known, estimated from the reads and how long they take.
+// What is not known is negative.
+type Pressure struct {
+	CPU    float64 `json:"cpu"`
+	Memory float64 `json:"memory"`
+	Disk   float64 `json:"disk"`
 }
 
 // Reader produces snapshots. The first call after New covers a short interval.

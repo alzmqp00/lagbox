@@ -47,7 +47,7 @@ func TestVerdicts(t *testing.T) {
 			s.MemFree, s.PageIns, s.DiskBusy, s.DiskDelay = gb/4, 3000, 1, 90*time.Millisecond
 			s.Programs[0].Memory = 9 * gb
 		}, Memory, "Chrome"},
-		{"full memory without paging is only caching", func(s *sample.Snapshot) { s.MemFree = gb }, NoReason, ""},
+		{"full memory without paging is only a warning", func(s *sample.Snapshot) { s.MemFree = gb }, Memory, ""},
 		{"memory spread over many programs", func(s *sample.Snapshot) {
 			s.MemFree, s.PageIns = gb/3, 900
 			s.Programs[0].Memory = 2 * gb
@@ -65,7 +65,7 @@ func TestVerdicts(t *testing.T) {
 			s.Programs[1].IO = 9e7
 		}, Disk, "Code"},
 		{"disk without a culprit", func(s *sample.Snapshot) { s.DiskBusy, s.DiskDelay = 0.99, 80*time.Millisecond }, Disk, ""},
-		{"busy but quick disk", func(s *sample.Snapshot) { s.DiskBusy = 0.99 }, Busy, ""},
+		{"busy but quick disk", func(s *sample.Snapshot) { s.DiskBusy = 0.99 }, Disk, ""},
 		{"hot laptop", func(s *sample.Snapshot) { s.CPU, s.Speed = 0.7, 0.35 }, Slowed, ""},
 		{"idle laptop runs slowly on purpose", func(s *sample.Snapshot) { s.CPU, s.Speed = 0.05, 0.3 }, NoReason, ""},
 		{"one full core", func(s *sample.Snapshot) { s.Programs[1].Peak, s.Programs[1].CPU = 0.99, 1.05 }, OneCore, "Code"},
@@ -130,7 +130,7 @@ func TestNobodyIsToldToCloseWindows(t *testing.T) {
 
 func TestNearlyFullMemoryIsMentioned(t *testing.T) {
 	v := Explain(with(func(s *sample.Snapshot) { s.MemFree = 7 * gb / 5 }), "Windows")[0] // 9 % of 16 GB, no paging
-	if v.Cause != NoReason || !strings.Contains(v.Headline, "running out") || !strings.Contains(v.Because, "Chrome") {
+	if v.Cause != Memory || !v.Mild || !strings.Contains(v.Headline, "running out") || !strings.Contains(v.Because, "Chrome") {
 		t.Fatalf("%s %s", v.Headline, v.Because)
 	}
 }
@@ -178,8 +178,8 @@ func TestSleepIsNotAnEpisode(t *testing.T) {
 }
 
 func TestThePastIsToldInThePast(t *testing.T) {
-	present := regexp.MustCompile(`\b(is|are|holds|has|keeps|gets|takes|looks|have|waits|cannot|can|runs)\b`)
-	allowed := strings.NewReplacer("which is many times slower", "", "That is how a computer protects itself from heat or saves its battery", "")
+	present := regexp.MustCompile(`\b(is|are|holds|has|keeps|gets|get|need|needs|takes|looks|have|waits|cannot|can|runs|answers)\b`)
+	allowed := strings.NewReplacer("which is many times slower", "", "That is how a computer protects itself from heat or saves its battery", "", "you may hardly have noticed", "")
 	for _, change := range []func(*sample.Snapshot){
 		func(s *sample.Snapshot) { s.MemFree, s.PageIns, s.Programs[0].Memory = gb/4, 2500, 10*gb },
 		func(s *sample.Snapshot) { s.MemFree, s.PageIns, s.Programs = gb/4, 2500, nil },
@@ -193,6 +193,14 @@ func TestThePastIsToldInThePast(t *testing.T) {
 		func(s *sample.Snapshot) { s.CPU, s.Speed = 0.7, 0.35 },
 		func(s *sample.Snapshot) { s.CPU, s.Programs[0].CPU = 0.97, 7 },
 		func(s *sample.Snapshot) { s.CPU, s.Programs[0].CPU = 0.91, 4 },
+		func(s *sample.Snapshot) { s.CPU, s.Programs[0].CPU, s.Slower = 0.97, 7, 1.2 },
+		func(s *sample.Snapshot) { s.CPU, s.Programs[0].CPU, s.Slower = 0.97, 7, 4 },
+		func(s *sample.Snapshot) { s.CPU, s.Slower = 0.97, 4 },
+		func(s *sample.Snapshot) { s.CPU, s.Slower = 0.97, 1.2 },
+		func(s *sample.Snapshot) { s.CPU, s.Programs[0].CPU, s.Programs[1].CPU = 0.97, 3, 0 },
+		func(s *sample.Snapshot) { s.DiskBusy, s.DiskDelay, s.Programs[1].IO = 1, 6*time.Millisecond, 2e8 },
+		func(s *sample.Snapshot) { s.DiskBusy, s.DiskDelay = 1, 6*time.Millisecond },
+		func(s *sample.Snapshot) { s.MemFree, s.PageIns, s.Zram = gb/4, 2500, true },
 		func(s *sample.Snapshot) { s.CPU = 0.97 },
 		func(s *sample.Snapshot) { s.CPU, s.Programs = 0.97, nil },
 		func(s *sample.Snapshot) { s.Programs[1].Peak, s.Programs[1].CPU = 0.99, 1.05 },
@@ -257,17 +265,33 @@ func TestDoesNotExaggerate(t *testing.T) {
 }
 
 func TestBusyIsNotSlow(t *testing.T) {
-	full := func(late time.Duration) func(*sample.Snapshot) {
-		return func(s *sample.Snapshot) { s.CPU, s.Programs[0].CPU, s.Late = 0.97, 7, late }
+	full := func(slower float64) func(*sample.Snapshot) {
+		return func(s *sample.Snapshot) { s.CPU, s.Programs[0].CPU, s.Slower = 0.97, 7, slower }
 	}
-	for late, want := range map[time.Duration]Cause{0: Program, 700 * time.Microsecond: Busy, 11 * time.Millisecond: Program} {
-		if v := Explain(with(full(late)), "Windows")[0]; v.Cause != want {
-			t.Errorf("waiting %v: %+v", late, v)
+	for slower, mild := range map[float64]bool{0: false, 1.1: true, 1.5: true, 2.1: false, 6: false} {
+		v := Explain(with(full(slower)), "Windows")[0]
+		if v.Cause != Program || v.Culprit != "Chrome" || v.Mild != mild {
+			t.Errorf("%.1f times slower: %+v", slower, v)
 		}
 	}
-	calmly := record(3, func(m int, s *sample.Snapshot) { full(700 * time.Microsecond)(s) })
-	if got := Episodes(calmly, "Windows"); len(got) != 0 {
-		t.Errorf("reported something that nobody felt: %+v", got)
+	if v := Explain(with(full(6.3)), "Windows")[0]; !strings.Contains(v.Because, "about 6 times as long") {
+		t.Errorf("%+v", v)
+	}
+	// Records from before there was a factor have only the delay, which is the least it can be.
+	if v := Explain(with(func(s *sample.Snapshot) { s.CPU, s.Programs[0].CPU, s.Late = 0.97, 7, 11*time.Millisecond }), "Windows")[0]; v.Mild {
+		t.Errorf("%+v", v)
+	}
+	// The history tells both, what was felt first.
+	got := Episodes(record(12, func(m int, s *sample.Snapshot) {
+		switch m {
+		case 3:
+			full(1.2)(s)
+		case 8:
+			full(4)(s)
+		}
+	}), "Windows")
+	if len(got) != 2 || got[0].Verdict.Mild || !got[1].Verdict.Mild || got[1].From.After(got[0].From) {
+		t.Errorf("%+v", got)
 	}
 }
 
@@ -304,7 +328,7 @@ func TestLoadingAProgramIsNotAMemoryProblem(t *testing.T) {
 	if got := Episodes(loading, "Windows"); len(got) != 0 {
 		t.Errorf("%+v", got)
 	}
-	if v := Explain(loading, "Windows")[0]; v.Cause != NoReason {
+	if v := Explain(loading, "Windows")[0]; !v.Mild {
 		t.Errorf("%+v", v)
 	}
 }
@@ -358,9 +382,26 @@ func TestAMomentOfStandstill(t *testing.T) {
 }
 
 func TestABusyDiskThatAnswersIsNotSlow(t *testing.T) {
-	v := Explain(with(func(s *sample.Snapshot) { s.DiskBusy, s.DiskDelay = 1, 6*time.Millisecond }), "Windows")[0]
-	if v.Cause != Busy || strings.Contains(v.Because, "room to spare") {
+	v := Explain(with(func(s *sample.Snapshot) { s.DiskBusy, s.DiskDelay, s.Programs[1].IO = 1, 6*time.Millisecond, 2e8 }), "Windows")[0]
+	if v.Cause != Disk || !v.Mild || v.Culprit != "Code" || strings.Contains(v.Because, "room to spare") {
 		t.Errorf("%+v", v)
+	}
+}
+
+func TestLinuxTellsWhetherAnybodyWaits(t *testing.T) {
+	low := func(wait float64, zram bool) func(*sample.Snapshot) {
+		return func(s *sample.Snapshot) {
+			s.MemFree, s.PageIns, s.Zram, s.Pressure = gb/2, 900, zram, &sample.Pressure{Memory: wait, Disk: wait}
+		}
+	}
+	if v := Explain(with(low(0.6, false)), "Linux")[0]; v.Cause != Memory || !strings.Contains(v.Because, "disk") {
+		t.Errorf("%+v", v)
+	}
+	if v := Explain(with(low(0.01, false)), "Linux")[0]; !v.Mild {
+		t.Errorf("nobody waits: %+v", v)
+	}
+	if v := Explain(with(low(0.01, true)), "Linux")[0]; v.Cause != Memory || strings.Contains(v.Because, "disk") {
+		t.Errorf("compressed memory is not a disk: %+v", v)
 	}
 }
 
@@ -369,6 +410,66 @@ func TestSharedWorkIsNotStuckOnOneCore(t *testing.T) {
 		s.CPU, s.Programs[0].CPU, s.Programs[0].Peak, s.Programs[0].Full = 0.5, 4, 1, 4
 	}), "Windows")[0]
 	if v.Cause != NoReason {
+		t.Errorf("%+v", v)
+	}
+}
+
+func TestAWarningIsNotHiddenByAHint(t *testing.T) {
+	v := Explain(with(func(s *sample.Snapshot) { s.MemFree, s.Programs[1].Peak, s.Programs[1].CPU = gb/2, 0.99, 1 }), "Linux")[0]
+	if v.Cause != Memory || !v.Mild {
+		t.Errorf("a full core hides that memory is nearly gone: %+v", v)
+	}
+}
+
+func TestMovingMemoryOutCountsToo(t *testing.T) {
+	v := Explain(with(func(s *sample.Snapshot) {
+		s.MemFree, s.PageIns, s.PageOuts, s.Pressure = gb/3, 5, 400, &sample.Pressure{Memory: 0.78, Disk: 0.77}
+	}), "Linux")[0]
+	if v.Cause != Memory || v.Mild {
+		t.Errorf("%+v", v)
+	}
+}
+
+// Seen on a simulated computer with an old hard disk: a request took seven seconds.
+func TestAVerySlowDiskMovesFewPages(t *testing.T) {
+	crawling := func(s *sample.Snapshot) {
+		s.MemFree, s.PageIns, s.DiskBusy, s.DiskDelay = gb/4, 20, 1, 7*time.Second
+	}
+	if v := Explain(with(crawling), "Windows")[0]; v.Cause != Memory || v.Mild {
+		t.Errorf("%+v", v)
+	}
+	if v := Explain(with(crawling, func(s *sample.Snapshot) { s.MemFree = 8 * gb }), "Windows")[0]; v.Cause != Disk {
+		t.Errorf("there is enough memory: %+v", v)
+	}
+}
+
+// Found in the real record of 22 December, 21:14 to 21:25: only 5 % of the memory was
+// free and pages came from disk, but the disk was idle and nothing was slow.
+func TestLittleMemoryIsNotYetSlow(t *testing.T) {
+	short := func(s *sample.Snapshot) {
+		s.MemFree, s.Commit, s.PageIns, s.DiskBusy, s.DiskDelay, s.Late = 85*gb/100, 0.97, 1450, 0.08, 150*time.Microsecond, 330*time.Microsecond
+	}
+	if v := Explain(with(short), "Windows")[0]; v.Cause != Memory || !v.Mild {
+		t.Errorf("%+v", v)
+	}
+	estimated := func(wait float64) func(*sample.Snapshot) {
+		return func(s *sample.Snapshot) { s.Pressure = &sample.Pressure{CPU: -1, Memory: wait, Disk: -1} }
+	}
+	if v := Explain(with(short, estimated(0.02)), "Windows")[0]; !v.Mild {
+		t.Errorf("%+v", v)
+	}
+	if v := Explain(with(short, estimated(0.9)), "Windows")[0]; v.Mild || !strings.Contains(v.Because, "disk") {
+		t.Errorf("%+v", v)
+	}
+	if got := Episodes(record(10, func(_ int, s *sample.Snapshot) { short(s) }), "Windows"); len(got) != 0 {
+		t.Errorf("nobody felt this: %+v", got)
+	}
+}
+
+func TestBurstsAreNotHiddenByTheMean(t *testing.T) {
+	s := with(func(s *sample.Snapshot) { s.Late = 300 * time.Microsecond })
+	s = append(s, with(func(s *sample.Snapshot) { s.CPU, s.Programs[0].CPU, s.Late, s.Slower = 1, 7, 16*time.Millisecond, 6 })...)
+	if v := Explain(s, "Windows")[0]; v.Cause != Program || v.Culprit != "Chrome" || v.Mild {
 		t.Errorf("%+v", v)
 	}
 }

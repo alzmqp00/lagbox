@@ -8,11 +8,9 @@ half=$(( $(nproc) / 2 ))
 right=0; total=0
 for _ in $(seq "${1:-1}"); do
   for cause in $(printf 'cpu\nonecore\ndisk\nhang\nhalf\nnone\n' | shuf); do
-    before=2; seconds=7; run=$cause
-    case "$cause" in hang) before=7; seconds=12;; half) run=cpu;; esac # Windows calls a window hung after 5 seconds
-    if [ "$cause" != none ]; then
-      GOMAXPROCS=$([ "$cause" = half ] && echo "$half" || nproc) ./dist/induce.exe -cause "$run" -seconds "$seconds" & sleep "$before"
-    fi
+    before=2; seconds=7; run="-cause $cause"
+    case "$cause" in hang) before=7; seconds=12;; half) run="-cause cpu -threads $half";; esac # Windows calls a window hung after 5 seconds
+    if [ "$cause" != none ]; then ./dist/induce.exe $run -seconds "$seconds" & sleep "$before"; fi
     answer=$(./dist/lagbox.exe -json -seconds 4 | tr -d '\r')
     wait
     got=$(grep -m1 '"cause"' <<<"$answer" | cut -d'"' -f4); who=$(grep -m1 '"culprit"' <<<"$answer" | cut -d'"' -f4 || true)

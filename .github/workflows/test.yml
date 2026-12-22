@@ -14,3 +14,12 @@ jobs:
         with: { go-version-file: go.mod, cache: false }
       - run: bash check.sh
       - run: go run ./cmd/lagbox
+  blind:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod, cache: false }
+      - run: bash test/vm/run.sh

@@ -41,12 +41,12 @@ type times struct {
 }
 
 type linuxReader struct {
-	cpu     cpuTimes
-	swapped int64
-	waited  int64
-	disks   map[string]diskTimes
-	last    map[int]times
-	at      time.Time
+	cpu    cpuTimes
+	pages  pageCounts
+	disks  map[string]diskTimes
+	stalls [3]int64 // microseconds of waiting for the processor, memory and disk
+	last   map[int]times
+	at     time.Time
 }
 
 func New() (Reader, error) {
@@ -71,7 +71,7 @@ func (r *linuxReader) Read() (Snapshot, error) {
 	if !ok {
 		return Snapshot{}, fmt.Errorf("cannot understand /proc/stat")
 	}
-	s := Snapshot{Time: now, Cores: cpu.cores, CPU: -1, Speed: speed(), PageIns: -1, GPU: -1}
+	s := Snapshot{Time: now, Cores: cpu.cores, CPU: -1, Speed: speed(), PageIns: -1, PageOuts: -1, GPU: -1}
 	if cpu.total > r.cpu.total && cpu.busy >= r.cpu.busy {
 		s.CPU = min(float64(cpu.busy-r.cpu.busy)/float64(cpu.total-r.cpu.total), 1)
 	}
@@ -83,17 +83,24 @@ func (r *linuxReader) Read() (Snapshot, error) {
 	}
 	s.MemTotal, s.MemFree, s.Commit = parseMeminfo(text)
 
+	text, _ = read("/proc/swaps")
+	s.Zram = parseSwaps(text)
+
 	text, _ = read("/proc/vmstat")
-	swapped, waited := parsePageIns(text)
-	if waited >= 0 && elapsed > 0 { // the larger one, because adding them would count twice
-		s.PageIns = float64(max(swapped-r.swapped, waited-r.waited, 0)) / elapsed
+	pages := parsePages(text)
+	if before := r.pages; pages.waited >= 0 && elapsed > 0 && !r.at.IsZero() {
+		// The larger one, because one event can appear in both.
+		s.PageIns = float64(max(pages.in-before.in, pages.waited-before.waited, 0)) / elapsed
+		s.PageOuts = float64(max(pages.out-before.out, 0)) / elapsed
 	}
-	r.swapped, r.waited = swapped, waited
+	r.pages = pages
 
 	text, _ = read("/proc/diskstats")
 	disks := parseDiskstats(text, wholeDisks())
 	s.DiskBusy, s.DiskDelay = busiest(r.disks, disks, elapsed)
 	r.disks = disks
+
+	s.Pressure = r.pressure(elapsed)
 
 	all, err := r.processes(elapsed)
 	if err != nil {
@@ -102,6 +109,23 @@ func (r *linuxReader) Read() (Snapshot, error) {
 	s.Programs = merge(all, 6)
 	r.at = now
 	return s, nil
+}
+
+// pressure asks the kernel how long programs had to wait. Some distributions
+// switch this off, and then it returns nil.
+func (r *linuxReader) pressure(elapsed float64) *Pressure {
+	var now [3]int64
+	for i, name := range []string{"cpu", "memory", "io"} {
+		text, _ := read("/proc/pressure/" + name)
+		now[i] = parseStall(text)
+	}
+	before := r.stalls
+	r.stalls = now
+	if now[0] < 0 || now[1] < 0 || now[2] < 0 || r.at.IsZero() || elapsed <= 0 {
+		return nil
+	}
+	share := func(i int) float64 { return min(max(float64(now[i]-before[i])/1e6/elapsed, 0), 1) }
+	return &Pressure{CPU: share(0), Memory: share(1), Disk: share(2)}
 }
 
 // processes reads the process table and returns rates over the elapsed seconds.
@@ -262,19 +286,59 @@ func parseMeminfo(text string) (total, available uint64, commit float64) {
 	return total, available, commit
 }
 
-// parsePageIns reads how many pages came back from swap, and how often a program
-// had to wait for any page from disk. One event can appear in both.
-func parsePageIns(text string) (swapped, waited int64) {
-	swapped, waited = -1, -1
+type pageCounts struct {
+	in, out int64 // pages that came back from swap, and that went there
+	waited  int64 // times that a program had to wait for any page from disk
+}
+
+func parsePages(text string) pageCounts {
+	c := pageCounts{-1, -1, -1}
 	for _, line := range strings.Split(text, "\n") {
 		switch name, value, _ := strings.Cut(line, " "); name {
 		case "pswpin":
-			swapped = int64(number(value))
+			c.in = int64(number(value))
+		case "pswpout":
+			c.out = int64(number(value))
 		case "pgmajfault":
-			waited = int64(number(value))
+			c.waited = int64(number(value))
 		}
 	}
-	return swapped, waited
+	return c
+}
+
+// parseSwaps tells whether all swap space in use is compressed memory.
+func parseSwaps(text string) bool {
+	zram := false
+	for _, line := range strings.Split(text, "\n") {
+		f := strings.Fields(line) // name, type, size, used, priority
+		if len(f) != 5 || number(f[3]) == 0 {
+			continue
+		}
+		if !strings.HasPrefix(f[0], "/dev/zram") {
+			return false
+		}
+		zram = true
+	}
+	return zram
+}
+
+// parseStall reads the total time in which at least one program was waiting, in
+// microseconds, from a line like
+//
+//	some avg10=0.12 avg60=0.05 avg300=0.01 total=123456
+func parseStall(text string) int64 {
+	for _, line := range strings.Split(text, "\n") {
+		f := strings.Fields(line)
+		if len(f) < 2 || f[0] != "some" {
+			continue
+		}
+		if total, ok := strings.CutPrefix(f[len(f)-1], "total="); ok {
+			if n, err := strconv.ParseInt(total, 10, 64); err == nil {
+				return n
+			}
+		}
+	}
+	return -1
 }
 
 func parseDiskstats(text string, whole map[string]bool) map[string]diskTimes {

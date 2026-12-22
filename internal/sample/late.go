@@ -2,58 +2,81 @@ package sample
 
 import (
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
 // lateness measures lag itself instead of guessing it from how busy things are.
 // It asks to be woken after a nap and looks at the clock: how much later it gets
 // its turn is what a person feels when the mouse stutters.
+//
+// Some systems let a program that wakes up jump the queue, and make it wait as soon
+// as it has real work to do. So when the processor is full, it also does a small
+// piece of work now and then, and looks at how long that takes.
 type lateness struct {
-	mu   sync.Mutex
-	sum  time.Duration
-	max  time.Duration
-	naps int
-	stop chan struct{}
+	mu      sync.Mutex
+	sum     time.Duration
+	max     time.Duration
+	naps    int
+	taken   time.Duration // by all pieces of work, with the wait before them
+	pieces  int
+	crowded atomic.Bool // the processor was nearly full at the last reading
+	stop    chan struct{}
 }
 
 const (
-	nap    = 100 * time.Millisecond
-	asleep = 5 * time.Second // later than this, the computer itself was sleeping
+	nap       = 100 * time.Millisecond
+	asleep    = 5 * time.Second // later than this, the computer itself was sleeping
+	piece     = 10 * time.Millisecond
+	everyNaps = 5 // a piece of work after every fifth nap: 2 % of one core, only while it is crowded
 )
 
 func watchLateness() *lateness {
 	l := &lateness{stop: make(chan struct{})}
 	go func() {
-		for {
-			start := time.Now()
+		for i := 0; ; i++ {
+			start := clock()
 			select {
 			case <-l.stop:
 				return
 			case <-time.After(nap):
 			}
-			if late := time.Since(start) - nap; late < asleep {
-				l.mu.Lock()
-				l.sum += max(late, 0)
-				l.max = max(l.max, late)
-				l.naps++
-				l.mu.Unlock()
+			late := max(clock()-start-nap, 0)
+			if late >= asleep {
+				continue
 			}
+			var took time.Duration
+			if l.crowded.Load() && i%everyNaps == 0 {
+				took = work(piece)
+			}
+			l.mu.Lock()
+			l.sum += late
+			l.max = max(l.max, late)
+			l.naps++
+			if took > 0 {
+				l.taken += late + took
+				l.pieces++
+			}
+			l.mu.Unlock()
 		}
 	}()
 	return l
 }
 
-// take returns the mean and the longest delay since the last call, or 0 when
-// there was no nap.
-func (l *lateness) take() (mean, worst time.Duration) {
+// take returns the mean and the longest delay since the last call, or 0 when there
+// was no nap, and how many times longer than alone a piece of work took, or 0.
+func (l *lateness) take() (mean, worst time.Duration, slower float64) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.naps == 0 {
-		return 0, 0
+		return 0, 0, 0
 	}
 	mean, worst = max(l.sum/time.Duration(l.naps), 1), max(l.max, 1)
-	l.sum, l.max, l.naps = 0, 0, 0
-	return mean, worst
+	if l.pieces > 0 {
+		slower = float64(l.taken) / float64(l.pieces) / float64(piece)
+	}
+	l.sum, l.max, l.naps, l.taken, l.pieces = 0, 0, 0, 0, 0
+	return mean, worst, slower
 }
 
 type watched struct {
@@ -73,7 +96,8 @@ func Open() (Reader, error) {
 
 func (w *watched) Read() (Snapshot, error) {
 	s, err := w.Reader.Read()
-	s.Late, s.Worst = w.late.take()
+	s.Late, s.Worst, s.Slower = w.late.take()
+	w.late.crowded.Store(s.CPU > 0.8)
 	return s, err
 }
 

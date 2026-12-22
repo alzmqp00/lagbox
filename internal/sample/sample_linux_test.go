@@ -38,14 +38,14 @@ func TestParseMeminfo(t *testing.T) {
 	}
 }
 
-func TestParsePageIns(t *testing.T) {
-	for text, want := range map[string][2]int64{
-		"pgpgin 5000\npswpin 30\npswpout 90\npgfault 100000\npgmajfault 12\n": {30, 12},
-		"nr_free_pages 100\npgmajfault 7\n":                                   {-1, 7},
-		"":                                                                    {-1, -1},
+func TestParsePages(t *testing.T) {
+	for text, want := range map[string]pageCounts{
+		"pgpgin 5000\npswpin 30\npswpout 90\npgfault 100000\npgmajfault 12\n": {30, 90, 12},
+		"nr_free_pages 100\npgmajfault 7\n":                                   {-1, -1, 7},
+		"":                                                                    {-1, -1, -1},
 	} {
-		if swapped, waited := parsePageIns(text); swapped != want[0] || waited != want[1] {
-			t.Errorf("%q: got %d and %d, want %v", text, swapped, waited, want)
+		if got := parsePages(text); got != want {
+			t.Errorf("%q: got %+v, want %+v", text, got, want)
 		}
 	}
 }
@@ -85,6 +85,35 @@ func TestDisks(t *testing.T) {
 	}
 }
 
+func TestParseSwaps(t *testing.T) {
+	const head = "Filename\t\t\t\tType\t\tSize\t\tUsed\t\tPriority\n"
+	for text, want := range map[string]bool{
+		"":   false,
+		head: false,
+		head + "/dev/zram0                              partition\t8388604\t\t1024\t\t100\n": true,
+		head + "/dev/zram0                              partition\t8388604\t\t0\t\t100\n":    false,
+		head + "/swapfile                               file\t\t2097148\t\t512\t\t-2\n":      false,
+		head + "/dev/zram0 partition 8388604 1024 100\n/dev/sda2 partition 8388604 77 -2\n":  false,
+	} {
+		if got := parseSwaps(text); got != want {
+			t.Errorf("%q: got %v", text, got)
+		}
+	}
+}
+
+func TestParseStall(t *testing.T) {
+	for text, want := range map[string]int64{
+		"some avg10=1.00 avg60=0.50 avg300=0.10 total=123456\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=99\n": 123456,
+		"full avg10=0.00 avg60=0.00 avg300=0.00 total=99\n":                                                      -1,
+		"some avg10=0.00 total=much\n":                                                                           -1,
+		"":                                                                                                       -1,
+	} {
+		if got := parseStall(text); got != want {
+			t.Errorf("%q: got %d, want %d", text, got, want)
+		}
+	}
+}
+
 func TestParseProcess(t *testing.T) {
 	const rest = " S 1 100 100 0 -1 4194560 500 0 2 0 150 50 7 3 20 0 4 0 8888 1000000 250 18446744073709551615\n"
 	for _, c := range []struct{ text, name string }{
@@ -93,8 +122,8 @@ func TestParseProcess(t *testing.T) {
 		{"100 (tmux: server)" + rest, "tmux: server"},
 		{"100 ((sd-pam))" + rest, "(sd-pam)"},
 		{"100 (a) R 2 (b)" + rest, "a) R 2 (b"},
-		{"100 (evil\x1b[2J\nx)" + rest, "evil[2Jx"},
-		{"100 (cut\xc3)" + rest, "cut"},
+		{"100 (evil\x1b[2J\nx)" + rest, "evil\x1b[2J\nx"}, // display makes it harmless
+		{"100 (cut\xc3)" + rest, "cut\xc3"},
 	} {
 		got, ok := parseProcess(100, c.text)
 		if want := (processStat{name: c.name, ticks: 200, started: 8888}); !ok || got != want {

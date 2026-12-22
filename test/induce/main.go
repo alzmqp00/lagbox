@@ -20,21 +20,31 @@ var more = map[string]func(end time.Time){}
 func main() {
 	cause := flag.String("cause", "", "cpu, onecore, disk, memory, and on Windows hang or freeze")
 	seconds := flag.Int("seconds", 10, "stop after this time, at most 60")
+	threads := flag.Int("threads", 0, "how many to use, for cpu and disk")
 	megabytes := flag.Int("megabytes", 1024, "how much memory to take, or the size of the test file")
 	flag.Parse()
 	end := time.Now().Add(time.Duration(min(*seconds, 60)) * time.Second)
 	switch *cause {
 	case "cpu":
-		spin(runtime.NumCPU(), end)
+		n := *threads
+		if n == 0 {
+			n = runtime.NumCPU()
+		}
+		runtime.GOMAXPROCS(n) // more threads than cores are possible
+		spin(n, end)
 	case "onecore":
 		runtime.GOMAXPROCS(1)
 		spin(1, end)
 	case "disk":
 		// One writer cannot slow down a modern SSD. Many at once make a queue.
+		n := *threads
+		if n == 0 {
+			n = 64
+		}
 		var wait sync.WaitGroup
-		for range 64 {
+		for range n {
 			wait.Go(func() {
-				if err := churn(*megabytes/64, end); err != nil {
+				if err := churn(max(*megabytes/n, 1), end); err != nil {
 					fmt.Fprintln(os.Stderr, err)
 				}
 			})

@@ -57,17 +57,21 @@ none, and every answer shows the numbers behind it.
 ## Busy is not the same as slow
 
 A computer that compiles something is busy, and you may not notice it at all. So
-lagbox also measures the lag itself. Ten times a second it asks to be woken up, and
-looks at how late that happens:
+lagbox also measures the lag itself. When the processor is full, it does a tiny piece
+of work twice a second and looks at how long that takes compared with an idle computer:
 
-| what the computer was doing           | late by |
-|---------------------------------------|--------:|
-| a language model on half of the cores |  0.3 ms |
-| the same, and compiling               |  0.7 ms |
-| the same, and nearly full             |  1.3 ms |
-| more work than cores                  |   11 ms |
+| busy threads                | the same work takes |
+|-----------------------------|--------------------:|
+| Windows, 14 on 16 threads   |           1.1 times |
+| Windows, 16 on 16           |           2.1 times |
+| Windows, 20 on 16           |           6.3 times |
+| Linux, 4 on 4 threads       |           1.5 times |
+| Linux, 8 on 4               |           2.1 times |
 
-It blames the processor only when programs wait 4 ms or longer.
+It tells you the factor. Below 1.8 it says that you may hardly notice.
+
+Memory works the same way. Nearly full is a warning. It is called the reason only when
+programs stand still because something has to come back from the disk first.
 
 ## What it cannot see yet
 
@@ -94,22 +98,25 @@ It is written in Go with the standard library only, so there is no other code to
 
 ## How well does it work?
 
-`test/induce` makes a computer slow on purpose, in random order, and lagbox has to
-name the cause without being told. There are six cases: a full processor, one full
-core, a busy disk, a window that hangs, half of the cores at work (which is not a
-problem), and nothing at all. The first version got 4 of 8 and the first run of the
-harder set 3 of 6; now it gets 6 of 6.
+A computer is made slow on purpose, in random order, and lagbox has to name the cause
+without being told: a full processor, one full core, a busy disk, a window that hangs,
+a full memory, half of the cores at work (which is not a problem), and nothing at all.
 
-These are clear cases, made on purpose, on one Windows computer. A full memory, heat
-and other computers are still to come.
+- **Windows**, on a real computer: 6 of 6. A full memory is missing there, because
+  nobody should do that to a computer that is in use.
+- **Linux**, in small virtual machines (`test/vm`): one with 2 processors and a disk as
+  slow as an old hard drive, one with a slow SSD, one without swap. The last runs had 6
+  of 6, 7 of 7 and 6 of 6, with the memory really full.
+
+The first versions got 4 of 8 and 3 of 6. All of these are clear cases that were made on
+purpose. Heat, weak batteries, real games and macOS are still to come.
 
 Recording costs about 0.2 % of one core and 22 MB of memory.
 
 ## Status
 
-Windows works. Linux and macOS are written but have not been tested on a real
-machine yet. On macOS, lagbox cannot see the disk or the total processor load, and
-it tells you so.
+Windows and Linux work. macOS is written but has not been tested on a real machine yet.
+There, lagbox cannot see the disk or the total processor load, and it tells you so.
 
     go build ./cmd/lagbox
 

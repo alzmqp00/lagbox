@@ -28,7 +28,7 @@ const (
 )
 
 // ErrRecording means that another lagbox is writing the record.
-var ErrRecording = errors.New("lagbox is already recording in another window")
+var ErrRecording = errors.New("already recording in another window")
 
 type Box struct {
 	dir  string
@@ -121,9 +121,13 @@ func small(s sample.Snapshot) sample.Snapshot {
 	s.Programs = keep
 	s.Time = s.Time.Round(time.Millisecond)
 	s.Late, s.Worst = s.Late.Round(10*time.Microsecond), s.Worst.Round(10*time.Microsecond)
-	s.GPU = short(s.GPU)
+	s.GPU, s.Slower = short(s.GPU), short(s.Slower)
+	if p := s.Pressure; p != nil {
+		s.Pressure = &sample.Pressure{CPU: short(p.CPU), Memory: short(p.Memory), Disk: short(p.Disk)}
+	}
 	s.Hung = s.Hung[:min(len(s.Hung), 5)]
 	s.CPU, s.Speed, s.Commit, s.DiskBusy, s.PageIns = short(s.CPU), short(s.Speed), short(s.Commit), short(s.DiskBusy), math.Round(s.PageIns)
+	s.PageOuts = math.Round(s.PageOuts)
 	return s
 }
 
