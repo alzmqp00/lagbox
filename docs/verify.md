@@ -41,9 +41,8 @@ Then build that release with that version, here 1.27.5. You need Git, Go and a s
     cat dist/release/SHA256SUMS
 
 `GOTOOLCHAIN` makes the `go` command download and use exactly that version. The version
-name is part of the file, so give `release.sh` the same one as the release. Do not set
-`GOAMD64`, `GOEXPERIMENT` or `GOFLAGS`, and use Go from go.dev: some Linux distributions
-change it.
+name is part of the file, so give `release.sh` the same one as the release. Use Go from
+go.dev: some Linux distributions change it.
 
 The lines should be equal to those of the release. If they are not, please open an issue
 with both lists and your system.
@@ -69,8 +68,16 @@ say that the source is free of mistakes.
 This happens to unsigned programs, and to programs written in Go more than to others:
 scanners see fewer of them and sometimes mistake their structure for something they
 know. The [Go FAQ](https://go.dev/doc/faq#virus) says the same. A new file also has no
-history yet, so Windows SmartScreen may say that the publisher is unknown, and macOS may
-refuse to open a downloaded file.
+history yet, so Windows SmartScreen may say that the publisher is unknown.
+
+macOS blocks an unsigned program that was downloaded with a browser. After you have checked
+it as described above, allow it in a terminal:
+
+    chmod +x lagbox-darwin-arm64
+    xattr -d com.apple.quarantine lagbox-darwin-arm64
+
+Or try to open it once, and then choose "Open Anyway" in System Settings, Privacy &
+Security. A file that was downloaded with `curl` is not blocked.
 
 A warning can also be right. So do not switch your protection off, and check first:
 

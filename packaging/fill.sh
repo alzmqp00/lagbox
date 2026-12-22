@@ -17,7 +17,7 @@ for target in windows_amd64 windows_arm64 linux_amd64 linux_arm64 darwin_amd64 d
   [ "${target%_*}" = windows ] && name=$name.exe
   hash=$(awk -v name="$name" '{ sub(/\r$/, "") } $2 == name || $2 == "*" name { print $1 }' "$sums")
   [[ $hash =~ ^[0-9a-f]{64}$ ]] || { echo "$sums has no hash for $name" >&2; exit 1; }
-  replace+=(-e "s/@SHA256_${target^^}@/$hash/g")
+  replace+=(-e "s/@SHA256_$(tr a-z A-Z <<< "$target")@/$hash/g")
 done
 
 rm -rf "$out"

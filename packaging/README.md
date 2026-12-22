@@ -9,8 +9,9 @@ Download `SHA256SUMS` from the release, then fill in the version and the hashes:
 
 The result is in `dist/packaging`.
 
-- **winget**: check with `winget validate --manifest dist/packaging/winget`, try it with
-  `winget install --manifest dist/packaging/winget`, then send a pull request to
+- **winget**: check with `winget validate --manifest dist/packaging/winget`. To try it, an
+  administrator has to run `winget settings --enable LocalManifestFiles` once, and then
+  `winget install --manifest dist/packaging/winget` works. Then send a pull request to
   [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) that adds the three
   files in `manifests/a/alzmqp00/lagbox/0.1.0/`. Microsoft asks for its contributor
   agreement.

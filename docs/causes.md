@@ -156,6 +156,6 @@ older cgroup v1 follows the documentation of the kernel, but nobody has tried it
   always reports 28 °C, so a low temperature is never used as proof of anything.
 - What the programs of macOS itself are doing. The system does not tell others, only how much
   time is missing. lagbox then says "macOS itself", and Activity Monitor shows which one it is.
-- Power limits on macOS. Heat there is what the system reports; nobody has tested it on a hot
+- Data that gets lost in the network on macOS, and power limits. Heat there is what the system reports; nobody has tested it on a hot
   Mac yet.
 - NVIDIA cards on Linux. Their driver tells nobody without its own library.

@@ -83,3 +83,12 @@ func indent(commands string) string {
 func inStartupFolder(shortcut string) bool {
 	return strings.Contains(strings.ToLower(shortcut), `\start menu\programs\startup\`)
 }
+
+// stable returns a path that is still right after an update. Homebrew keeps each version in a
+// folder of its own, removes the old ones, and has a link that always leads to the newest.
+func stable(path string) string {
+	if prefix, _, ok := strings.Cut(path, "/Cellar/"); ok {
+		return prefix + "/bin/lagbox"
+	}
+	return path
+}

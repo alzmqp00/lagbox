@@ -72,6 +72,9 @@ first time. To use it in a terminal as well, download it under the name `lagbox.
     chmod +x lagbox
     ./lagbox
 
+macOS blocks the file when a browser has downloaded it, because it is not signed.
+[docs/verify.md](docs/verify.md) says how to open it then.
+
 Move the file to a folder of your `PATH`, such as `/usr/local/bin`, and `lagbox` alone is
 enough. With Go 1.27 or later you can also build it yourself:
 
@@ -121,7 +124,8 @@ Here a Node.js build runs out of memory on a small server with 1 GB:
 - a program that is slow by itself while the computer has nothing to do
 - dropped frames in a game
 - on Linux and macOS: a window that does not respond
-- on macOS: which program of the system is busy, and power limits
+- on macOS: which program of the system is busy, power limits, and data that gets lost in the
+  network
 - in a container: anything outside of it
 
 ## How it decides

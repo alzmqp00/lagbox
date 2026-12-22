@@ -28,3 +28,11 @@ func TestStartupQuotesThePath(t *testing.T) {
 		}
 	}
 }
+
+func TestAPathThatSurvivesAnUpdate(t *testing.T) {
+	for path, want := range map[string]string{"/home/linuxbrew/.linuxbrew/Cellar/lagbox/0.1.0/bin/lagbox": "/home/linuxbrew/.linuxbrew/bin/lagbox", "/usr/local/bin/lagbox": "/usr/local/bin/lagbox"} {
+		if got := stable(path); got != want {
+			t.Errorf("%s: %s", path, got)
+		}
+	}
+}

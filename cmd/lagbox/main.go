@@ -53,6 +53,9 @@ func main() {
 			os.Args = append(os.Args, "-hidden")
 		}
 	}
+	if sample.Translated() {
+		fmt.Fprintln(os.Stderr, "lagbox: this is the file for Intel. On this Mac, lagbox-darwin-arm64 can also tell which program is busy.")
+	}
 	err := run(os.Args[1:], os.Stdout)
 	restore()
 	if err != nil {
@@ -221,7 +224,7 @@ func run(args []string, w io.Writer) error {
 		if err != nil {
 			return err
 		}
-		text, err := startup(sample.System, path)
+		text, err := startup(sample.System, stable(path))
 		fmt.Fprint(w, text)
 		return err
 	}

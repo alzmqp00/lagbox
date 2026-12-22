@@ -11,7 +11,8 @@ for target in windows/amd64 windows/arm64 linux/amd64 linux/arm64 darwin/amd64 d
   system=${target%/*} chip=${target#*/}
   name=lagbox-$system-$chip
   [ "$system" = windows ] && name=$name.exe
-  GOOS=$system GOARCH=$chip CGO_ENABLED=0 GOFLAGS= go build -trimpath -buildvcs=false \
+  # Settings of the person who builds it, also those that "go env -w" has saved, must not matter.
+  GOENV=off GOWORK=off GOFLAGS= GOEXPERIMENT= GOAMD64=v1 GOARM64=v8.0 GOOS=$system GOARCH=$chip CGO_ENABLED=0 go build -trimpath -buildvcs=false \
     -ldflags="-s -w -buildid= -X main.version=$version" -o "$out/$name" ./cmd/lagbox
 done
 cd "$out"
