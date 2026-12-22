@@ -59,6 +59,7 @@ var chinese = Language{
 		// why
 		`Only (\S+ [KMG]B) of (\S+ [KMG]B) is free\. ?`, `$2 只剩 $1 可以用。`,
 		`The biggest part, (\S+ [KMG]B), belongs to (.+)\.$`, `佔最多的是 $2，有 $1。`,
+		`^(.+?) (?:wants|wanted) (\S+ [KMG]B), and there (?:are|were) only (\S+ [KMG]B)\. `, `$1 要用 $2，但總共只有 $3。`,
 		`^(.+?) (?:holds|held) (\S+ [KMG]B) of (\S+ [KMG]B)\. `, `$1 佔了 $3 裡的 $2。`,
 		`(\w+) (?:has|had) to use the disk as extra memory, which is many times slower\.`, `$1 只好拿磁碟來頂替，速度慢了很多倍。`,
 		`(\w+) (?:has|had) to squeeze memory together to make room, and that (?:takes|took) time\.`, `$1 得把記憶體壓縮來騰出空間，這很花時間。`,

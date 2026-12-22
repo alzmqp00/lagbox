@@ -67,6 +67,12 @@ func (r *darwinReader) Read() (Snapshot, error) {
 		}
 	}
 
+	// The colour that Activity Monitor shows. The free memory alone says little: a
+	// fifth of it was still "free" while programs waited for the swap file.
+	if alarm, ok := sysctlNumber("kern.memorystatus_vm_pressure_level", 4); ok {
+		s.Alarm = int(alarm)
+	}
+
 	pids, err := listPids()
 	if err != nil {
 		return Snapshot{}, err

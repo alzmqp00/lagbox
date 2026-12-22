@@ -27,6 +27,9 @@ func TestReadThisMac(t *testing.T) {
 	if s.Commit > 1 { // -1 on a Mac that has no swap yet
 		t.Errorf("commit: %v", s.Commit)
 	}
+	if s.Alarm != 1 && s.Alarm != 2 && s.Alarm != 4 {
+		t.Errorf("memory pressure: %d", s.Alarm)
+	}
 	self := filepath.Base(os.Args[0])
 	for _, p := range s.Programs {
 		if p.Name != self {

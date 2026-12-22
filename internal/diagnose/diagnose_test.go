@@ -180,7 +180,7 @@ func TestSleepIsNotAnEpisode(t *testing.T) {
 }
 
 func TestThePastIsToldInThePast(t *testing.T) {
-	present := regexp.MustCompile(`\b(is|are|holds|has|keeps|gets|get|need|needs|takes|looks|have|waits|cannot|can|runs|answers)\b`)
+	present := regexp.MustCompile(`\b(is|are|holds|wants|has|keeps|gets|get|need|needs|takes|looks|have|waits|cannot|can|runs|answers)\b`)
 	allowed := strings.NewReplacer("which is many times slower", "", "That is how a computer protects itself from heat or saves its battery", "", "you may hardly have noticed", "")
 	for _, change := range []func(*sample.Snapshot){
 		func(s *sample.Snapshot) { s.MemFree, s.PageIns, s.Programs[0].Memory = gb/4, 2500, 10*gb },
@@ -207,6 +207,7 @@ func TestThePastIsToldInThePast(t *testing.T) {
 		},
 		func(s *sample.Snapshot) { s.DiskBusy, s.DiskDelay = 1, 6*time.Millisecond },
 		func(s *sample.Snapshot) { s.MemFree, s.PageIns, s.Zram = gb/4, 2500, true },
+		func(s *sample.Snapshot) { s.Alarm, s.Programs[0].Memory = 4, 20*gb },
 		func(s *sample.Snapshot) { s.CPU = 0.97 },
 		func(s *sample.Snapshot) { s.CPU, s.Programs = 0.97, nil },
 		func(s *sample.Snapshot) { s.Programs[1].Peak, s.Programs[1].CPU = 0.99, 1.05 },
@@ -527,3 +528,25 @@ func TestFactsAreAlwaysAList(t *testing.T) {
 		t.Errorf("%s %v", b, err)
 	}
 }
+
+// Measured on a Mac with 14 GB while a program filled 18: a fifth still counted as free.
+func TestMacOSHasAnOpinion(t *testing.T) {
+	mac := func(alarm int) diagnosis {
+		return func(s *sample.Snapshot) {
+			s.CPU, s.Speed, s.DiskBusy, s.DiskDelay, s.PageOuts = -1, -1, -1, -1, -1
+			s.MemTotal, s.MemFree, s.Commit, s.PageIns, s.Alarm, s.Programs[0].Memory = 14*gb, 3*gb, 0.83, 37, alarm, 18*gb
+		}
+	}
+	v := Explain(with(mac(4)), "macOS")[0]
+	if v.Cause != Memory || v.Mild || !strings.Contains(v.Because, "wants 18 GB, and there are only 14 GB") {
+		t.Errorf("%+v", v)
+	}
+	if v := Explain(with(mac(2)), "macOS")[0]; v.Cause != Memory || !v.Mild {
+		t.Errorf("%+v", v)
+	}
+	if v := Explain(with(mac(1)), "macOS")[0]; v.Cause == Memory {
+		t.Errorf("%+v", v)
+	}
+}
+
+type diagnosis = func(*sample.Snapshot)

@@ -30,6 +30,7 @@ func everything() []diagnose.Verdict {
 		func(x s) { x.CPU, x.GPU, x.MemTotal = -1, -1, 0 },
 		func(x s) { x.DiskBusy, x.GPU = -1, -1 },
 		func(x s) { x.MemFree = 2 * gb },
+		func(x s) { x.Alarm, x.Programs[0].Memory = 4, 20*gb },
 		func(x s) { x.MemFree, x.PageIns, x.DiskDelay = gb/4, 2500, ms },
 		func(x s) { x.MemFree, x.PageIns, x.DiskDelay, x.Commit, x.Zram = gb/4, 2500, ms, 0.99, true },
 		func(x s) { x.MemFree, x.PageIns, x.Commit = gb/4, 0, 0.99 },

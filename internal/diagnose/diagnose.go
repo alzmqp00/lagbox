@@ -141,8 +141,8 @@ func memory(m sample.Snapshot, system string) *Verdict {
 		return nil
 	}
 	free := float64(m.MemFree) / float64(m.MemTotal)
-	if free >= 1.5*fullMemory && m.Commit <= fullCommit {
-		return nil
+	if m.Alarm == 1 || m.Alarm == 0 && free >= 1.5*fullMemory && m.Commit <= fullCommit {
+		return nil // where the system has an opinion of its own, that one counts
 	}
 	moved := max(m.PageIns, 0) + max(m.PageOuts, 0)
 	spilling := moved > paging
@@ -168,7 +168,12 @@ func memory(m sample.Snapshot, system string) *Verdict {
 
 	// Pages read from disk prove nothing while memory is free: that is also how
 	// every large program is loaded.
-	if free >= fullMemory || !spilling && !(m.Commit > fullCommit && free < fullMemory/2) {
+	out := free < fullMemory && (spilling || m.Commit > fullCommit && free < fullMemory/2)
+	if m.Alarm > 0 {
+		out = m.Alarm >= 4
+		spilling = out
+	}
+	if !out {
 		v.Mild, v.Weight = true, 0.58
 		v.Headline = "Nothing is slow yet, but memory is running out."
 		v.Because = fmt.Sprintf("Only %s of %s is free.", Bytes(m.MemFree), Bytes(m.MemTotal))
@@ -183,7 +188,7 @@ func memory(m sample.Snapshot, system string) *Verdict {
 	if m.PageIns >= 0 {
 		v.Facts = append(v.Facts, Fact{"moved to and from disk", Bytes(uint64(moved*float64(os.Getpagesize()))) + "/s", "near 0"})
 	}
-	v.Weight = 2 + min(m.PageIns/2000, 2) + (fullMemory - free)
+	v.Weight = 2 + min(max(m.PageIns, 0)/2000, 2) + max(fullMemory-free, 0)
 	effect := fmt.Sprintf("%s has to use the disk as extra memory, which is many times slower.", system)
 	if m.Zram {
 		effect = fmt.Sprintf("%s has to squeeze memory together to make room, and that takes time.", system)
@@ -192,6 +197,9 @@ func memory(m sample.Snapshot, system string) *Verdict {
 		effect = "There is almost no room left, so programs can freeze or crash."
 	}
 	switch {
+	case top != nil && top.Memory > m.MemTotal: // what has been moved away counts as well on macOS
+		v.Because = fmt.Sprintf("%s wants %s, and there are only %s. %s", top.Name, Bytes(top.Memory), Bytes(m.MemTotal), effect)
+		v.Advice = closeIt(top.Name, fmt.Sprintf("Close %s%s. That gives back up to %s.", top.Name, orTabs(top), Bytes(m.MemTotal-m.MemFree)))
 	case top == nil:
 		v.Because = effect
 		v.Advice = "Close the programs that you do not need."
@@ -731,7 +739,7 @@ func Bytes(n uint64) string {
 // sentence of this package is covered by a test, so a new one cannot be forgotten.
 func inPast(v Verdict) Verdict {
 	r := strings.NewReplacer(
-		"Your computer is out of", "Your computer was out of", " holds ", " held ", " has to use ", " had to use ", " has to squeeze ", " had to squeeze ", "that takes time", "that took time", "There is almost no room left", "There was almost no room left", "programs can freeze", "programs could freeze",
+		"Your computer is out of", "Your computer was out of", " holds ", " held ", " has to use ", " had to use ", " wants ", " wanted ", "and there are only", "and there were only", " has to squeeze ", " had to squeeze ", "that takes time", "that took time", "There is almost no room left", "There was almost no room left", "programs can freeze", "programs could freeze",
 		"which is many times slower", "which is many times slower",
 		"Your disk cannot keep up", "Your disk could not keep up", " is reading and writing ", " was reading and writing ", "everything else has to wait", "everything else had to wait",
 		"to the disk waits in line", "to the disk waited in line", "I cannot see", "I could not see", "that causes it", "that caused it",

@@ -32,12 +32,13 @@ type Snapshot struct {
 	CPU       float64       `json:"cpu"`   // 0 to 1, all cores together
 	Speed     float64       `json:"speed"` // clock relative to the nominal one, 0.4 is slowed down
 	MemTotal  uint64        `json:"memTotal"`
-	MemFree   uint64        `json:"memFree"`        // available without moving anything to disk
-	Zram      bool          `json:"zram,omitempty"` // the swap space is compressed memory, not a disk
-	Commit    float64       `json:"commit"`         // 0 to 1, promised memory including the page file
-	PageIns   float64       `json:"pageIns"`        // pages per second that had to come back from disk
-	PageOuts  float64       `json:"pageOuts"`       // pages per second that were moved to disk to make room
-	DiskBusy  float64       `json:"diskBusy"`       // 0 to 1, the busiest disk
+	MemFree   uint64        `json:"memFree"`         // available without moving anything to disk
+	Zram      bool          `json:"zram,omitempty"`  // the swap space is compressed memory, not a disk
+	Alarm     int           `json:"alarm,omitempty"` // what macOS itself says about memory: 1 normal, 2 warning, 4 critical; 0 is unknown
+	Commit    float64       `json:"commit"`          // 0 to 1, promised memory including the page file
+	PageIns   float64       `json:"pageIns"`         // pages per second that had to come back from disk
+	PageOuts  float64       `json:"pageOuts"`        // pages per second that were moved to disk to make room
+	DiskBusy  float64       `json:"diskBusy"`        // 0 to 1, the busiest disk
 	DiskDelay time.Duration `json:"diskDelay"`
 	DiskRead  float64       `json:"diskRead"` // bytes per second that all disks really read
 	DiskWrite float64       `json:"diskWrite"`
