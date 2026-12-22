@@ -123,11 +123,12 @@ another one fills the disk; two things going wrong at once.
 | Linux, 2 processors and a disk as slow as an old hard drive | 10 of 10 |
 | Linux, 4 processors and a cheap SSD | 10 of 10 |
 | Linux, no swap space | 10 of 10 |
+| Windows, a rented computer with 2 processors and 8 GB, with full memory | 5 of 5 |
 | macOS, a rented Mac with 14 GB, without the disk tests | 5 of 5 |
 
 The Linux ones are small virtual machines (`test/vm`), so that the memory can be filled
-until it really spills onto the disk. Nobody should do that to a computer in use, which
-is why this case is missing on Windows.
+until it really spills onto the disk. Nobody should do that to a computer in use, so on
+Windows and macOS it happens on rented machines that are thrown away afterwards.
 
 The first versions got 4 of 8 and 3 of 6, and every wrong answer became a test. All of
 these are clear cases, though, made on purpose. Heat, weak batteries and

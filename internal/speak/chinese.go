@@ -126,7 +126,7 @@ var chinese = Language{
 		`Your virtual memory was full\.`, `那時虛擬記憶體滿了。`,
 		`Programs (?:have|had) reserved ([\d.]+ [KMG]B) of the ([\d.]+ [KMG]B) that (\w+) (?:can|could) promise\. `, `$3 最多能答應給程式 $2，已經被預訂了 $1。`,
 		`([\d.]+ [KMG]B) of real memory is still free, so nothing is slow yet\.`, `真正的記憶體還有 $1，所以現在還不慢。`,
-		`They (?:can freeze or crash now|could freeze or crash), although ([\d.]+ [KMG]B) of real memory (?:is|was) free\.`, `雖然真正的記憶體還有 $1，程式還是可能卡住或當掉。`,
+		`They (?:can crash as soon as they need|could crash as soon as they needed) more, although ([\d.]+ [KMG]B) of real memory (?:is|was) free\.`, `雖然真正的記憶體還有 $1，程式一要更多就可能當掉。`,
 		`The way to your memory is jammed\.`, `通往記憶體的路塞車了。`,
 		`The way to your memory was jammed\.`, `那時通往記憶體的路塞車了。`,
 		`Whatever a program (?:needs|needed) from memory (?:takes|took) about twice as long as usual\. ?`, `程式每次向記憶體拿資料，大約要花平常的 2 倍時間。`,

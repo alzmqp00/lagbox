@@ -163,7 +163,7 @@ func promised(m sample.Snapshot, system string) *Verdict {
 	}
 	if !v.Mild {
 		v.Headline, v.Weight = "Your virtual memory is full.", 1.9
-		v.Because = fmt.Sprintf("Programs have reserved %s of the %s that %s can promise. They can freeze or crash now, although %s of real memory is free.", Bytes(used), Bytes(m.CommitLimit), system, Bytes(m.MemFree))
+		v.Because = fmt.Sprintf("Programs have reserved %s of the %s that %s can promise. They can crash as soon as they need more, although %s of real memory is free.", Bytes(used), Bytes(m.CommitLimit), system, Bytes(m.MemFree))
 	}
 	v.Advice = "Close a few programs, or let Windows manage the size of the page file."
 	if top := most(m.Programs, func(p sample.Program) float64 { return float64(p.Reserved) }); top != nil {

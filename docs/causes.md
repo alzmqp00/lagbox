@@ -48,10 +48,15 @@ does it is a guess from who is busiest, and lagbox says so.
 | What happens | How lagbox knows | |
 |---|---|---|
 | It is full, and pages go back and forth (thrashing) | free memory, pages read and written, how long programs wait for them, and pages that were needed again right after they had been thrown out | measured |
-| Virtual memory is full while real memory is free | what Windows has promised, compared with what it can promise | from the system |
+| Virtual memory is full while real memory is free | what Windows has promised, compared with what it can promise | measured |
 | A driver never gives memory back | memory of the kernel that cannot be moved | from the system |
 | Part of the memory is not usable | installed compared with usable (Windows) | from the system |
 | Swap space in compressed memory | zram (Linux) | measured |
+
+Two things that a rented Windows computer with 8 GB taught us. When a program wanted 10 GB,
+25,000 pages per second went to the disk and as many came back, nothing moved any more, and
+13 % of the memory still counted as free. And when 99 % of the virtual memory was promised
+but not used, nothing was slow at all: programs only fail when they ask for more.
 
 ## Disk
 
@@ -80,7 +85,7 @@ does it is a guess from who is busiest, and lagbox says so.
 |---|---|---|
 | A window does not respond | Windows says so after five seconds | measured |
 | The whole computer stands still for a moment | a timer that comes too late | measured |
-| The network loses data | packets that had to be sent again | from the system |
+| The network loses data | packets that had to be sent again | measured on Linux |
 | Something bad happened earlier: overheating, blue screens, disk errors, a graphics driver that restarted | the event log of Windows, `lagbox events` | from the system |
 
 ## What it cannot see
