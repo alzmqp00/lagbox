@@ -23,9 +23,11 @@ func calm() sample.Snapshot {
 	}
 }
 
-func with(change func(*sample.Snapshot)) []sample.Snapshot {
+func with(changes ...func(*sample.Snapshot)) []sample.Snapshot {
 	s := calm()
-	change(&s)
+	for _, change := range changes {
+		change(&s)
+	}
 	return []sample.Snapshot{s, s, s}
 }
 
@@ -176,15 +178,18 @@ func TestSleepIsNotAnEpisode(t *testing.T) {
 }
 
 func TestThePastIsToldInThePast(t *testing.T) {
-	present := regexp.MustCompile(`\b(is|are|holds|has|keeps|gets|waits|cannot|runs)\b`)
+	present := regexp.MustCompile(`\b(is|are|holds|has|keeps|gets|waits|cannot|can|runs)\b`)
 	allowed := strings.NewReplacer("which is many times slower", "", "That is how a computer protects itself from heat or saves its battery", "")
 	for _, change := range []func(*sample.Snapshot){
 		func(s *sample.Snapshot) { s.MemFree, s.PageIns, s.Programs[0].Memory = gb/4, 2500, 10*gb },
 		func(s *sample.Snapshot) { s.MemFree, s.PageIns, s.Programs = gb/4, 2500, nil },
+		func(s *sample.Snapshot) { s.MemFree, s.Commit = gb/4, 0.99 },
+		func(s *sample.Snapshot) { s.CPU, s.Programs[1].Peak, s.Programs[1].CPU = -1, 0.99, 1.05 },
 		func(s *sample.Snapshot) { s.DiskBusy, s.DiskDelay, s.Programs[1].IO = 1, 60*time.Millisecond, 2e8 },
 		func(s *sample.Snapshot) { s.DiskBusy, s.DiskDelay = 1, 60*time.Millisecond },
 		func(s *sample.Snapshot) { s.CPU, s.Speed = 0.7, 0.35 },
 		func(s *sample.Snapshot) { s.CPU, s.Programs[0].CPU = 0.97, 7 },
+		func(s *sample.Snapshot) { s.CPU, s.Programs[0].CPU = 0.91, 4 },
 		func(s *sample.Snapshot) { s.CPU = 0.97 },
 		func(s *sample.Snapshot) { s.CPU, s.Programs = 0.97, nil },
 		func(s *sample.Snapshot) { s.Programs[1].Peak, s.Programs[1].CPU = 0.99, 1.05 },
@@ -207,5 +212,43 @@ func TestTheEdgesOfALagAreNotAnotherLag(t *testing.T) {
 	s[30].CPU, s[30].Programs[0].CPU, s[30].Programs[1].CPU = 1, 2, 2
 	if got := Episodes(s, "Windows"); len(got) != 1 || got[0].Verdict.Culprit != "Chrome" || strings.Contains(got[0].Verdict.Advice, "again, if") {
 		t.Fatalf("%+v", got)
+	}
+}
+
+// blind is a system like macOS, which does not tell us everything.
+func blind(s *sample.Snapshot) { s.CPU, s.Speed, s.DiskBusy, s.DiskDelay = -1, -1, -1, -1 }
+
+func TestUnknownIsNotFine(t *testing.T) {
+	v := Explain(with(blind), "macOS")[0]
+	text := v.Headline + v.Because
+	if v.Cause != NoReason || !strings.Contains(text, "the processor and the disk") || strings.Contains(text, "room to spare") {
+		t.Errorf("%+v", v)
+	}
+	for _, f := range v.Facts {
+		if strings.Contains(f.Value, "-") {
+			t.Errorf("shows an unknown value: %+v", f)
+		}
+	}
+}
+
+func TestSeesABusyProcessorWithoutTheTotal(t *testing.T) {
+	v := Explain(with(blind, func(s *sample.Snapshot) { s.Programs[0].CPU = 0.95 * float64(s.Cores) }), "macOS")[0]
+	if v.Cause != Program || v.Culprit != "Chrome" || !strings.HasPrefix(v.Facts[0].Value, "at least") {
+		t.Errorf("%+v", v)
+	}
+}
+
+func TestDoesNotBlameTheDiskWithoutProof(t *testing.T) {
+	v := Explain(with(func(s *sample.Snapshot) { s.MemFree, s.Commit, s.PageIns = gb/4, 0.99, 0 }), "Linux")[0]
+	if v.Cause != Memory || strings.Contains(v.Because, "disk") {
+		t.Errorf("%+v", v)
+	}
+}
+
+// Found in a real record: seven of sixteen cores are not the whole processor.
+func TestDoesNotExaggerate(t *testing.T) {
+	v := Explain(with(func(s *sample.Snapshot) { s.Cores, s.CPU, s.Programs[0].CPU = 16, 0.91, 7.4 }), "Windows")[0]
+	if v.Culprit != "Chrome" || strings.Contains(v.Headline, "whole") {
+		t.Errorf("%+v", v)
 	}
 }

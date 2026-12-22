@@ -11,7 +11,7 @@ func TestDisplay(t *testing.T) {
 			t.Errorf("display(%q) = %q, want %q", file, got, want)
 		}
 	}
-	if !PartOfSystem("Windows Update") || !PartOfSystem("Linux desktop") || PartOfSystem("Chrome") {
+	if !PartOfSystem("Windows Update") || !PartOfSystem("Linux desktop") || !PartOfSystem("macOS Finder") || PartOfSystem("Chrome") {
 		t.Error("PartOfSystem")
 	}
 }

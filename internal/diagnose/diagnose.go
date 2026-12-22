@@ -107,20 +107,29 @@ func memory(m sample.Snapshot, system string) *Verdict {
 		Weight:   2 + min(m.PageIns/2000, 2) + (fullMemory - min(free, fullMemory)),
 		Facts: []Fact{
 			{"memory free", fmt.Sprintf("%s of %s", Bytes(m.MemFree), Bytes(m.MemTotal)), "over 10 %"},
-			{"read back from disk", fmt.Sprintf("%.0f pages/s", max(m.PageIns, 0)), "near 0"},
 		},
 	}
+	if m.PageIns >= 0 {
+		v.Facts = append(v.Facts, Fact{"read back from disk", fmt.Sprintf("%.0f pages/s", m.PageIns), "near 0"})
+	}
 	if m.Commit >= 0 {
-		v.Facts = append(v.Facts, Fact{"promised to programs", Percent(m.Commit), "under 90 %"})
+		name := "memory and swap used"
+		if system == "Windows" {
+			name = "promised to programs"
+		}
+		v.Facts = append(v.Facts, Fact{name, Percent(m.Commit), "under 90 %"})
+	}
+	effect := fmt.Sprintf("%s has to use the disk as extra memory, which is many times slower.", system)
+	if !spilling {
+		effect = "There is almost no room left, so programs can freeze or crash."
 	}
 	top := most(m.Programs, func(p sample.Program) float64 { return float64(p.Memory) })
 	if top == nil {
-		v.Because = fmt.Sprintf("%s is using the disk as extra memory, which is many times slower.", system)
+		v.Because = effect
 		v.Advice = "Close the programs that you do not need."
 		return v
 	}
-	v.Because = fmt.Sprintf("%s holds %s of %s. %s has to use the disk as extra memory, which is many times slower.",
-		top.Name, Bytes(top.Memory), Bytes(m.MemTotal), system)
+	v.Because = fmt.Sprintf("%s holds %s of %s. %s", top.Name, Bytes(top.Memory), Bytes(m.MemTotal), effect)
 	if float64(top.Memory) >= 0.2*float64(m.MemTotal) {
 		v.Culprit = top.Name
 		v.Advice = closeIt(top.Name, fmt.Sprintf("Close %s%s. That gives back up to %s.", top.Name, orTabs(top), Bytes(top.Memory)))
@@ -176,18 +185,40 @@ func slowed(m sample.Snapshot, _ string) *Verdict {
 	}
 }
 
+// load is how busy the processor is, or -1. Where the system does not tell, the
+// programs that we can see are a lower bound: the truth is that much or more.
+func load(m sample.Snapshot) (share float64, words string) {
+	if m.CPU >= 0 {
+		return m.CPU, Percent(m.CPU)
+	}
+	sum := 0.0
+	for _, p := range m.Programs {
+		sum += p.CPU
+	}
+	if sum <= 0 || m.Cores == 0 {
+		return -1, "unknown"
+	}
+	share = min(sum/float64(m.Cores), 1)
+	return share, "at least " + Percent(share)
+}
+
 func processor(m sample.Snapshot, _ string) *Verdict {
-	if m.CPU < busyCPU {
+	busy, words := load(m)
+	if busy < busyCPU {
 		return nil
 	}
-	used := m.CPU * float64(m.Cores)
-	facts := []Fact{{"processor busy", Percent(m.CPU), "under 85 %"}}
+	used := busy * float64(m.Cores)
+	facts := []Fact{{"processor busy", words, "under 85 %"}}
 	top := most(m.Programs, func(p sample.Program) float64 { return p.CPU })
 	if top != nil && top.CPU > mostOfIt*used {
+		headline := fmt.Sprintf("%s is using your whole processor.", top.Name)
+		if top.CPU < 0.7*float64(m.Cores) {
+			headline = fmt.Sprintf("Your processor is full, mostly because of %s.", top.Name)
+		}
 		return &Verdict{
 			Cause:    Program,
 			Culprit:  top.Name,
-			Headline: fmt.Sprintf("%s is using your whole processor.", top.Name),
+			Headline: headline,
 			Because:  fmt.Sprintf("It keeps %.0f of %d cores busy, so everything else gets what is left.", top.CPU, m.Cores),
 			Advice:   closeIt(top.Name, fmt.Sprintf("If you are waiting for %s, let it work. If not, close it.", top.Name)),
 			Weight:   1 + top.CPU/used,
@@ -225,19 +256,24 @@ func oneCore(m sample.Snapshot, _ string) *Verdict {
 		}
 		return p.Peak
 	})
-	if top == nil || m.Cores < 4 || m.CPU >= busyCPU {
+	busy, words := load(m)
+	if top == nil || m.Cores < 4 || busy >= busyCPU {
 		return nil
+	}
+	headline := fmt.Sprintf("Your computer is fine, but %s is working flat out.", top.Name)
+	if m.CPU < 0 { // we do not know that it is fine
+		headline = fmt.Sprintf("%s is working flat out.", top.Name)
 	}
 	return &Verdict{
 		Cause:    OneCore,
 		Culprit:  top.Name,
-		Headline: fmt.Sprintf("Your computer is fine, but %s is working flat out.", top.Name),
+		Headline: headline,
 		Because:  fmt.Sprintf("It can only use one of your %d cores, and that one is full. The others cannot help it.", m.Cores),
 		Advice:   closeIt(top.Name, fmt.Sprintf("If %s is what feels slow, give it time. If it stays like this and does nothing useful, restart it.", top.Name)),
 		Weight:   0.5,
 		Facts: []Fact{
 			{top.Name, fmt.Sprintf("%s of one core", Percent(top.Peak)), ""},
-			{"processor busy", Percent(m.CPU), "under 85 %"},
+			{"processor busy", words, "under 85 %"},
 		},
 	}
 }
@@ -248,7 +284,27 @@ func nothing(m sample.Snapshot) Verdict {
 		Headline: "Nothing on this computer is overloaded.",
 		Because:  "Processor, memory and disk all have room to spare.",
 		Advice:   "If a website or a call feels slow, it is probably the network or the other side.",
-		Facts:    []Fact{{"processor busy", Percent(m.CPU), "under 85 %"}},
+	}
+	var hidden []string
+	if m.CPU < 0 {
+		hidden = append(hidden, "the processor")
+	}
+	if m.MemTotal == 0 {
+		hidden = append(hidden, "memory")
+	}
+	if m.DiskBusy < 0 {
+		hidden = append(hidden, "the disk")
+	}
+	if len(hidden) > 0 {
+		v.Headline = "I see nothing that is overloaded, but I cannot see everything."
+		v.Because = fmt.Sprintf("This system does not tell me how busy %s is.", list(hidden))
+		if len(hidden) > 1 {
+			v.Because = fmt.Sprintf("This system does not tell me how busy %s are.", list(hidden))
+		}
+		v.Advice = "If it feels slow, the cause may be there, or in the network."
+	}
+	if busy, words := load(m); busy >= 0 {
+		v.Facts = append(v.Facts, Fact{"processor busy", words, "under 85 %"})
 	}
 	if m.MemTotal > 0 {
 		v.Facts = append(v.Facts, Fact{"memory free", fmt.Sprintf("%s of %s", Bytes(m.MemFree), Bytes(m.MemTotal)), "over 10 %"})
@@ -372,12 +428,12 @@ func Bytes(n uint64) string {
 // sentence of this package is covered by a test, so a new one cannot be forgotten.
 func inPast(v Verdict) Verdict {
 	r := strings.NewReplacer(
-		"Your computer is out of", "Your computer was out of", " holds ", " held ", " has to use ", " had to use ", " is using the disk", " was using the disk",
+		"Your computer is out of", "Your computer was out of", " holds ", " held ", " has to use ", " had to use ", "There is almost no room left", "There was almost no room left", "programs can freeze", "programs could freeze",
 		"which is many times slower", "which is many times slower",
 		"Your disk cannot keep up", "Your disk could not keep up", " is reading and writing ", " was reading and writing ", "everything else has to wait", "everything else had to wait",
 		"to the disk waits in line", "to the disk waited in line", "I cannot see", "I could not see", "that causes it", "that caused it",
 		"Your processor has been slowed", "Your processor was slowed", "It has work to do but runs at", "It had work to do but ran at", "That is how", "That is how",
-		" is using your whole processor", " was using your whole processor", "It keeps ", "It kept ", "so everything else gets what is left", "so everything else got what was left",
+		" is using your whole processor", " was using your whole processor", "Your processor is full", "Your processor was full", "It keeps ", "It kept ", "so everything else gets what is left", "so everything else got what was left",
 		"Too many programs are working", "Too many programs were working", "No single one is to blame. The biggest are", "No single one was to blame. The biggest were", " programs add up", " programs added up",
 		"Your computer is fine, but ", "Your computer was fine, but ", " is working flat out", " was working flat out", "It can only use", "It could only use", "that one is full", "that one was full", "The others cannot help it", "The others could not help it",
 	)

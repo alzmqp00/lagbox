@@ -73,8 +73,9 @@ Recording costs about 0.1 % of one core and 22 MB of memory.
 
 ## Status
 
-Windows works. Linux is written but has not been tested on a real machine yet.
-macOS is being worked on.
+Windows works. Linux and macOS are written but have not been tested on a real
+machine yet. On macOS, lagbox cannot see the disk or the total processor load, and
+it tells you so.
 
     go build ./cmd/lagbox
 

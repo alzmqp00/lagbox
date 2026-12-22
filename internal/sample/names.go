@@ -33,7 +33,7 @@ func display(file string) string {
 // PartOfSystem reports whether a program belongs to the operating system, so
 // that telling somebody to close it would be bad advice.
 func PartOfSystem(name string) bool {
-	return strings.HasPrefix(name, "Windows ") || strings.HasPrefix(name, "Linux ") || name == "File Explorer"
+	return strings.HasPrefix(name, "Windows ") || strings.HasPrefix(name, "Linux ") || strings.HasPrefix(name, "macOS ") || name == "File Explorer"
 }
 
 // printable removes what a program could use to take over the terminal: any
