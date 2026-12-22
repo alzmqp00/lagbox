@@ -29,7 +29,7 @@ const usage = `lagbox says why your computer is slow.
   -version            print the version
 
 The record holds program names and numbers, stays on this computer, never grows
-past 10 MB, and is here:
+past 20 MB, and is here:
   %s
 `
 

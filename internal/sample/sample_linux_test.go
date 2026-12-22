@@ -41,8 +41,8 @@ func TestParseMeminfo(t *testing.T) {
 func TestParsePageIns(t *testing.T) {
 	for text, want := range map[string][2]int64{
 		"pgpgin 5000\npswpin 30\npswpout 90\npgfault 100000\npgmajfault 12\n": {30, 12},
-		"nr_free_pages 100\npgmajfault 7\n": {-1, 7},
-		"": {-1, -1},
+		"nr_free_pages 100\npgmajfault 7\n":                                   {-1, 7},
+		"":                                                                    {-1, -1},
 	} {
 		if swapped, waited := parsePageIns(text); swapped != want[0] || waited != want[1] {
 			t.Errorf("%q: got %d and %d, want %v", text, swapped, waited, want)

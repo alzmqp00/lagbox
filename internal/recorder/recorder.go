@@ -20,7 +20,7 @@ import (
 
 const (
 	partSize = 1 << 20 // one file; a new one is started when it is full
-	maxParts = 10      // so the whole record stays below about 10 MB
+	maxParts = 20      // so the whole record stays below about 20 MB
 	maxAge   = 24 * time.Hour
 	prefix   = "box-"
 )
