@@ -62,6 +62,7 @@ Please say whether you are a native speaker.
    changes when the computer is slow for this reason, and stays put when it is not.
 2. Cause it on purpose, if that can be done safely, and add it to `test/induce`.
 3. Add the rule to `internal/diagnose`, with a test that uses the numbers you measured.
+   `rank.go` there decides which of several causes comes first.
 4. Add its sentences to every language.
 5. Add a line to [docs/causes.md](docs/causes.md), and say there whether it was measured
    or only comes from what the system reports.

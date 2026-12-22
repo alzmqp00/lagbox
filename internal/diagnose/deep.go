@@ -3,7 +3,6 @@ package diagnose
 import (
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/alzmqp00/lagbox/internal/sample"
 )
@@ -75,7 +74,7 @@ func slowed(m sample.Snapshot, _ string) *Verdict {
 	if !low && !limited && !fallen && !hot && !(p.Starved && m.Speed <= 0.9) {
 		return nil
 	}
-	v := &Verdict{Cause: Slowed, Headline: "Your processor has been slowed down.", Weight: 1.5 + max(lowSpeed-max(m.Speed, 0), 0)}
+	v := &Verdict{Cause: Slowed, Headline: "Your processor has been slowed down.", Weight: weighSlowed + max(lowSpeed-max(m.Speed, 0), 0)}
 	switch {
 	case low:
 		v.Because = fmt.Sprintf("The processor has work to do but runs at %s of its normal speed.", Percent(m.Speed))
@@ -124,7 +123,7 @@ func slowed(m sample.Snapshot, _ string) *Verdict {
 		v.Because += fmt.Sprintf(" Its power is limited to about %s.", watts(p.Watts))
 		v.Advice = "Try a faster power mode or better cooling, which can raise the limit. This is normal for many laptops: they reach full speed only for the first half minute."
 		if !low {
-			v.Mild, v.Weight = true, 0.62
+			v.Mild, v.Weight = true, weighPowerLimit
 		}
 	case limited:
 		v.Because += " The computer does not report whether heat or a lack of power is the reason."
@@ -134,7 +133,7 @@ func slowed(m sample.Snapshot, _ string) *Verdict {
 		v.Advice = "Plug the computer in, clear the air vents, and make sure that no power-saving mode is on."
 	}
 	if fallen && m.Speed >= 1 && !hot && !p.Draining && !p.Starved && !v.Mild {
-		v.Mild, v.Weight = true, 0.57 // the program that keeps it so busy is the better answer
+		v.Mild, v.Weight = true, weighNoTurbo
 	}
 	if m.Speed > 0 {
 		v.Facts = append(v.Facts, Fact{"processor speed", Percent(m.Speed), "100% or more"})
@@ -165,14 +164,14 @@ func promised(m sample.Snapshot, system string) *Verdict {
 		Mild:     m.Commit < fullPromise,
 		Headline: "Your virtual memory is almost full.",
 		Because:  fmt.Sprintf("Programs have reserved %s of the %s that %s can provide. %s of physical memory is still free, so nothing is slow yet.", Bytes(used), Bytes(m.CommitLimit), system, Bytes(m.MemFree)),
-		Weight:   0.57,
+		Weight:   weighMuchPromised,
 		Facts: []Fact{
 			{"committed memory", fmt.Sprintf("%s of %s", Bytes(used), Bytes(m.CommitLimit)), "under 90%"},
 			{"memory free", fmt.Sprintf("%s of %s", Bytes(m.MemFree), Bytes(m.MemTotal)), "over 10%"},
 		},
 	}
 	if !v.Mild {
-		v.Headline, v.Weight = "Your virtual memory is full.", 1.9
+		v.Headline, v.Weight = "Your virtual memory is full.", weighPromised
 		v.Because = fmt.Sprintf("Programs have reserved %s of the %s that %s can provide. They can crash as soon as they need more, although %s of physical memory is free.", Bytes(used), Bytes(m.CommitLimit), system, Bytes(m.MemFree))
 	}
 	v.Advice = "Close a few programs, or let Windows manage the size of the page file."
@@ -209,11 +208,11 @@ func traffic(m sample.Snapshot, _ string) *Verdict {
 		Headline: "Memory access is congested.",
 		Because:  fmt.Sprintf("Fetching data from memory takes about %s as long %s. Programs that move large amounts of data compete for access to memory and for the processor cache.", times(factor), compared),
 		Advice:   "Pause one of the programs that are processing large amounts of data.",
-		Weight:   0.95,
+		Weight:   weighTraffic,
 		Facts:    []Fact{{"memory response time", fmt.Sprintf("%.0f ns", m.Fetch), fmt.Sprintf("about %.0f ns", usual)}},
 	}
 	if v.Mild {
-		v.Weight = 0.59
+		v.Weight = weighMildTraffic
 	}
 	busy, words := load(m)
 	v.Facts = append(v.Facts, Fact{"processor load", words, "under 85%"})
@@ -236,7 +235,7 @@ func drivers(m sample.Snapshot, _ string) *Verdict {
 		Headline: "A device keeps interrupting your processor.",
 		Because:  fmt.Sprintf("One core spends %s of its time on signals from devices. Sound can crackle and the mouse can stutter. No program is the cause.", Percent(m.Drivers)),
 		Advice:   "Unplug devices one at a time to find the cause, and update the network, sound and graphics drivers.",
-		Weight:   1.1,
+		Weight:   weighDriver,
 		Facts:    []Fact{{"interrupts on one core", Percent(m.Drivers), "under 10%"}},
 	}
 }
@@ -250,7 +249,7 @@ func host(m sample.Snapshot, _ string) *Verdict {
 		Headline: "The server that this virtual machine runs on is busy.",
 		Because:  fmt.Sprintf("It gave %s of your processor time to others.", Percent(m.Stolen)),
 		Advice:   "Move to another host, or contact the person who manages it. This cannot be fixed from inside the virtual machine.",
-		Weight:   1.3 + m.Stolen,
+		Weight:   weighHost + m.Stolen,
 		Facts:    []Fact{{"time given to others", Percent(m.Stolen), "under 5%"}},
 	}
 }
@@ -264,7 +263,7 @@ func failing(m sample.Snapshot, _ string) *Verdict {
 		Headline: "Your disk reports that it is failing.",
 		Because:  "The self-monitoring of the disk reports a problem.",
 		Advice:   "Back up your important files to another disk today. Then replace this disk.",
-		Weight:   5,
+		Weight:   weighFailing,
 		Facts:    []Fact{{"disk self-check", m.Drive.Failing, "healthy"}},
 	}
 	switch m.Drive.Failing {
@@ -288,11 +287,11 @@ func noRoom(m sample.Snapshot, _ string) *Verdict {
 		Headline: "Your disk is nearly full, but nothing is slow yet.",
 		Because:  "A disk needs free space to stay fast, and the system needs it for updates and as extra memory.",
 		Advice:   "Empty the trash and move large files to another location.",
-		Weight:   0.56,
+		Weight:   weighLittleRoom,
 		Facts:    []Fact{{"disk free", fmt.Sprintf("%s of %s", Bytes(m.SystemFree), Bytes(m.SystemSize)), "over 10%"}},
 	}
 	if m.SystemFree < gb/2 {
-		v.Mild, v.Weight = false, 1.7
+		v.Mild, v.Weight = false, weighNoRoom
 		v.Headline = "Your disk is full."
 		v.Because = "Programs cannot save anything, and the system cannot use the disk as extra memory."
 	}
@@ -311,7 +310,7 @@ func cardMemory(m sample.Snapshot, _ string) *Verdict {
 		Headline: "The memory of your graphics card is full.",
 		Because:  fmt.Sprintf("%s did not fit any more and had to go into the memory of the computer, which the card reaches many times slower.", Bytes(c.Spilled)),
 		Advice:   "Choose smaller textures or a lower resolution in a game. Otherwise close what uses the graphics card.",
-		Weight:   0.9,
+		Weight:   weighCardSpace,
 		Facts: []Fact{
 			{"graphics memory used", fmt.Sprintf("%s of %s", Bytes(c.Used), Bytes(c.Memory)), "under 90%"},
 			{"did not fit", Bytes(c.Spilled), "near 0"},
@@ -332,7 +331,7 @@ func network(m sample.Snapshot, _ string) *Verdict {
 		Headline: "Your network is losing data.",
 		Because:  fmt.Sprintf("%.0f of 100 packets had to be sent again, so web pages and videos are slow although this computer itself is fine.", 100*m.Resent),
 		Advice:   "Move closer to the router or use a network cable. If that does not help, restart the router.",
-		Weight:   0.54,
+		Weight:   weighNetwork,
 		Facts:    []Fact{{"data sent again", Percent(m.Resent), "under 1%"}},
 	}
 }
@@ -348,7 +347,7 @@ func blocked(m sample.Snapshot, _ string) *Verdict {
 		Headline: fmt.Sprintf("%s is waiting for a disk that does not respond.", name),
 		Because:  "It has made no progress and cannot even be closed. This happens with network drives that are disconnected and with disks that are failing.",
 		Advice:   "Check network drives and USB disks first.",
-		Weight:   1.4,
+		Weight:   weighBlocked,
 		Facts:    []Fact{{name, "no progress", ""}},
 	}
 }
@@ -379,26 +378,6 @@ func whyTheDisk(v *Verdict, m sample.Snapshot) {
 	}
 }
 
-// whyMemory adds who waits for the pages that come back, and memory that nobody sees.
-func whyMemory(v *Verdict, m sample.Snapshot, system string) {
-	if m.Thrash >= paging {
-		v.Facts = append(v.Facts, Fact{"removed and needed again", Bytes(uint64(m.Thrash*float64(pageSize))) + "/s", "near 0"})
-	}
-	if top := most(m.Programs, func(p sample.Program) float64 { return p.Faults }); top != nil && !v.Mild && top.Faults >= paging {
-		v.Facts = append(v.Facts, Fact{top.Name, fmt.Sprintf("waits for %.0f pages per second", top.Faults), ""})
-	}
-	if m.Hidden >= 1<<30 {
-		v.Facts = append(v.Facts, Fact{"reserved for hardware", Bytes(m.Hidden), ""})
-	}
-	top := most(m.Programs, func(p sample.Program) float64 { return float64(p.Memory) })
-	if m.Kernel < 2<<30 || float64(m.Kernel) < 0.2*float64(m.MemTotal) || top != nil && top.Memory > m.Kernel {
-		return
-	}
-	v.Culprit = ""
-	v.Because = fmt.Sprintf("%s and its drivers hold %s, and no program can use that. It is far more than usual, so one of the drivers probably does not release memory.", system, Bytes(m.Kernel))
-	v.Advice = "Restart the computer. If the problem returns after a few days, update the drivers, starting with the network driver."
-}
-
 // felt returns the first verdict that is more than a hint.
 func felt(all []Verdict) (Verdict, bool) {
 	i := slices.IndexFunc(all, func(v Verdict) bool { return !v.hint() })
@@ -408,84 +387,6 @@ func felt(all []Verdict) (Verdict, bool) {
 	return all[i], true
 }
 
-// deepAverage combines the values that only some snapshots know. Zero is unknown.
-func deepAverage(s []sample.Snapshot) sample.Deep {
-	out := s[len(s)-1].Deep
-	mean := func(get func(sample.Snapshot) float64) float64 {
-		sum, n := 0.0, 0
-		for _, x := range s {
-			if v := get(x); v > 0 {
-				sum, n = sum+v, n+1
-			}
-		}
-		return sum / float64(max(n, 1))
-	}
-	share := func(get func(sample.Snapshot) float64) float64 { // here zero is a value like any other
-		sum := 0.0
-		for _, x := range s {
-			sum += get(x)
-		}
-		return sum / float64(len(s))
-	}
-	out.Drivers = share(func(x sample.Snapshot) float64 { return x.Drivers })
-	out.Stolen = share(func(x sample.Snapshot) float64 { return x.Stolen })
-	out.Thrash = share(func(x sample.Snapshot) float64 { return x.Thrash })
-	out.Fetch = mean(func(x sample.Snapshot) float64 { return x.Fetch })
-	out.WriteSize = mean(func(x sample.Snapshot) float64 { return x.WriteSize })
-	out.Sent = share(func(x sample.Snapshot) float64 { return x.Sent })
-	out.Resent = 0
-	if out.Sent > 0 { // a packet of a quiet second must not count as much as one of a busy second
-		out.Resent = share(func(x sample.Snapshot) float64 { return x.Sent * x.Resent }) / out.Sent
-	}
-	stuck := map[string]int{}
-	for _, x := range s {
-		for _, name := range x.Blocked {
-			stuck[name]++
-		}
-	}
-	out.Blocked = nil
-	for name, times := range stuck {
-		if 2*times > len(s) {
-			out.Blocked = append(out.Blocked, name)
-		}
-	}
-	slices.SortFunc(out.Blocked, strings.Compare)
-
-	out.Power, out.Drive, out.Card = nil, nil, nil
-	var p sample.Power
-	for _, x := range s {
-		if x.Power != nil {
-			p = *x.Power // settings: the latest counts
-			out.Power = &p
-		}
-		if x.Drive != nil && (out.Drive == nil || out.Drive.Failing == "") {
-			d := *x.Drive
-			d.Slowing = d.Slowing || out.Drive != nil && out.Drive.Slowing
-			out.Drive = &d
-		}
-		if x.Card != nil {
-			out.Card = x.Card
-		}
-	}
-	if out.Power != nil {
-		of := func(get func(sample.Power) float64) func(sample.Snapshot) float64 {
-			return func(x sample.Snapshot) float64 {
-				if x.Power == nil {
-					return 0
-				}
-				return get(*x.Power)
-			}
-		}
-		p.Limit = mean(of(func(p sample.Power) float64 { return p.Limit }))
-		p.Hot = share(of(func(p sample.Power) float64 { return p.Hot }))
-		p.Heat = mean(of(func(p sample.Power) float64 { return p.Heat }))
-		p.Watts = mean(of(func(p sample.Power) float64 { return p.Watts }))
-	}
-	return out
-}
-
-// Remember tells new snapshots what is usual on this computer, from an older record of
-// it, when they are too few to know themselves.
 func Remember(past []sample.Snapshot, now []sample.Snapshot) {
 	var u sample.Usual
 	for _, s := range past {

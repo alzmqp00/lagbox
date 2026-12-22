@@ -41,15 +41,15 @@ func scanning(m sample.Snapshot, system string) *Verdict {
 		Headline: fmt.Sprintf("%s is checking files.", guard.Name),
 		Because:  fmt.Sprintf("The checks keep %s of %d cores busy, and a program that opens a file has to wait until its check is complete.", cores(guard.CPU), m.Cores),
 		Advice:   afterTheChecks(guard, nil),
-		Weight:   0.65,
+		Weight:   weighScan,
 		Facts:    []Fact{{guard.Name, fmt.Sprintf("%.1f of %d cores", guard.CPU, m.Cores), ""}},
 	}
 	who := whoseFiles(m)
 	if v.Mild {
-		v.Weight = 0.52
+		v.Weight = weighMildScan
 		// Another program that is stuck on a single core matters more than a few checks.
 		if one := oneCore(m, system); one != nil && !sample.Antivirus(one.Culprit) && (who == nil || who.Name != one.Culprit) {
-			v.Weight = 0.48
+			v.Weight = weighFewChecks
 		}
 	}
 	if who != nil {

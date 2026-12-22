@@ -7,7 +7,6 @@ package diagnose
 
 import (
 	"fmt"
-	"os"
 	"slices"
 	"sort"
 	"strings"
@@ -156,130 +155,6 @@ func drop(v []Verdict, c Cause) []Verdict {
 	return out
 }
 
-func memory(m sample.Snapshot, system string) *Verdict {
-	if m.MemTotal == 0 {
-		return nil
-	}
-	// A tenth of 16 GB is little. A tenth of 256 GB is more than most computers have.
-	const enough = 32 << 30
-	free, share := float64(m.MemFree)/float64(min(m.MemTotal, enough)), float64(m.MemFree)/float64(m.MemTotal)
-	// Windows takes memory away from programs early, so that some of it always counts as
-	// free: 13 % on a computer where nothing moved any more. What gives it away is that
-	// pages leave and come back at the same time, and that everybody waits for them.
-	thrashing := share < 0.25 && m.PageIns > paging && m.PageOuts > paging && !m.Zram && waitForPages(m) >= waiting
-	if thrashing {
-		// go on, whatever the free memory says
-	} else if m.Alarm == 1 || m.Alarm == 0 && free >= 1.5*fullMemory && (m.Commit <= fullCommit || m.CommitLimit > 0) {
-		return nil // where the system has an opinion of its own, that one counts
-	}
-	moved := max(m.PageIns, 0) + max(m.PageOuts, 0)
-	spilling := moved > paging
-	if free < fullMemory/2 && moved > 5 && m.DiskBusy >= busyDisk && m.DiskDelay >= slowDisk {
-		spilling = true // a very slow disk moves only a few pages, and everybody waits for them
-	}
-	if !m.Zram && waitForPages(m) < waiting {
-		spilling = false // nobody stands still because of those pages
-	}
-	v := &Verdict{Cause: Memory, Facts: []Fact{{"memory free", fmt.Sprintf("%s of %s", Bytes(m.MemFree), Bytes(m.MemTotal)), "over 10%"}}}
-	if m.Commit > 0.9 { // below that it is normal and explains nothing
-		name := "memory and swap used"
-		if system == "Windows" {
-			name = "committed memory"
-		}
-		v.Facts = append(v.Facts, Fact{name, Percent(m.Commit), "under 90%"})
-	}
-	top := most(m.Programs, func(p sample.Program) float64 { return float64(p.Memory) })
-	big := top != nil && float64(top.Memory) >= 0.2*float64(m.MemTotal)
-	if greedy := most(m.Programs, func(p sample.Program) float64 { return float64(p.Reserved) }); thrashing && greedy != nil && greedy.Reserved > greedy.Memory {
-		// The one that wants the most has the least left of it in memory by now.
-		wants := *greedy
-		wants.Memory = wants.Reserved
-		top, big = &wants, float64(wants.Memory) >= 0.2*float64(m.MemTotal)
-	}
-	if big {
-		v.Culprit = top.Name
-	}
-
-	// Pages read from disk prove nothing while memory is free: that is also how
-	// every large program is loaded.
-	out := free < fullMemory && (spilling || m.Commit > fullCommit && free < fullMemory/2)
-	if m.Alarm > 0 {
-		out = m.Alarm >= 4
-		spilling = out
-	}
-	if thrashing {
-		out, spilling = true, true
-	}
-	if !out {
-		v.Mild, v.Weight = true, 0.58
-		v.Headline = "Available memory is low, but nothing is slow yet."
-		v.Because = fmt.Sprintf("Only %s of %s is free.", Bytes(m.MemFree), Bytes(m.MemTotal))
-		v.Advice = "No action is needed now. Avoid opening many more programs."
-		if top != nil {
-			v.Because += fmt.Sprintf(" The largest share, %s, is used by %s.", Bytes(top.Memory), top.Name)
-		}
-		whyMemory(v, m, system)
-		return v
-	}
-
-	v.Headline = "Your computer is out of memory."
-	if m.PageIns >= 0 {
-		v.Facts = append(v.Facts, Fact{"moved to and from disk", Bytes(uint64(moved*float64(pageSize))) + "/s", "near 0"})
-	}
-	v.Weight = 2 + min(max(m.PageIns, 0)/2000, 2) + max(fullMemory-free, 0)
-	effect := fmt.Sprintf("%s has to use the disk as extra memory, which is many times slower.", system)
-	if m.Zram {
-		effect = fmt.Sprintf("%s has to compress memory to make room, and that takes time.", system)
-	}
-	if !spilling {
-		effect = "There is almost no memory left, so programs can stop responding or crash."
-	}
-	switch {
-	case top != nil && top.Memory > m.MemTotal: // what has been moved away counts as well on macOS
-		v.Because = fmt.Sprintf("%s needs %s, and there are only %s. %s", top.Name, Bytes(top.Memory), Bytes(m.MemTotal), effect)
-		v.Advice = giveBack(top, m.MemTotal-m.MemFree, system)
-	case big && thrashing:
-		v.Because = fmt.Sprintf("%s needs %s of the %s in this computer. %s", top.Name, Bytes(top.Memory), Bytes(m.MemTotal), effect)
-		v.Advice = giveBack(top, top.Memory, system)
-	case top == nil:
-		v.Because = effect
-		v.Advice = "Close the programs that you do not need."
-	case big:
-		v.Because = fmt.Sprintf("%s holds %s of %s. %s", top.Name, Bytes(top.Memory), Bytes(m.MemTotal), effect)
-		v.Advice = giveBack(top, top.Memory, system)
-	default:
-		v.Because = fmt.Sprintf("%s holds %s of %s. %s", top.Name, Bytes(top.Memory), Bytes(m.MemTotal), effect)
-		v.Advice = "No single program is the main cause. Close a few that you do not need."
-	}
-	whyMemory(v, m, system)
-	return v
-}
-
-var pageSize = os.Getpagesize()
-
-// waitForPages is the share of time, or more than 1 with several programs, in which
-// a program stood still until a page had come from disk.
-func waitForPages(m sample.Snapshot) float64 {
-	if p := m.Pressure; p != nil {
-		wait := p.Memory
-		if m.PageIns > paging && m.PageOuts > paging { // otherwise it is somebody who works with files
-			wait = max(wait, p.Disk)
-		}
-		if p.CPU >= 0 {
-			// Linux divides by the number of cores that have something to do. One
-			// program that stands still all the time counts only a quarter while
-			// four cores are busy. With many cores that would make a lot out of nearly
-			// nothing.
-			wait *= min(max(m.CPU*float64(m.Cores), 1), 4)
-		}
-		return wait
-	}
-	if m.DiskDelay >= 0 { // as if every page were a read of its own, so this is the most
-		return max(m.PageIns, 0) * m.DiskDelay.Seconds()
-	}
-	return 1 // unknown, so it does not count against it
-}
-
 func disk(m sample.Snapshot, system string) *Verdict {
 	if m.DiskBusy < busyDisk {
 		return nil
@@ -289,7 +164,7 @@ func disk(m sample.Snapshot, system string) *Verdict {
 		Headline: "Your disk is overloaded.",
 		Because:  "Every request to the disk has to wait. No single program could be identified as the cause.",
 		Advice:   "If this happens often, check the health of the disk and how much free space it has.",
-		Weight:   1 + min(float64(m.DiskDelay)/float64(200*time.Millisecond), 1),
+		Weight:   weighDisk + min(float64(m.DiskDelay)/float64(200*time.Millisecond), 1),
 		Facts:    []Fact{{"disk active time", Percent(m.DiskBusy), "under 50%"}},
 	}
 	if m.DiskDelay >= 0 {
@@ -299,7 +174,7 @@ func disk(m sample.Snapshot, system string) *Verdict {
 		v.Facts = append(v.Facts, Fact{"this disk", m.Disk, ""})
 	}
 	if m.DiskDelay < slowDisk {
-		v.Mild, v.Weight = true, 0.55
+		v.Mild, v.Weight = true, weighMildDisk
 		v.Headline = "Your disk is in constant use, but it still responds quickly."
 		v.Because = "Programs that need it wait only briefly, so you may hardly notice it."
 		v.Advice = "If you are copying or installing files, wait until it finishes."
@@ -425,14 +300,14 @@ func processor(m sample.Snapshot, system string) *Verdict {
 			Headline: fmt.Sprintf("%s is using your whole processor.", top.Name),
 			Because:  fmt.Sprintf("It keeps %s of %d cores busy, and %s", cores(top.CPU), m.Cores, rest),
 			Advice:   calmDown(top.Name, system, fmt.Sprintf("If you are waiting for %s, let it finish. Otherwise, close it.", top.Name)),
-			Weight:   1 + top.CPU/used,
+			Weight:   weighProgram + top.CPU/used,
 			Facts:    append(facts, Fact{top.Name, fmt.Sprintf("%.1f of %d cores", top.CPU, m.Cores), ""}),
 		}
 		if top.CPU < 0.7*float64(m.Cores) {
 			v.Headline = fmt.Sprintf("Your processor is fully used, mostly by %s.", top.Name)
 		}
 		if mild {
-			v.Weight = 0.6
+			v.Weight = weighMildProgram
 		}
 		if sample.Antivirus(top.Name) {
 			who := whoseFiles(m)
@@ -454,7 +329,7 @@ func processor(m sample.Snapshot, system string) *Verdict {
 		Headline: "Too many programs are busy at the same time.",
 		Because:  "Many small programs add up. The largest one could not be identified.",
 		Advice:   "Close the programs that you do not need, or wait until they finish.",
-		Weight:   1.2,
+		Weight:   weighCrowd,
 		Facts:    facts,
 	}
 	if len(names) > 0 {
@@ -467,7 +342,7 @@ func processor(m sample.Snapshot, system string) *Verdict {
 		v.Because += " " + strings.ToUpper(rest[:1]) + rest[1:]
 	}
 	if mild {
-		v.Headline, v.Weight = "Your processor is fully used.", 0.6
+		v.Headline, v.Weight = "Your processor is fully used.", weighMildProgram
 	}
 	return v
 }
@@ -522,7 +397,7 @@ func oneCore(m sample.Snapshot, system string) *Verdict {
 		Headline: headline,
 		Because:  fmt.Sprintf("One part of it keeps a whole core busy, and your other %s cannot share that work.", others),
 		Advice:   calmDown(top.Name, system, fmt.Sprintf("If %s is the program that feels slow, give it time. If it stays like this without doing anything useful, restart it.", top.Name)),
-		Weight:   0.5,
+		Weight:   weighOneCore,
 		Facts: []Fact{
 			{top.Name, fmt.Sprintf("%s of one core", Percent(top.Peak)), ""},
 			{"processor load", words, "under 85%"},
@@ -541,7 +416,7 @@ func frozen(m sample.Snapshot, _ string) *Verdict {
 		Headline: fmt.Sprintf("%s has stopped responding.", name),
 		Because:  "Its window has not responded for at least five seconds. The problem is in that program, not in your computer.",
 		Advice:   closeIt(name, "Wait a minute in case it is opening or saving something. If nothing changes, end it in Task Manager. Unsaved work will be lost."),
-		Weight:   1,
+		Weight:   weighFrozen,
 	}
 	for _, p := range m.Programs {
 		if p.Name == name {
@@ -560,7 +435,7 @@ func stutter(m sample.Snapshot, _ string) *Verdict {
 		Headline: "Your computer paused briefly.",
 		Because:  fmt.Sprintf("At the worst point, a program had to wait %.0f ms for its turn.", float64(m.Worst)/float64(time.Millisecond)),
 		Advice:   "Once is not a concern. If it keeps happening, check what is busy each time.",
-		Weight:   0.45, // whatever goes on all the time matters more than one moment
+		Weight:   weighStutter,
 		Facts:    []Fact{{"longest wait", fmt.Sprintf("%.0f ms", float64(m.Worst)/float64(time.Millisecond)), "under 20 ms"}},
 	}
 	v.Facts = append(v.Facts, users(m)...)
@@ -578,7 +453,7 @@ func graphics(m sample.Snapshot, _ string) *Verdict {
 		Headline: "Your graphics card is fully used.",
 		Because:  "Everything on the screen has to pass through it. No single program could be identified as using most of it.",
 		Advice:   "Close windows that play video or show 3D content.",
-		Weight:   0.7,
+		Weight:   weighCard,
 		Facts:    []Fact{{"graphics card load", Percent(m.GPU), "under 90%"}},
 	}
 	top := most(m.Programs, func(p sample.Program) float64 { return p.GPU })
@@ -655,121 +530,6 @@ func nothing(m sample.Snapshot) Verdict {
 	return v
 }
 
-// ------------------------------------------------------------------ helpers
-
-// average combines snapshots. Values that the system did not report stay unknown.
-func average(s []sample.Snapshot) sample.Snapshot {
-	out := s[len(s)-1]
-	out.Deep = deepAverage(s)
-	busiest := -1.0
-	mean := func(get func(sample.Snapshot) float64) float64 {
-		sum, n := 0.0, 0
-		for _, x := range s {
-			if v := get(x); v >= 0 {
-				sum += v
-				n++
-			}
-		}
-		if n == 0 {
-			return -1
-		}
-		return sum / float64(n)
-	}
-	out.CPU = mean(func(x sample.Snapshot) float64 { return x.CPU })
-	out.Speed = mean(func(x sample.Snapshot) float64 { return x.Speed })
-	out.Commit = mean(func(x sample.Snapshot) float64 { return x.Commit })
-	out.PageIns = mean(func(x sample.Snapshot) float64 { return x.PageIns })
-	out.PageOuts = mean(func(x sample.Snapshot) float64 { return x.PageOuts })
-	out.GPU = mean(func(x sample.Snapshot) float64 { return x.GPU })
-	out.DiskRead = mean(func(x sample.Snapshot) float64 { return x.DiskRead })
-	out.DiskWrite = mean(func(x sample.Snapshot) float64 { return x.DiskWrite })
-	out.DiskBusy = mean(func(x sample.Snapshot) float64 { return x.DiskBusy })
-	out.DiskDelay = time.Duration(mean(func(x sample.Snapshot) float64 { return float64(x.DiskDelay) }))
-	out.Late = time.Duration(max(mean(func(x sample.Snapshot) float64 {
-		if x.Late == 0 {
-			return -1
-		}
-		return float64(x.Late)
-	}), 0))
-	out.Slower = max(mean(func(x sample.Snapshot) float64 {
-		if x.Slower == 0 {
-			return -1
-		}
-		return x.Slower
-	}), 0)
-	var alarms []int
-	for _, x := range s {
-		alarms = append(alarms, x.Alarm)
-		if x.DiskBusy > busiest {
-			busiest, out.Disk = x.DiskBusy, x.Disk
-		}
-	}
-	slices.Sort(alarms)
-	out.Alarm = alarms[len(alarms)/2]
-
-	out.Pressure = nil
-	var p sample.Pressure
-	known := 0.0
-	for _, x := range s {
-		if x.Pressure != nil {
-			p.CPU, p.Memory, p.Disk = p.CPU+x.Pressure.CPU, p.Memory+x.Pressure.Memory, p.Disk+x.Pressure.Disk
-			known++
-		}
-	}
-	if known > 0 {
-		out.Pressure = &sample.Pressure{CPU: p.CPU / known, Memory: p.Memory / known, Disk: p.Disk / known}
-	}
-	out.MemFree = uint64(max(mean(func(x sample.Snapshot) float64 { return float64(x.MemFree) }), 0))
-
-	out.Worst, out.Hung = 0, nil
-	stuck := map[string]int{}
-	for _, x := range s {
-		out.Worst = max(out.Worst, x.Worst)
-		for _, name := range x.Hung {
-			stuck[name]++
-		}
-	}
-	for name, times := range stuck {
-		if 2*times > len(s) {
-			out.Hung = append(out.Hung, name)
-		}
-	}
-	sort.Strings(out.Hung)
-
-	sums := map[string]*sample.Program{}
-	for _, x := range s {
-		for _, p := range x.Programs {
-			t := sums[p.Name]
-			if t == nil {
-				t = &sample.Program{Name: p.Name}
-				sums[p.Name] = t
-			}
-			t.CPU += p.CPU
-			t.Peak += p.Peak
-			t.GPU += p.GPU
-			t.Faults += p.Faults
-			t.Requests += p.Requests
-			if p.By != "" {
-				t.By = p.By
-			}
-			t.Reserved = max(t.Reserved, p.Reserved)
-			t.Read += p.Read
-			t.Write += p.Write
-			t.Memory = max(t.Memory, p.Memory)
-			t.Full = max(t.Full, p.Full)
-			t.Processes = max(t.Processes, p.Processes)
-		}
-	}
-	out.Programs = nil
-	n := float64(len(s)) // a program that was only there for a moment counts less
-	for _, p := range sums {
-		p.CPU, p.Peak, p.Read, p.Write, p.GPU, p.Faults, p.Requests = p.CPU/n, p.Peak/n, p.Read/n, p.Write/n, p.GPU/n, p.Faults/n, p.Requests/n
-		out.Programs = append(out.Programs, *p)
-	}
-	sort.Slice(out.Programs, func(i, j int) bool { return out.Programs[i].Name < out.Programs[j].Name })
-	return out
-}
-
 func most(programs []sample.Program, by func(sample.Program) float64) *sample.Program {
 	var best *sample.Program
 	for i := range programs {
@@ -778,54 +538,6 @@ func most(programs []sample.Program, by func(sample.Program) float64) *sample.Pr
 		}
 	}
 	return best
-}
-
-// closeIt keeps us from telling somebody to close a part of the operating system, or
-// what protects it.
-func closeIt(name, advice string) string {
-	if sample.Antivirus(name) {
-		return "Do not close it, because it protects your computer. It usually finishes by itself; if it does not, restart the computer."
-	}
-	if sample.PartOfSystem(name) {
-		return "Do not close it, because it is part of the system. It usually finishes by itself; if it does not, restart the computer."
-	}
-	return advice
-}
-
-// giveBack says how to get back the memory of a program.
-func giveBack(p *sample.Program, n uint64, system string) string {
-	if p.Name == "WSL" { // it has no window that could be closed
-		return fmt.Sprintf("Save your work in WSL, then run wsl --shutdown in a terminal. That gives back up to %s and also stops Docker.", Bytes(n))
-	}
-	what, tabs := p.Name, ""
-	if sample.Browser(p.Name) {
-		what += " or some of its tabs"
-		if tabs = eachTab(p.Name, system); tabs != "" {
-			tabs = " " + tabs + "."
-		}
-	}
-	return closeIt(p.Name, fmt.Sprintf("Close %s. That gives back up to %s.%s", what, Bytes(n), tabs))
-}
-
-// calmDown is for a program that keeps the processor busy. In a browser that is nearly
-// always one page, and there is no need to close the others.
-func calmDown(name, system, otherwise string) string {
-	if tabs := eachTab(name, system); tabs != "" {
-		return tabs + ", and close the busiest one."
-	}
-	return closeIt(name, otherwise)
-}
-
-// eachTab names the task manager inside a browser. The key is the one that the makers of
-// these browsers describe for Windows and Linux; on macOS there is none.
-func eachTab(name, system string) string {
-	switch name {
-	case "Chrome", "Chromium", "Edge", "Brave", "Vivaldi", "Firefox":
-		if system != "macOS" {
-			return fmt.Sprintf("Press Shift+Esc in %s to see what each tab uses", name)
-		}
-	}
-	return ""
 }
 
 func list(names []string) string {
@@ -853,222 +565,4 @@ func Bytes(n uint64) string {
 	default:
 		return fmt.Sprintf("%.0f KB", float64(n)/(1<<10))
 	}
-}
-
-// inPast rewrites the sentences of a verdict for something that is over. Every
-// sentence of this package is covered by a test, so a new one cannot be forgotten.
-func inPast(v Verdict) Verdict {
-	r := strings.NewReplacer(
-		"Your computer is out of", "Your computer was out of",
-		" holds ", " held ",
-		" has to use ", " had to use ",
-		" needs ", " needed ",
-		"and there are only", "and there were only",
-		" has to compress ", " had to compress ",
-		"that takes time", "that took time",
-		"There is almost no", "There was almost no",
-		"programs can stop", "programs could stop",
-		"which is many times slower", "which is many times slower",
-		"Your disk is overloaded", "Your disk was overloaded",
-		" is reading and writing ", " was reading and writing ",
-		"other programs have to wait", "other programs had to wait",
-		"to the disk has to wait", "to the disk had to wait",
-		"Your disk is in constant use", "Your disk was in constant use",
-		"it still responds", "it still responded",
-		"Programs that need it wait", "Programs that needed it waited",
-		"so you may hardly notice it", "so you may hardly have noticed it",
-		"Your processor has been slowed", "Your processor was slowed",
-		"The processor has work to do but runs at", "The processor had work to do but ran at",
-		" is using your whole processor", " was using your whole processor",
-		"Your processor is fully used", "Your processor was fully used",
-		" has stopped responding", " stopped responding",
-		"Its window has not responded", "Its window did not respond",
-		"The problem is in", "The problem was in",
-		"It keeps ", "It kept ",
-		"verything else takes", "verything else took",
-		"ther programs wait only briefly", "ther programs waited only briefly",
-		"ther programs get only", "ther programs got only",
-		"Programs are waiting for the processor", "Programs were waiting for the processor",
-		"A program waits ", "A program waited ",
-		"before it gets the processor", "before it got the processor",
-		"nothing appears overloaded", "nothing appeared overloaded",
-		"Too many programs are busy", "Too many programs were busy",
-		"No single program is the cause", "No single program was the cause",
-		"The largest users are", "The largest users were",
-		"The largest user is", "The largest user was",
-		" programs add up", " programs added up",
-		"Your charger appears to supply too little power for the current workload", "Your charger appeared to supply too little power for the workload at the time",
-		" is too hot and slows itself down", " was too hot and slowed itself down",
-		"Your processor has reached", "Your processor had reached",
-		"Your virtual memory is", "Your virtual memory was",
-		"Memory access is congested", "Memory access was congested",
-		"A device keeps", "A device kept",
-		"virtual machine runs on is busy", "virtual machine runs on was busy",
-		"Your disk is full", "Your disk was full",
-		"graphics card is full", "graphics card was full",
-		"graphics card is fully used", "graphics card was fully used",
-		"Your network is losing", "Your network was losing",
-		" is waiting for a disk that does not respond", " was waiting for a disk that did not respond",
-		"The processor runs at", "The processor ran at",
-		"that it had a few minutes ago", "that it had had a few minutes before",
-		"The computer limits", "The computer limited",
-		"The processor has to pause", "The processor had to pause",
-		"The system reports that it slows", "The system reported that it slowed",
-		"The computer is running on battery", "The computer was running on battery",
-		"computer is plugged in", "computer was plugged in",
-		"battery is still draining", "battery was still draining",
-		"supply cannot deliver", "supply could not deliver",
-		"t slows down to protect", "t slowed down to protect",
-		"It is ", "It was ",
-		"A power-saving setting is limiting", "A power-saving setting was limiting",
-		"battery saver is on", "battery saver was on",
-		"power mode is set", "power mode was set",
-		"power plan does not allow", "power plan did not allow",
-		"Its power is limited", "Its power was limited",
-		"does not report whether", "did not report whether",
-		"a lack of power is the", "a lack of power was the",
-		"Programs have reserved", "Programs had reserved",
-		" can provide", " could provide",
-		"They can crash as soon as they need more", "They could crash as soon as they needed more",
-		"of physical memory is free", "of physical memory was free",
-		"Fetching data from memory takes", "Fetching data from memory took",
-		"Programs that move", "Programs that moved",
-		" compete for", " competed for",
-		"The probable source is", "The probable source was",
-		"which is using the processor", "which was using the processor",
-		"One core spends", "One core spent",
-		"Sound can crackle and the mouse can stutter", "Sound could crackle and the mouse could stutter",
-		"No program is the cause", "No program was the cause",
-		"Programs cannot save", "Programs could not save",
-		"the system cannot use", "the system could not use",
-		"web pages and videos are slow although this computer itself is fine", "web pages and videos were slow although this computer itself was fine",
-		"It has made no progress", "It had made no progress",
-		"cannot even", "could not even",
-		" drivers hold ", " drivers held ",
-		"no program can use", "no program could use",
-		"drivers probably does not", "drivers probably did not",
-		"Your computer is working normally, but ", "Your computer was working normally, but ",
-		" is using a full processor core", " was using a full processor core",
-		"One part of it keeps", "One part of it kept",
-		"cannot share", "could not share",
-		" is checking ", " was checking ",
-		" uses.", " used.",
-		"The checks keep ", "The checks kept ",
-		"a program that opens a file has to wait until its check is complete", "a program that opened a file had to wait until its check was complete",
-	)
-	v.Headline, v.Because = r.Replace(v.Headline), r.Replace(v.Because)
-	if !strings.HasPrefix(v.Advice, "If ") && !strings.HasPrefix(v.Advice, "No ") && !strings.HasPrefix(v.Advice, "Once ") {
-		v.Advice = "If it happens again, " + strings.ToLower(v.Advice[:1]) + v.Advice[1:]
-	}
-	return v
-}
-
-// Episode is a stretch of time in which one thing was wrong.
-type Episode struct {
-	From    time.Time `json:"from"`
-	To      time.Time `json:"to"`
-	Verdict Verdict   `json:"verdict"`
-}
-
-const (
-	window = 20 * time.Second // shorter hiccups are not worth a sentence
-	gap    = 30 * time.Second // the computer slept or nobody was recording
-)
-
-// Episodes looks through a record and returns what went wrong, the worst first.
-func Episodes(s []sample.Snapshot, system string) []Episode {
-	var out []Episode
-	start := 0
-	for i := range s {
-		if i > 0 && s[i].Time.Sub(s[i-1].Time) > gap {
-			start = i
-		}
-		for s[i].Time.Sub(s[start].Time) > window {
-			start++
-		}
-		if s[i].Time.Sub(s[start].Time) < window/2 {
-			continue
-		}
-		v, ok := felt(Explain(s[start:i+1], system))
-		if !ok {
-			continue
-		}
-		if n := len(out) - 1; n >= 0 && out[n].Verdict.Cause == v.Cause && out[n].Verdict.Culprit == v.Culprit && s[start].Time.Sub(out[n].To) <= gap {
-			out[n].To = s[i].Time
-			if v.Weight > out[n].Verdict.Weight {
-				out[n].Verdict = v
-			}
-			continue
-		}
-		out = append(out, Episode{s[start].Time, s[i].Time, v})
-	}
-	for i := range out {
-		tighten(&out[i], s, system)
-	}
-	for i := range s {
-		// A moment has no neighbours to compare with, so look at each interval alone.
-		// The one after a sleep is left out: waking up takes a while.
-		if i == 0 || s[i].Time.Sub(s[i-1].Time) > gap {
-			continue
-		}
-		if v := stutter(average(s[i:i+1]), system); v != nil {
-			v.Weight = 0.8 // here nothing else is said about that moment
-			out = append(out, Episode{s[i-1].Time, s[i].Time, *v})
-		}
-	}
-	for i := range out {
-		out[i].Verdict = inPast(out[i].Verdict)
-	}
-	sort.SliceStable(out, func(i, j int) bool {
-		if a, b := out[i].Verdict.Weight, out[j].Verdict.Weight; a != b {
-			return a > b
-		}
-		return out[i].To.Sub(out[i].From) > out[j].To.Sub(out[j].From) // the short one is the edge of the long one
-	})
-	return withoutEdges(out)
-}
-
-// tighten takes the good moments off both ends of an episode. It was found by looking at
-// twenty seconds at a time, so it begins too early and ends too late.
-func tighten(e *Episode, s []sample.Snapshot, system string) {
-	first, _ := slices.BinarySearchFunc(s, e.From, func(x sample.Snapshot, t time.Time) int { return x.Time.Compare(t) })
-	last, _ := slices.BinarySearchFunc(s, e.To, func(x sample.Snapshot, t time.Time) int { return x.Time.Compare(t) })
-	bad := func(i int) bool {
-		return slices.ContainsFunc(Explain(s[i:i+1], system), func(v Verdict) bool { return v.Cause == e.Verdict.Cause })
-	}
-	from, to := first, last
-	for from <= last && !bad(from) {
-		from++
-	}
-	for to > from && !bad(to) {
-		to--
-	}
-	if from > last { // none of it is bad enough alone
-		return
-	}
-	e.From, e.To = s[from].Time, s[to].Time
-	if from > 0 && s[from].Time.Sub(s[from-1].Time) <= gap { // what a snapshot says is about the time since the one before
-		e.From = s[from-1].Time
-	}
-}
-
-// withoutEdges removes what is only the beginning or the end of something worse:
-// while a lag builds up, the average of its first seconds can look like another cause.
-func withoutEdges(sorted []Episode) []Episode {
-	var out []Episode
-	for _, e := range sorted {
-		edge := false
-		for _, worse := range out {
-			if worse.Verdict.Cause == Frozen {
-				continue // a window that hangs does not explain anything else
-			}
-			if e.From.Before(worse.To.Add(window)) && e.To.After(worse.From.Add(-window)) && e.To.Sub(e.From) <= 2*window {
-				edge = true
-			}
-		}
-		if !edge {
-			out = append(out, e)
-		}
-	}
-	return out
 }
