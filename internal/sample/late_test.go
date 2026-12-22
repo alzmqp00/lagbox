@@ -9,10 +9,10 @@ func TestLateness(t *testing.T) {
 	l := watchLateness()
 	defer close(l.stop)
 	time.Sleep(5 * nap)
-	if got := l.take(); got <= 0 || got > 50*time.Millisecond {
-		t.Errorf("a turn came %v late", got)
+	if mean, worst := l.take(); mean <= 0 || mean > 50*time.Millisecond || worst < mean {
+		t.Errorf("a turn came %v late, at worst %v", mean, worst)
 	}
-	if got := l.take(); got != 0 {
-		t.Errorf("%v without a nap in between", got)
+	if mean, worst := l.take(); mean != 0 || worst != 0 {
+		t.Errorf("%v and %v without a nap in between", mean, worst)
 	}
 }

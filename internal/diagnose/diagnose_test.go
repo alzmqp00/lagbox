@@ -178,12 +178,13 @@ func TestSleepIsNotAnEpisode(t *testing.T) {
 }
 
 func TestThePastIsToldInThePast(t *testing.T) {
-	present := regexp.MustCompile(`\b(is|are|holds|has|keeps|gets|waits|cannot|can|runs)\b`)
+	present := regexp.MustCompile(`\b(is|are|holds|has|keeps|gets|takes|looks|have|waits|cannot|can|runs)\b`)
 	allowed := strings.NewReplacer("which is many times slower", "", "That is how a computer protects itself from heat or saves its battery", "")
 	for _, change := range []func(*sample.Snapshot){
 		func(s *sample.Snapshot) { s.MemFree, s.PageIns, s.Programs[0].Memory = gb/4, 2500, 10*gb },
 		func(s *sample.Snapshot) { s.MemFree, s.PageIns, s.Programs = gb/4, 2500, nil },
 		func(s *sample.Snapshot) { s.MemFree, s.Commit = gb/4, 0.99 },
+		func(s *sample.Snapshot) { s.Late = 20 * time.Millisecond },
 		func(s *sample.Snapshot) { s.CPU, s.Programs[1].Peak, s.Programs[1].CPU = -1, 0.99, 1.05 },
 		func(s *sample.Snapshot) { s.DiskBusy, s.DiskDelay, s.Programs[1].IO = 1, 60*time.Millisecond, 2e8 },
 		func(s *sample.Snapshot) { s.DiskBusy, s.DiskDelay = 1, 60*time.Millisecond },
@@ -270,8 +271,16 @@ func TestBusyIsNotSlow(t *testing.T) {
 
 func TestAdmitsAWaitWithoutACause(t *testing.T) {
 	v := Explain(with(func(s *sample.Snapshot) { s.Late = 20 * time.Millisecond }), "Windows")[0]
-	if v.Cause != NoReason || !strings.Contains(v.Headline, "cannot see why") {
+	if v.Cause != Unclear || !strings.Contains(v.Headline, "cannot see why") {
 		t.Errorf("%+v", v)
+	}
+	slow := record(3, func(m int, s *sample.Snapshot) {
+		if m == 1 {
+			s.Late = 20 * time.Millisecond
+		}
+	})
+	if got := Episodes(slow, "Windows"); len(got) != 1 || got[0].Verdict.Cause != Unclear {
+		t.Errorf("a lag without a cause is missing from the history: %+v", got)
 	}
 }
 

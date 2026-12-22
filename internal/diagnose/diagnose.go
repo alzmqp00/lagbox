@@ -24,6 +24,7 @@ const (
 	Slowed   Cause = "slowed"   // the processor runs below its normal speed
 	OneCore  Cause = "one-core" // one program is limited by a single core
 	Busy     Cause = "busy"     // the processor is full, but nobody has to wait
+	Unclear  Cause = "unclear"  // programs have to wait, and the numbers do not say why
 	NoReason Cause = "none"     // nothing is overloaded
 )
 
@@ -56,7 +57,7 @@ const (
 	mostOfIt    = 0.5                   // one program's share, to be called the culprit
 	oneCoreFull = 0.92
 
-	// How long a program waits for its turn. Measured on a laptop with 16 threads:
+	// How long a program waits for its turn. Measured on a desktop computer with 16 threads:
 	// 0.3 ms at rest, 0.7 ms while compiling, 1.3 ms when it is nearly full, and
 	// 11 ms when there is more work than cores.
 	longWait = 4 * time.Millisecond
@@ -315,7 +316,7 @@ func nothing(m sample.Snapshot) Verdict {
 		Cause:    NoReason,
 		Headline: "Nothing on this computer is overloaded.",
 		Because:  "Processor, memory and disk all have room to spare.",
-		Advice:   "If a website or a call feels slow, it is probably the network or the other side.",
+		Advice:   "If it still feels slow, it may be the network, the graphics card or the program itself. I cannot see those.",
 	}
 	var hidden []string
 	if m.CPU < 0 {
@@ -354,6 +355,7 @@ func nothing(m sample.Snapshot) Verdict {
 		}
 	}
 	if m.Late >= longWait {
+		v.Cause = Unclear
 		v.Headline = "Programs have to wait for their turn, and I cannot see why."
 		v.Because = fmt.Sprintf("It takes %s until a program gets the processor, although nothing looks overloaded.", milliseconds(m.Late))
 		v.Advice = "Run lagbox again while it is slow, to see whether this stays."
@@ -481,7 +483,7 @@ func inPast(v Verdict) Verdict {
 		"Your disk cannot keep up", "Your disk could not keep up", " is reading and writing ", " was reading and writing ", "everything else has to wait", "everything else had to wait",
 		"to the disk waits in line", "to the disk waited in line", "I cannot see", "I could not see", "that causes it", "that caused it",
 		"Your processor has been slowed", "Your processor was slowed", "It has work to do but runs at", "It had work to do but ran at", "That is how", "That is how",
-		" is using your whole processor", " was using your whole processor", "Your processor is full", "Your processor was full", "It keeps ", "It kept ", "so everything else gets what is left", "so everything else got what was left",
+		" is using your whole processor", " was using your whole processor", "Your processor is full", "Your processor was full", "It keeps ", "It kept ", "Programs have to wait", "Programs had to wait", "It takes ", "It took ", "a program gets the", "a program got the", "nothing looks overloaded", "nothing looked overloaded", "so everything else gets what is left", "so everything else got what was left",
 		"Too many programs are working", "Too many programs were working", "No single one is to blame. The biggest are", "No single one was to blame. The biggest were", " programs add up", " programs added up",
 		"Your computer is fine, but ", "Your computer was fine, but ", " is working flat out", " was working flat out", "It can only use", "It could only use", "that one is full", "that one was full", "The others cannot help it", "The others could not help it",
 	)

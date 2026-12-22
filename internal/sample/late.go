@@ -11,6 +11,7 @@ import (
 type lateness struct {
 	mu   sync.Mutex
 	sum  time.Duration
+	max  time.Duration
 	naps int
 	stop chan struct{}
 }
@@ -33,6 +34,7 @@ func watchLateness() *lateness {
 			if late := time.Since(start) - nap; late < asleep {
 				l.mu.Lock()
 				l.sum += max(late, 0)
+				l.max = max(l.max, late)
 				l.naps++
 				l.mu.Unlock()
 			}
@@ -41,16 +43,17 @@ func watchLateness() *lateness {
 	return l
 }
 
-// take returns the mean delay since the last call, or 0 when there was no nap.
-func (l *lateness) take() time.Duration {
+// take returns the mean and the longest delay since the last call, or 0 when
+// there was no nap.
+func (l *lateness) take() (mean, worst time.Duration) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.naps == 0 {
-		return 0
+		return 0, 0
 	}
-	mean := max(l.sum/time.Duration(l.naps), 1)
-	l.sum, l.naps = 0, 0
-	return mean
+	mean, worst = max(l.sum/time.Duration(l.naps), 1), max(l.max, 1)
+	l.sum, l.max, l.naps = 0, 0, 0
+	return mean, worst
 }
 
 type watched struct {
@@ -70,7 +73,7 @@ func Open() (Reader, error) {
 
 func (w *watched) Read() (Snapshot, error) {
 	s, err := w.Reader.Read()
-	s.Late = w.late.take()
+	s.Late, s.Worst = w.late.take()
 	return s, err
 }
 

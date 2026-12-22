@@ -183,7 +183,7 @@ func (r *windowsReader) processes() ([]process, error) {
 		t := times{created: p.created, cpu: p.user + p.kernel, io: p.bytesRead + p.bytesWritten}
 		if p.id != 0 { // number 0 stands for the time that nobody uses
 			seen[p.id] = t
-			q := process{name: display(text(p.name, int(p.nameLength)/2)), memory: uint64(p.private)}
+			q := process{name: display(text(p.name, int(p.nameLength)/2)), memory: uint64(p.workingSetPrivate)}
 			// The number of a finished process is used again, so compare the start time too.
 			if old, ok := r.last[p.id]; ok && old.created == t.created && elapsed > 0 {
 				q.cpu = float64(t.cpu-old.cpu) / 1e7 / elapsed

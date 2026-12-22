@@ -187,7 +187,7 @@ func look(w io.Writer, folder string, from, to time.Time, asJSON bool) error {
 		return nil
 	}
 	if len(found) == 0 {
-		fmt.Fprintf(w, "\n  Nothing was overloaded between %s and %s.\n\n  If something felt slow, it was probably the network or the other side.\n\n", hour(seen[0].Time), hour(seen[len(seen)-1].Time))
+		fmt.Fprintf(w, "\n  Nothing was overloaded between %s and %s.\n\n  If something felt slow, it may have been the network, the graphics card or\n  the program itself. I cannot see those.\n\n", hour(seen[0].Time), hour(seen[len(seen)-1].Time))
 		return nil
 	}
 	worst := found[0]
