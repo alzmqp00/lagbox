@@ -594,3 +594,31 @@ func TestTheDiskMayDoMoreThanItWasAskedFor(t *testing.T) {
 		t.Errorf("two programs write nearly as much, and it blames %s", v.Culprit)
 	}
 }
+
+// A browser is many pages in one program, and it knows itself which one is busy.
+func TestAdviceForABrowser(t *testing.T) {
+	stuck := func(name string) []sample.Snapshot {
+		return with(func(s *sample.Snapshot) {
+			p := &s.Programs[0]
+			p.Name, p.Peak, p.CPU, p.By = name, 1, 1, "Slack"
+		})
+	}
+	const key = "Press Shift+Esc in Chrome to see what each tab uses, and close the busiest one."
+	for system, want := range map[string]string{"Windows": key, "Linux": key, "macOS": "If Chrome is the program that feels slow, give it time. If it stays like this without doing anything useful, restart it."} {
+		if v := Explain(stuck("Chrome"), system)[0]; v.Cause != OneCore || v.Advice != want || strings.Contains(v.Because, "Slack") {
+			t.Errorf("%s: %+v", system, v)
+		}
+	}
+	if v := Explain(stuck("Opera"), "Windows")[0]; strings.Contains(v.Advice, "Shift") { // its makers do not say which key it is
+		t.Error(v.Advice)
+	}
+}
+
+func TestAdviceForWSL(t *testing.T) {
+	v := Explain(with(func(s *sample.Snapshot) {
+		s.MemFree, s.PageIns, s.PageOuts, s.Programs[0] = gb/4, 2500, 2500, sample.Program{Name: "WSL", Memory: 9 * gb}
+	}), "Windows")[0]
+	if v.Cause != Memory || !strings.Contains(v.Advice, "run wsl --shutdown") {
+		t.Errorf("%+v", v)
+	}
+}

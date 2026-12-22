@@ -7,7 +7,7 @@ import (
 
 // friendly maps the name of a program file to the name a person knows it by.
 var friendly = map[string]string{
-	"chrome": "Chrome", "msedge": "Edge", "msedgewebview2": "Edge WebView", "firefox": "Firefox", "brave": "Brave", "opera": "Opera",
+	"chrome": "Chrome", "msedge": "Edge", "msedgewebview2": "Edge WebView", "firefox": "Firefox", "brave": "Brave", "opera": "Opera", "vivaldi": "Vivaldi", "chromium": "Chromium", "chromium-browse": "Chromium",
 	"code": "VS Code", "cursor": "Cursor", "devenv": "Visual Studio", "idea64": "IntelliJ IDEA", "pycharm64": "PyCharm", "java": "Java", "javaw": "Java",
 	"compile": "Go", "cc1": "GCC", "cc1plus": "GCC", "cl": "MSVC", "msbuild": "MSBuild", "ffmpeg": "FFmpeg", "llama-server": "llama-server",
 	"go": "Go", "git": "Git", "cargo": "Cargo", "ninja": "Ninja", "rg": "ripgrep", "dotnet": ".NET", "7z": "7-Zip", "7zg": "7-Zip", "7zfm": "7-Zip", "winrar": "WinRAR",
@@ -52,6 +52,15 @@ func Antivirus(name string) bool {
 	switch name {
 	case "Windows antivirus", "Microsoft Defender", "Kaspersky", "Avast", "AVG", "Bitdefender", "McAfee", "ESET", "Malwarebytes", "Trend Micro", "Norton", "Symantec",
 		"CrowdStrike", "SentinelOne", "Sophos", "Avira", "Huorong", "360 Total Security", "Tencent PC Manager", "AhnLab V3", "ALYac", "ClamAV":
+		return true
+	}
+	return false
+}
+
+// Browser reports whether a program shows web pages, each in a tab.
+func Browser(name string) bool {
+	switch name {
+	case "Chrome", "Google Chrome", "Chromium", "Edge", "Microsoft Edge", "Firefox", "Brave", "Brave Browser", "Safari", "Opera", "Vivaldi", "Arc":
 		return true
 	}
 	return false

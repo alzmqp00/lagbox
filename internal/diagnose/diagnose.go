@@ -140,7 +140,7 @@ func whoStarted(v *Verdict, m sample.Snapshot) {
 		v.Because += " macOS does not let other programs look into its own. Activity Monitor shows which one it is."
 	}
 	for _, p := range m.Programs {
-		if p.Name == v.Culprit && p.By != "" {
+		if p.Name == v.Culprit && p.By != "" && !sample.Browser(p.Name) { // everybody knows those
 			v.Because += fmt.Sprintf(" The program was started by %s.", p.By)
 		}
 	}
@@ -235,16 +235,16 @@ func memory(m sample.Snapshot, system string) *Verdict {
 	switch {
 	case top != nil && top.Memory > m.MemTotal: // what has been moved away counts as well on macOS
 		v.Because = fmt.Sprintf("%s needs %s, and there are only %s. %s", top.Name, Bytes(top.Memory), Bytes(m.MemTotal), effect)
-		v.Advice = closeIt(top.Name, fmt.Sprintf("Close %s%s. That gives back up to %s.", top.Name, orTabs(top), Bytes(m.MemTotal-m.MemFree)))
+		v.Advice = giveBack(top, m.MemTotal-m.MemFree, system)
 	case big && thrashing:
 		v.Because = fmt.Sprintf("%s needs %s of the %s in this computer. %s", top.Name, Bytes(top.Memory), Bytes(m.MemTotal), effect)
-		v.Advice = closeIt(top.Name, fmt.Sprintf("Close %s%s. That gives back up to %s.", top.Name, orTabs(top), Bytes(top.Memory)))
+		v.Advice = giveBack(top, top.Memory, system)
 	case top == nil:
 		v.Because = effect
 		v.Advice = "Close the programs that you do not need."
 	case big:
 		v.Because = fmt.Sprintf("%s holds %s of %s. %s", top.Name, Bytes(top.Memory), Bytes(m.MemTotal), effect)
-		v.Advice = closeIt(top.Name, fmt.Sprintf("Close %s%s. That gives back up to %s.", top.Name, orTabs(top), Bytes(top.Memory)))
+		v.Advice = giveBack(top, top.Memory, system)
 	default:
 		v.Because = fmt.Sprintf("%s holds %s of %s. %s", top.Name, Bytes(top.Memory), Bytes(m.MemTotal), effect)
 		v.Advice = "No single program is the main cause. Close a few that you do not need."
@@ -381,7 +381,7 @@ func slowdown(m sample.Snapshot) float64 {
 	return 0
 }
 
-func processor(m sample.Snapshot, _ string) *Verdict {
+func processor(m sample.Snapshot, system string) *Verdict {
 	busy, words := load(m)
 	if busy < busyCPU {
 		return nil
@@ -407,7 +407,7 @@ func processor(m sample.Snapshot, _ string) *Verdict {
 			Mild:     mild,
 			Headline: fmt.Sprintf("%s is using your whole processor.", top.Name),
 			Because:  fmt.Sprintf("It keeps %.0f of %d cores busy, and %s", top.CPU, m.Cores, rest),
-			Advice:   closeIt(top.Name, fmt.Sprintf("If you are waiting for %s, let it finish. Otherwise, close it.", top.Name)),
+			Advice:   calmDown(top.Name, system, fmt.Sprintf("If you are waiting for %s, let it finish. Otherwise, close it.", top.Name)),
 			Weight:   1 + top.CPU/used,
 			Facts:    append(facts, Fact{top.Name, fmt.Sprintf("%.1f of %d cores", top.CPU, m.Cores), ""}),
 		}
@@ -479,7 +479,7 @@ func users(m sample.Snapshot) []Fact {
 
 // oneCore is a hint, not an alarm: the computer is fine, but one program cannot
 // go faster because it uses a single core.
-func oneCore(m sample.Snapshot, _ string) *Verdict {
+func oneCore(m sample.Snapshot, system string) *Verdict {
 	// Look at every program: one that uses eight cores must not hide one that is stuck on a single one.
 	top := most(m.Programs, func(p sample.Program) float64 {
 		if p.Peak < oneCoreFull || p.Peak > 1.15 || p.Full > 1 { // several full threads share the work well
@@ -504,7 +504,7 @@ func oneCore(m sample.Snapshot, _ string) *Verdict {
 		Culprit:  top.Name,
 		Headline: headline,
 		Because:  fmt.Sprintf("One part of it keeps a whole core busy, and your other %s cannot share that work.", others),
-		Advice:   closeIt(top.Name, fmt.Sprintf("If %s is the program that feels slow, give it time. If it stays like this without doing anything useful, restart it.", top.Name)),
+		Advice:   calmDown(top.Name, system, fmt.Sprintf("If %s is the program that feels slow, give it time. If it stays like this without doing anything useful, restart it.", top.Name)),
 		Weight:   0.5,
 		Facts: []Fact{
 			{top.Name, fmt.Sprintf("%s of one core", Percent(top.Peak)), ""},
@@ -569,7 +569,9 @@ func graphics(m sample.Snapshot, _ string) *Verdict {
 		v.Culprit = top.Name
 		v.Headline = fmt.Sprintf("%s is using your whole graphics card.", top.Name)
 		v.Because = "Everything on the screen has to pass through that card, so other programs get only the remaining capacity."
-		v.Advice = closeIt(top.Name, fmt.Sprintf("If %s is a game that stutters, lower the resolution or the detail settings. If it is not a game, close the window that causes this.", top.Name))
+		if !sample.Browser(top.Name) {
+			v.Advice = closeIt(top.Name, fmt.Sprintf("If %s is a game that stutters, lower the resolution or the detail settings. If it is not a game, close the window that causes this.", top.Name))
+		}
 		v.Facts = append(v.Facts, Fact{top.Name, Percent(top.GPU), ""})
 		if m.Card != nil && m.Card.Resting {
 			v.Headline = fmt.Sprintf("%s is running on the less powerful of your graphics cards.", top.Name)
@@ -762,10 +764,38 @@ func closeIt(name, advice string) string {
 	return advice
 }
 
-func orTabs(p *sample.Program) string {
-	switch strings.ToLower(p.Name) {
-	case "chrome", "google chrome", "edge", "microsoft edge", "firefox", "brave", "safari", "opera", "vivaldi", "arc":
-		return " or some of its tabs"
+// giveBack says how to get back the memory of a program.
+func giveBack(p *sample.Program, n uint64, system string) string {
+	if p.Name == "WSL" { // it has no window that could be closed
+		return fmt.Sprintf("Save your work in WSL, then run wsl --shutdown in a terminal. That gives back up to %s and also stops Docker.", Bytes(n))
+	}
+	what, tabs := p.Name, ""
+	if sample.Browser(p.Name) {
+		what += " or some of its tabs"
+		if tabs = eachTab(p.Name, system); tabs != "" {
+			tabs = " " + tabs + "."
+		}
+	}
+	return closeIt(p.Name, fmt.Sprintf("Close %s. That gives back up to %s.%s", what, Bytes(n), tabs))
+}
+
+// calmDown is for a program that keeps the processor busy. In a browser that is nearly
+// always one page, and there is no need to close the others.
+func calmDown(name, system, otherwise string) string {
+	if tabs := eachTab(name, system); tabs != "" {
+		return tabs + ", and close the busiest one."
+	}
+	return closeIt(name, otherwise)
+}
+
+// eachTab names the task manager inside a browser. The key is the one that the makers of
+// these browsers describe for Windows and Linux; on macOS there is none.
+func eachTab(name, system string) string {
+	switch name {
+	case "Chrome", "Chromium", "Edge", "Brave", "Vivaldi", "Firefox":
+		if system != "macOS" {
+			return fmt.Sprintf("Press Shift+Esc in %s to see what each tab uses", name)
+		}
 	}
 	return ""
 }

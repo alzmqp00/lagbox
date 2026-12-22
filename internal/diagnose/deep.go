@@ -171,7 +171,7 @@ func promised(m sample.Snapshot, system string) *Verdict {
 	if top := most(m.Programs, func(p sample.Program) float64 { return float64(p.Reserved) }); top != nil {
 		if float64(top.Reserved) >= 0.2*float64(m.CommitLimit) {
 			v.Culprit = top.Name
-			v.Advice = closeIt(top.Name, fmt.Sprintf("Close %s%s. That gives back up to %s.", top.Name, orTabs(top), Bytes(top.Reserved)))
+			v.Advice = giveBack(top, top.Reserved, system)
 		}
 		v.Facts = append(v.Facts, Fact{top.Name, "reserved " + Bytes(top.Reserved), ""})
 	}
