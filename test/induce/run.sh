@@ -35,11 +35,26 @@ for _ in $(seq "$rounds"); do
       memory) before=25 seconds=50; load=(-cause memory -megabytes $(($(sysctl -n hw.memsize 2> /dev/null || awk '/MemTotal/ { print $2 * 1024 }' /proc/meminfo) / 1048576 * 13 / 10)));;
       misled) load=(-cause disk) noise=(-cause "$( ((RANDOM % 2)) && echo pipe || echo cache)");;
     esac
+    recorder=""
+    if [ "$cause" = memory ] && [ -n "$end" ]; then
+      # A Windows computer without memory can need half a minute to start a program, and
+      # then the lag is over. So lagbox records before it begins, and is asked afterwards.
+      rm -rf dist/box && mkdir -p dist/box
+      export LOCALAPPDATA; LOCALAPPDATA=$(cygpath -w "$PWD/dist/box")
+      "./dist/lagbox$end" record > /dev/null & recorder=$!
+      sleep 12
+      before=46 seconds=45
+    fi
     [ ${#noise[@]} = 0 ] || "./dist/noise$end" "${noise[@]}" -seconds "$seconds" &
     [ "$cause" = none ] || "./dist/induce$end" "${load[@]}" -seconds "$seconds" &
     [ "$cause" = none ] || sleep "$before"
     "./dist/raw$end" -seconds 4 > dist/raw.txt & # what the system says in the same seconds
-    answer=$("./dist/lagbox$end" -json -seconds 4 | tr -d '\r')
+    if [ -n "$recorder" ]; then
+      kill "$recorder"
+      answer=$("./dist/lagbox$end" -json back 2m | tr -d '\r')
+    else
+      answer=$("./dist/lagbox$end" -json -seconds 4 | tr -d '\r')
+    fi
     if [ "$cause" = memory ] && [ "$(uname)" = Darwin ]; then
       { sysctl kern.memorystatus_level kern.memorystatus_vm_pressure_level vm.swapusage vm.page_free_count vm.page_pageable_internal_count; vm_stat 1 2> /dev/null & sleep 4; kill $!; } > dist/system.txt 2>&1 || true
     fi

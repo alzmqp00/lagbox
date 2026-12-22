@@ -16,6 +16,7 @@ On Windows, start `lagbox.exe` with a double click. It checks the computer and b
 record. By the time a task manager is open, a slowdown is usually over and every number
 looks normal. lagbox marks the slow moments in the graph; a click on one shows its cause
 and the numbers behind it. When minimised, it keeps recording next to the clock.
+That matters: a computer without free memory can need half a minute just to start a program.
 
 The window uses only the controls, fonts and icons of Windows. The colours of the graphs
 are those of the task manager.

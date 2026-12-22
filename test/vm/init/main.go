@@ -222,9 +222,9 @@ func try(name string, show bool) bool {
 		return false
 	}
 	var got []string
-	for _, v := range verdicts {
+	for i, v := range verdicts {
 		words := v.Cause + " " + v.Culprit
-		if v.Mild && !t.mild {
+		if v.Mild && !t.mild && i == 0 { // how bad the second one is may be a matter of opinion
 			words += " (only mild)"
 		}
 		got = append(got, words)
