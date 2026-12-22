@@ -53,8 +53,9 @@ none, and every answer shows the numbers behind it.
 
 ## What it will not do
 
-- **Use the network.** There is no networking code in the program. A test fails if
-  somebody adds it.
+- **Use the network.** It imports no networking package, and a test fails if somebody
+  adds one. In the Windows file you will still find the name `ws2_32.dll`, because
+  Go's own file code mentions it. It is never loaded, and a test checks that too.
 - **Change anything.** It closes nothing and deletes nothing except its own record.
   It does not even add itself to the startup programs; it prints the commands, and
   you decide.
