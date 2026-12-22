@@ -1,0 +1,354 @@
+package sample
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// System is what the operating system is called in a sentence.
+const System = "Linux"
+
+// ticksPerSecond is USER_HZ, the unit of the times in /proc. It is 100 on every
+// common processor, and asking for it would need C.
+const ticksPerSecond = 100
+
+type cpuTimes struct {
+	busy, total uint64 // ticks, all cores together
+	cores       int
+}
+
+type diskTimes struct {
+	requests uint64 // finished reads and writes
+	waited   uint64 // milliseconds those requests took, added up
+	busy     uint64 // milliseconds with at least one request under way
+}
+
+type processStat struct {
+	name    string
+	kernel  bool
+	ticks   uint64
+	started uint64
+}
+
+type times struct {
+	started uint64
+	ticks   uint64
+	io      int64 // bytes, or -1 when we may not know
+}
+
+type linuxReader struct {
+	cpu     cpuTimes
+	swapped int64
+	waited  int64
+	disks   map[string]diskTimes
+	last    map[int]times
+	at      time.Time
+}
+
+func New() (Reader, error) {
+	r := &linuxReader{}
+	if _, err := r.Read(); err != nil {
+		return nil, err
+	}
+	return r, nil
+}
+
+func (r *linuxReader) Close() error { return nil }
+
+func (r *linuxReader) Read() (Snapshot, error) {
+	now := time.Now()
+	elapsed := now.Sub(r.at).Seconds()
+
+	text, err := read("/proc/stat")
+	if err != nil {
+		return Snapshot{}, err
+	}
+	cpu, ok := parseStat(text)
+	if !ok {
+		return Snapshot{}, fmt.Errorf("cannot understand /proc/stat")
+	}
+	s := Snapshot{Time: now, Cores: cpu.cores, CPU: -1, Speed: speed(), PageIns: -1}
+	if cpu.total > r.cpu.total && cpu.busy >= r.cpu.busy {
+		s.CPU = min(float64(cpu.busy-r.cpu.busy)/float64(cpu.total-r.cpu.total), 1)
+	}
+	r.cpu = cpu
+
+	text, err = read("/proc/meminfo")
+	if err != nil {
+		return Snapshot{}, err
+	}
+	s.MemTotal, s.MemFree, s.Commit = parseMeminfo(text)
+
+	text, _ = read("/proc/vmstat")
+	swapped, waited := parsePageIns(text)
+	if waited >= 0 && elapsed > 0 { // the larger one, because adding them would count twice
+		s.PageIns = float64(max(swapped-r.swapped, waited-r.waited, 0)) / elapsed
+	}
+	r.swapped, r.waited = swapped, waited
+
+	text, _ = read("/proc/diskstats")
+	disks := parseDiskstats(text, wholeDisks())
+	s.DiskBusy, s.DiskDelay = busiest(r.disks, disks, elapsed)
+	r.disks = disks
+
+	all, err := r.processes(elapsed)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	s.Programs = merge(all, 6)
+	r.at = now
+	return s, nil
+}
+
+// processes reads the process table and returns rates over the elapsed seconds.
+// A process that ends while we read it is left out.
+func (r *linuxReader) processes(elapsed float64) ([]process, error) {
+	entries, err := os.ReadDir("/proc")
+	if err != nil {
+		return nil, err
+	}
+	pageSize := uint64(os.Getpagesize())
+	seen := map[int]times{}
+	var out []process
+	for _, entry := range entries {
+		pid, err := strconv.Atoi(entry.Name())
+		if err != nil {
+			continue
+		}
+		dir := "/proc/" + entry.Name() + "/"
+		text, err := read(dir + "stat")
+		if err != nil {
+			continue
+		}
+		p, ok := parseProcess(pid, text)
+		if !ok || p.kernel {
+			continue
+		}
+		text, err = read(dir + "statm")
+		if err != nil {
+			continue
+		}
+		q := process{name: display(p.name), memory: parseStatm(text, pageSize)}
+
+		t := times{started: p.started, ticks: p.ticks, io: -1}
+		// Only the owner of a process may read its traffic.
+		if text, err := read(dir + "io"); err == nil {
+			t.io = parseIO(text)
+		}
+		seen[pid] = t
+		// The number of a finished process is used again, so compare the start time too.
+		if old, ok := r.last[pid]; ok && old.started == t.started && elapsed > 0 {
+			if t.ticks >= old.ticks {
+				q.cpu = float64(t.ticks-old.ticks) / ticksPerSecond / elapsed
+			}
+			if old.io >= 0 && t.io >= old.io {
+				q.io = float64(t.io-old.io) / elapsed
+			}
+		}
+		out = append(out, q)
+	}
+	r.last = seen
+	return out, nil
+}
+
+func read(path string) (string, error) {
+	b, err := os.ReadFile(path)
+	return string(b), err
+}
+
+// wholeDisks lists the disks. /sys/block has no entries for partitions.
+func wholeDisks() map[string]bool {
+	entries, _ := os.ReadDir("/sys/block")
+	out := map[string]bool{}
+	for _, e := range entries {
+		if isDisk(e.Name()) {
+			out[e.Name()] = true
+		}
+	}
+	return out
+}
+
+// isDisk leaves out devices in memory, files used as disks, and layers on top
+// of other disks, which would count the same traffic again.
+func isDisk(name string) bool {
+	for _, prefix := range []string{"loop", "ram", "zram", "dm-", "md", "sr", "fd"} {
+		if strings.HasPrefix(name, prefix) {
+			return false
+		}
+	}
+	return true
+}
+
+// speed is the clock of the fastest core relative to the nominal one: idle cores
+// run slowly on purpose, while heat slows down all of them. It is -1 when the
+// system does not tell the nominal clock. The highest clock would be a bad
+// substitute, because a healthy processor under load never reaches it on all cores.
+func speed() float64 {
+	dirs, _ := filepath.Glob("/sys/devices/system/cpu/cpu[0-9]*/cpufreq")
+	fastest := -1.0
+	for _, dir := range dirs {
+		current, _ := read(dir + "/scaling_cur_freq")
+		base, _ := read(dir + "/base_frequency")
+		fastest = max(fastest, relativeSpeed(current, base))
+	}
+	return fastest
+}
+
+// ------------------------------------------------------------------ parsing
+
+func relativeSpeed(current, base string) float64 {
+	now, nominal := number(current), number(base)
+	if now == 0 || nominal == 0 {
+		return -1
+	}
+	return float64(now) / float64(nominal)
+}
+
+func number(text string) uint64 {
+	n, _ := strconv.ParseUint(strings.TrimSpace(text), 10, 64)
+	return n
+}
+
+// parseStat reads the processor times from /proc/stat. Waiting for the disk
+// counts as idle. Guest time is already part of user time.
+func parseStat(text string) (cpuTimes, bool) {
+	var t cpuTimes
+	for _, line := range strings.Split(text, "\n") {
+		f := strings.Fields(line)
+		if len(f) == 0 || !strings.HasPrefix(f[0], "cpu") {
+			continue
+		}
+		if f[0] != "cpu" {
+			t.cores++
+			continue
+		}
+		for i := 1; i < len(f) && i <= 8; i++ { // user nice system idle iowait irq softirq steal
+			t.total += number(f[i])
+			if i != 4 && i != 5 {
+				t.busy += number(f[i])
+			}
+		}
+	}
+	return t, t.total > 0 && t.cores > 0
+}
+
+// parseMeminfo returns total and available bytes, and how much of memory and
+// swap together is in use. Committed_AS says little on Linux, because programs
+// reserve far more than they ever touch.
+func parseMeminfo(text string) (total, available uint64, commit float64) {
+	m := map[string]uint64{}
+	for _, line := range strings.Split(text, "\n") {
+		if f := strings.Fields(line); len(f) >= 2 {
+			m[strings.TrimSuffix(f[0], ":")] = number(f[1]) * 1024
+		}
+	}
+	total = m["MemTotal"]
+	if total == 0 {
+		return 0, 0, -1
+	}
+	available, ok := m["MemAvailable"]
+	if !ok { // before Linux 3.14: free memory and what is only a copy of the disk
+		available = m["MemFree"] + m["Buffers"] + m["Cached"] + m["SReclaimable"]
+		available -= min(available, m["Shmem"])
+	}
+	available = min(available, total)
+	all := total + m["SwapTotal"]
+	commit = 1 - float64(min(available+m["SwapFree"], all))/float64(all)
+	return total, available, commit
+}
+
+// parsePageIns reads how many pages came back from swap, and how often a program
+// had to wait for any page from disk. One event can appear in both.
+func parsePageIns(text string) (swapped, waited int64) {
+	swapped, waited = -1, -1
+	for _, line := range strings.Split(text, "\n") {
+		switch name, value, _ := strings.Cut(line, " "); name {
+		case "pswpin":
+			swapped = int64(number(value))
+		case "pgmajfault":
+			waited = int64(number(value))
+		}
+	}
+	return swapped, waited
+}
+
+func parseDiskstats(text string, whole map[string]bool) map[string]diskTimes {
+	out := map[string]diskTimes{}
+	for _, line := range strings.Split(text, "\n") {
+		f := strings.Fields(line)
+		if len(f) < 14 || !whole[f[2]] {
+			continue
+		}
+		out[f[2]] = diskTimes{
+			requests: number(f[3]) + number(f[7]),
+			waited:   number(f[6]) + number(f[10]),
+			busy:     number(f[12]),
+		}
+	}
+	return out
+}
+
+// busiest returns how busy the busiest disk was and how long one of its
+// requests took, or -1 for both without a disk to compare.
+func busiest(before, after map[string]diskTimes, elapsed float64) (float64, time.Duration) {
+	busy, delay := -1.0, time.Duration(-1)
+	for name, now := range after {
+		old, ok := before[name]
+		// A counter that went back has started again from zero.
+		if !ok || elapsed <= 0 || now.busy < old.busy || now.waited < old.waited || now.requests < old.requests {
+			continue
+		}
+		if share := min(float64(now.busy-old.busy)/1000/elapsed, 1); share > busy {
+			busy, delay = share, 0
+			if n := now.requests - old.requests; n > 0 {
+				delay = time.Duration(float64(now.waited-old.waited) / float64(n) * float64(time.Millisecond))
+			}
+		}
+	}
+	return busy, delay
+}
+
+// parseProcess reads /proc/<pid>/stat. The name is in parentheses and may
+// contain spaces and parentheses itself, so it ends at the last ')'.
+func parseProcess(pid int, text string) (processStat, bool) {
+	start, end := strings.IndexByte(text, '('), strings.LastIndexByte(text, ')')
+	if start < 0 || end < start {
+		return processStat{}, false
+	}
+	f := strings.Fields(text[end+1:]) // f[0] is the third field, the state
+	if len(f) < 20 {
+		return processStat{}, false
+	}
+	return processStat{
+		name:    text[start+1 : end],
+		kernel:  pid == 2 || number(f[1]) == 2,
+		ticks:   number(f[11]) + number(f[12]),
+		started: number(f[19]),
+	}, true
+}
+
+// parseStatm returns the resident memory that is not shared with anybody.
+func parseStatm(text string, pageSize uint64) uint64 {
+	f := strings.Fields(text)
+	if len(f) < 3 {
+		return 0
+	}
+	resident, shared := number(f[1]), number(f[2])
+	return (resident - min(shared, resident)) * pageSize
+}
+
+// parseIO returns the bytes that went to and from the disk.
+func parseIO(text string) int64 {
+	var sum int64
+	for _, line := range strings.Split(text, "\n") {
+		name, value, _ := strings.Cut(line, ":")
+		if name == "read_bytes" || name == "write_bytes" {
+			sum += int64(number(value))
+		}
+	}
+	return sum
+}

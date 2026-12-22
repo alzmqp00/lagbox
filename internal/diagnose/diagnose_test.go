@@ -1,6 +1,7 @@
 package diagnose
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -129,5 +130,82 @@ func TestNearlyFullMemoryIsMentioned(t *testing.T) {
 	v := Explain(with(func(s *sample.Snapshot) { s.MemFree = 7 * gb / 5 }), "Windows")[0] // 9 % of 16 GB, no paging
 	if v.Cause != NoReason || !strings.Contains(v.Headline, "running out") || !strings.Contains(v.Because, "Chrome") {
 		t.Fatalf("%s %s", v.Headline, v.Because)
+	}
+}
+
+var noon = time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
+
+func record(minutes int, change func(minute int, s *sample.Snapshot)) []sample.Snapshot {
+	var out []sample.Snapshot
+	for i := range minutes * 12 {
+		s := calm()
+		s.Time = noon.Add(time.Duration(i) * 5 * time.Second)
+		change(i/12, &s)
+		out = append(out, s)
+	}
+	return out
+}
+
+func TestFindsTheLagThatIsOver(t *testing.T) {
+	got := Episodes(record(30, func(m int, s *sample.Snapshot) {
+		if m == 12 || m == 13 {
+			s.MemFree, s.PageIns = gb/4, 2500
+			s.Programs[0].Memory = 10 * gb
+		}
+		if m == 20 {
+			s.DiskBusy, s.DiskDelay = 1, 60*time.Millisecond
+			s.Programs[1].IO = 2e8
+		}
+	}), "Windows")
+	if len(got) != 2 || got[0].Verdict.Culprit != "Chrome" || got[1].Verdict.Culprit != "Code" {
+		t.Fatalf("%+v", got)
+	}
+	from, to := got[0].From.Sub(noon).Minutes(), got[0].To.Sub(noon).Minutes()
+	if from < 11.5 || from > 12.5 || to < 13.5 || to > 14.5 {
+		t.Fatalf("placed at minute %.1f to %.1f", from, to)
+	}
+}
+
+func TestSleepIsNotAnEpisode(t *testing.T) {
+	s := record(2, func(int, *sample.Snapshot) {})
+	late := calm()
+	late.Time, late.CPU = noon.Add(8*time.Hour), 1
+	if got := Episodes(append(s, late), "Windows"); len(got) != 0 {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestThePastIsToldInThePast(t *testing.T) {
+	present := regexp.MustCompile(`\b(is|are|holds|has|keeps|gets|waits|cannot|runs)\b`)
+	allowed := strings.NewReplacer("which is many times slower", "", "That is how a computer protects itself from heat or saves its battery", "")
+	for _, change := range []func(*sample.Snapshot){
+		func(s *sample.Snapshot) { s.MemFree, s.PageIns, s.Programs[0].Memory = gb/4, 2500, 10*gb },
+		func(s *sample.Snapshot) { s.MemFree, s.PageIns, s.Programs = gb/4, 2500, nil },
+		func(s *sample.Snapshot) { s.DiskBusy, s.DiskDelay, s.Programs[1].IO = 1, 60*time.Millisecond, 2e8 },
+		func(s *sample.Snapshot) { s.DiskBusy, s.DiskDelay = 1, 60*time.Millisecond },
+		func(s *sample.Snapshot) { s.CPU, s.Speed = 0.7, 0.35 },
+		func(s *sample.Snapshot) { s.CPU, s.Programs[0].CPU = 0.97, 7 },
+		func(s *sample.Snapshot) { s.CPU = 0.97 },
+		func(s *sample.Snapshot) { s.CPU, s.Programs = 0.97, nil },
+		func(s *sample.Snapshot) { s.Programs[1].Peak, s.Programs[1].CPU = 0.99, 1.05 },
+	} {
+		v := inPast(Explain(with(change), "Windows")[0])
+		for _, text := range []string{v.Headline, v.Because} {
+			if word := present.FindString(allowed.Replace(text)); word != "" {
+				t.Errorf("%q is in the present: %s", word, text)
+			}
+		}
+	}
+}
+
+func TestTheEdgesOfALagAreNotAnotherLag(t *testing.T) {
+	s := record(5, func(int, *sample.Snapshot) {})
+	for i := 24; i < 30; i++ { // half a minute at full load, with a softer first and last step
+		s[i].CPU, s[i].Programs[0].CPU = 1, 7
+	}
+	s[23].CPU, s[23].Programs[0].CPU, s[23].Programs[1].CPU = 1, 2, 2
+	s[30].CPU, s[30].Programs[0].CPU, s[30].Programs[1].CPU = 1, 2, 2
+	if got := Episodes(s, "Windows"); len(got) != 1 || got[0].Verdict.Culprit != "Chrome" || strings.Contains(got[0].Verdict.Advice, "again, if") {
+		t.Fatalf("%+v", got)
 	}
 }

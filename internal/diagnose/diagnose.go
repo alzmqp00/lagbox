@@ -367,3 +367,87 @@ func Bytes(n uint64) string {
 		return fmt.Sprintf("%.0f KB", float64(n)/(1<<10))
 	}
 }
+
+// inPast rewrites the sentences of a verdict for something that is over. Every
+// sentence of this package is covered by a test, so a new one cannot be forgotten.
+func inPast(v Verdict) Verdict {
+	r := strings.NewReplacer(
+		"Your computer is out of", "Your computer was out of", " holds ", " held ", " has to use ", " had to use ", " is using the disk", " was using the disk",
+		"which is many times slower", "which is many times slower",
+		"Your disk cannot keep up", "Your disk could not keep up", " is reading and writing ", " was reading and writing ", "everything else has to wait", "everything else had to wait",
+		"to the disk waits in line", "to the disk waited in line", "I cannot see", "I could not see", "that causes it", "that caused it",
+		"Your processor has been slowed", "Your processor was slowed", "It has work to do but runs at", "It had work to do but ran at", "That is how", "That is how",
+		" is using your whole processor", " was using your whole processor", "It keeps ", "It kept ", "so everything else gets what is left", "so everything else got what was left",
+		"Too many programs are working", "Too many programs were working", "No single one is to blame. The biggest are", "No single one was to blame. The biggest were", " programs add up", " programs added up",
+		"Your computer is fine, but ", "Your computer was fine, but ", " is working flat out", " was working flat out", "It can only use", "It could only use", "that one is full", "that one was full", "The others cannot help it", "The others could not help it",
+	)
+	v.Headline, v.Because = r.Replace(v.Headline), r.Replace(v.Because)
+	if !strings.HasPrefix(v.Advice, "If ") && !strings.HasPrefix(v.Advice, "No ") {
+		v.Advice = "If it happens again, " + strings.ToLower(v.Advice[:1]) + v.Advice[1:]
+	}
+	return v
+}
+
+// Episode is a stretch of time in which one thing was wrong.
+type Episode struct {
+	From    time.Time `json:"from"`
+	To      time.Time `json:"to"`
+	Verdict Verdict   `json:"verdict"`
+}
+
+const (
+	window = 20 * time.Second // shorter hiccups are not worth a sentence
+	gap    = 30 * time.Second // the computer slept or nobody was recording
+)
+
+// Episodes looks through a record and returns what went wrong, the worst first.
+func Episodes(s []sample.Snapshot, system string) []Episode {
+	var out []Episode
+	start := 0
+	for i := range s {
+		if i > 0 && s[i].Time.Sub(s[i-1].Time) > gap {
+			start = i
+		}
+		for s[i].Time.Sub(s[start].Time) > window {
+			start++
+		}
+		if s[i].Time.Sub(s[start].Time) < window/2 {
+			continue
+		}
+		v := Explain(s[start:i+1], system)[0]
+		if v.Cause == NoReason || v.Cause == OneCore {
+			continue
+		}
+		if n := len(out) - 1; n >= 0 && out[n].Verdict.Cause == v.Cause && out[n].Verdict.Culprit == v.Culprit && s[start].Time.Sub(out[n].To) <= gap {
+			out[n].To = s[i].Time
+			if v.Weight > out[n].Verdict.Weight {
+				out[n].Verdict = v
+			}
+			continue
+		}
+		out = append(out, Episode{s[start].Time, s[i].Time, v})
+	}
+	for i := range out {
+		out[i].Verdict = inPast(out[i].Verdict)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Verdict.Weight > out[j].Verdict.Weight })
+	return withoutEdges(out)
+}
+
+// withoutEdges removes what is only the beginning or the end of something worse:
+// while a lag builds up, the average of its first seconds can look like another cause.
+func withoutEdges(sorted []Episode) []Episode {
+	var out []Episode
+	for _, e := range sorted {
+		edge := false
+		for _, worse := range out {
+			if e.From.Before(worse.To.Add(window)) && e.To.After(worse.From.Add(-window)) && e.To.Sub(e.From) <= 2*window {
+				edge = true
+			}
+		}
+		if !edge {
+			out = append(out, e)
+		}
+	}
+	return out
+}

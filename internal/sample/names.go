@@ -1,6 +1,9 @@
 package sample
 
-import "strings"
+import (
+	"strings"
+	"unicode"
+)
 
 // friendly maps the name of a program file to the name a person knows it by.
 var friendly = map[string]string{
@@ -12,12 +15,15 @@ var friendly = map[string]string{
 	"vmmem": "WSL", "vmmemwsl": "WSL", "vmwp": "Virtual machine", "com.docker.backend": "Docker",
 	"msmpeng": "Windows antivirus", "searchindexer": "Windows Search", "searchhost": "Windows Search", "tiworker": "Windows Update", "trustedinstaller": "Windows Update",
 	"dwm": "Windows desktop", "explorer": "File Explorer", "svchost": "Windows services", "system": "Windows itself", "registry": "Windows itself",
+	"isolated web co": "Firefox", "web content": "Firefox", "webextensions": "Firefox", "privileged cont": "Firefox", "firefox-bin": "Firefox",
+	"xorg": "Linux desktop", "xwayland": "Linux desktop", "gnome-shell": "Linux desktop", "kwin_wayland": "Linux desktop", "plasmashell": "Linux desktop",
+	"systemd": "Linux services", "systemd-journal": "Linux services", "dbus-daemon": "Linux services", "pipewire": "Linux services",
 	"memory compression": "Windows itself", "secure system": "Windows itself", "compattelrunner": "Windows telemetry", "wmiprvse": "Windows services",
 }
 
 // display turns "chrome.exe" into "Chrome". Unknown programs keep their name.
 func display(file string) string {
-	name := strings.TrimSuffix(strings.TrimSuffix(file, ".exe"), ".EXE")
+	name := strings.TrimSuffix(strings.TrimSuffix(printable(file), ".exe"), ".EXE")
 	if known, ok := friendly[strings.ToLower(name)]; ok {
 		return known
 	}
@@ -27,5 +33,16 @@ func display(file string) string {
 // PartOfSystem reports whether a program belongs to the operating system, so
 // that telling somebody to close it would be bad advice.
 func PartOfSystem(name string) bool {
-	return strings.HasPrefix(name, "Windows ") || name == "File Explorer"
+	return strings.HasPrefix(name, "Windows ") || strings.HasPrefix(name, "Linux ") || name == "File Explorer"
+}
+
+// printable removes what a program could use to take over the terminal: any
+// program may choose its own name.
+func printable(name string) string {
+	return strings.Map(func(r rune) rune {
+		if r == unicode.ReplacementChar || !unicode.IsPrint(r) {
+			return -1
+		}
+		return r
+	}, name)
 }

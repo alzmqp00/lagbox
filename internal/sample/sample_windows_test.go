@@ -53,3 +53,27 @@ func TestFindsItself(t *testing.T) {
 	}
 	t.Fatalf("%s is not among the programs: %+v", me, s.Programs)
 }
+
+func BenchmarkRead(b *testing.B) {
+	r, err := New()
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer r.Close()
+	w := r.(*windowsReader)
+	b.Run("everything", func(b *testing.B) {
+		for b.Loop() {
+			r.Read()
+		}
+	})
+	b.Run("processes", func(b *testing.B) {
+		for b.Loop() {
+			w.processes()
+		}
+	})
+	b.Run("counters", func(b *testing.B) {
+		for b.Loop() {
+			pdhCollect.Call(w.query)
+		}
+	})
+}

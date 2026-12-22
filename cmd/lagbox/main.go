@@ -3,25 +3,214 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"strings"
 	"time"
 
 	"lagbox/internal/diagnose"
+	"lagbox/internal/recorder"
 	"lagbox/internal/sample"
 )
 
+const usage = `lagbox says why your computer is slow.
+
+  lagbox              look at the next three seconds and answer
+  lagbox record       keep a record of the last day, until you press Ctrl+C
+  lagbox back 10m     what went wrong in the last ten minutes?
+  lagbox at 14:32     what went wrong around that time?
+  lagbox forget       delete the record
+
+  -json               print the answer for programs
+  -version            print the version
+
+The record holds program names and numbers, stays on this computer, never grows
+past 10 MB, and is here:
+  %s
+`
+
+// version is set when a release is built.
+var version = "development"
+
 func main() {
-	asJSON := flag.Bool("json", false, "print the answer as JSON")
-	seconds := flag.Int("seconds", 3, "how long to watch before answering")
-	flag.Parse()
-	if err := now(os.Stdout, *seconds, *asJSON); err != nil {
+	if err := run(os.Args[1:], os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, "lagbox:", err)
 		os.Exit(1)
 	}
+}
+
+func run(args []string, w io.Writer) error {
+	folder, err := recorder.Folder()
+	if err != nil {
+		return err
+	}
+	flags := flag.NewFlagSet("lagbox", flag.ContinueOnError)
+	flags.SetOutput(w)
+	flags.Usage = func() { fmt.Fprintf(w, usage, folder) }
+	asJSON := flags.Bool("json", false, "")
+	showVersion := flags.Bool("version", false, "")
+	seconds := flags.Int("seconds", 3, "")
+	var words []string
+	for { // flags may come before or after the command
+		if err := flags.Parse(args); err != nil {
+			if errors.Is(err, flag.ErrHelp) {
+				return nil
+			}
+			return err
+		}
+		if flags.NArg() == 0 {
+			break
+		}
+		words, args = append(words, flags.Arg(0)), flags.Args()[1:]
+	}
+	if *showVersion {
+		fmt.Fprintln(w, "lagbox", version)
+		return nil
+	}
+	command, rest := "", words
+	if len(words) > 0 {
+		command, rest = words[0], words[1:]
+	}
+	argument := strings.Join(rest, " ")
+	switch command {
+	case "":
+		return now(w, *seconds, *asJSON)
+	case "record":
+		return record(w, folder)
+	case "back":
+		if argument == "" {
+			argument = "10m"
+		}
+		span, err := time.ParseDuration(argument)
+		if err != nil || span <= 0 {
+			return fmt.Errorf("%q is not a time span; try 10m or 2h", argument)
+		}
+		to := time.Now()
+		return look(w, folder, to.Add(-span), to, *asJSON)
+	case "at":
+		moment, err := clock(argument, time.Now())
+		if err != nil {
+			return err
+		}
+		return look(w, folder, moment.Add(-90*time.Second), moment.Add(150*time.Second), *asJSON)
+	case "forget":
+		n, err := recorder.Forget(folder)
+		if err == nil && n == 0 {
+			fmt.Fprintln(w, "There was nothing to delete.")
+		} else if err == nil {
+			fmt.Fprintln(w, "The record is deleted.")
+		}
+		return err
+	case "help":
+		flags.Usage()
+		return nil
+	}
+	return fmt.Errorf("I do not know %q; try lagbox help", command)
+}
+
+// clock finds the last time that a clock showed this.
+func clock(text string, now time.Time) (time.Time, error) {
+	t, err := time.ParseInLocation("15:04", text, now.Location())
+	if err != nil {
+		return t, fmt.Errorf("%q is not a time; try 14:32", text)
+	}
+	t = time.Date(now.Year(), now.Month(), now.Day(), t.Hour(), t.Minute(), 0, 0, now.Location())
+	if t.After(now) {
+		t = t.AddDate(0, 0, -1)
+	}
+	return t, nil
+}
+
+const every = 5 * time.Second
+
+func record(w io.Writer, folder string) error {
+	if last, err := recorder.Between(folder, time.Now().Add(-3*every), time.Now()); err == nil && len(last) > 0 {
+		return errors.New("something is already recording")
+	}
+	r, err := sample.New()
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+	box, err := recorder.Open(folder)
+	if err != nil {
+		return err
+	}
+	defer box.Close()
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, os.Interrupt)
+	fmt.Fprintln(w, "Recording. When something lags, open another window and run: lagbox back 10m")
+	tick := time.NewTicker(every)
+	defer tick.Stop()
+	for {
+		select {
+		case <-stop:
+			return nil
+		case <-tick.C:
+			s, err := r.Read()
+			if err != nil {
+				return err
+			}
+			if err := box.Add(s); err != nil {
+				return err
+			}
+		}
+	}
+}
+
+func look(w io.Writer, folder string, from, to time.Time, asJSON bool) error {
+	seen, err := recorder.Between(folder, from, to)
+	if err != nil {
+		return err
+	}
+	found := diagnose.Episodes(seen, sample.System)
+	if asJSON {
+		if found == nil {
+			found = []diagnose.Episode{}
+		}
+		return encode(w, found)
+	}
+	if len(seen) == 0 {
+		fmt.Fprint(w, "\n  I have no record of that time.\n\n  Leave `lagbox record` running, and the next lag will not get away.\n\n")
+		return nil
+	}
+	if len(found) == 0 {
+		fmt.Fprintf(w, "\n  Nothing was overloaded between %s and %s.\n\n  If something felt slow, it was probably the network or the other side.\n\n", hour(seen[0].Time), hour(seen[len(seen)-1].Time))
+		return nil
+	}
+	worst := found[0]
+	fmt.Fprintf(w, "\n  %s, for %s\n", hour(worst.From), lasting(worst.To.Sub(worst.From)))
+	print(w, []diagnose.Verdict{worst.Verdict})
+	for _, e := range found[1:min(len(found), 5)] {
+		fmt.Fprintf(w, "  %s   %s\n", hour(e.From), e.Verdict.Headline)
+	}
+	if len(found) > 1 {
+		fmt.Fprintln(w)
+	}
+	return nil
+}
+
+func hour(t time.Time) string { return t.Local().Format("15:04") }
+
+func lasting(d time.Duration) string {
+	switch {
+	case d < 90*time.Second:
+		return fmt.Sprintf("%.0f seconds", d.Round(5*time.Second).Seconds())
+	case d < 90*time.Minute:
+		return fmt.Sprintf("%.0f minutes", d.Minutes())
+	default:
+		return fmt.Sprintf("%.0f hours", d.Hours())
+	}
+}
+
+func encode(w io.Writer, v any) error {
+	e := json.NewEncoder(w)
+	e.SetIndent("", "  ")
+	return e.Encode(v)
 }
 
 func now(w io.Writer, seconds int, asJSON bool) error {
@@ -41,9 +230,7 @@ func now(w io.Writer, seconds int, asJSON bool) error {
 	}
 	verdicts := diagnose.Explain(seen, sample.System)
 	if asJSON {
-		e := json.NewEncoder(w)
-		e.SetIndent("", "  ")
-		return e.Encode(verdicts)
+		return encode(w, verdicts)
 	}
 	print(w, verdicts)
 	return nil
