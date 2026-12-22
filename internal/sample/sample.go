@@ -17,11 +17,11 @@ type Program struct {
 	Processes int     `json:"processes"`
 	CPU       float64 `json:"cpu"`                // in cores: 1.0 is one core at full load
 	Peak      float64 `json:"peak"`               // its busiest single thread, in cores; the busiest process where threads are unknown
-	Full      int     `json:"full"`               // threads that keep a core busy; 0 where threads are unknown
+	Full      int     `json:"full,omitempty"`     // threads that keep a core busy; 0 where threads are unknown
 	Memory    uint64  `json:"memory"`             // bytes that nobody else can use
-	Read      float64 `json:"read"`               // bytes per second. On Windows also what comes from the cache in memory
-	Write     float64 `json:"write"`              // or from another program, so compare it with what the disk did
-	GPU       float64 `json:"gpu"`                // 0 to 1, its part of the busiest engine of the graphics card
+	Read      float64 `json:"read,omitempty"`     // bytes per second. On Windows also what comes from the cache in memory
+	Write     float64 `json:"write,omitempty"`    // or from another program, so compare it with what the disk did
+	GPU       float64 `json:"gpu,omitempty"`      // 0 to 1, its part of the busiest engine of the graphics card
 	Faults    float64 `json:"faults,omitempty"`   // pages per second that it had to wait for because they were not in memory
 	Reserved  uint64  `json:"reserved,omitempty"` // bytes that the system has promised it, used or not
 	Requests  float64 `json:"requests,omitempty"` // per second, everything that it asked of files, disks and devices
@@ -44,8 +44,9 @@ type Snapshot struct {
 	PageOuts  float64       `json:"pageOuts"`        // pages per second that were moved to disk to make room
 	DiskBusy  float64       `json:"diskBusy"`        // 0 to 1, the busiest disk
 	DiskDelay time.Duration `json:"diskDelay"`
-	DiskRead  float64       `json:"diskRead"` // bytes per second that all disks really read
+	DiskRead  float64       `json:"diskRead"` // bytes per second that this disk really read
 	DiskWrite float64       `json:"diskWrite"`
+	Disk      string        `json:"disk,omitempty"`     // which one that is, "D:" or "sdb", if there are several
 	GPU       float64       `json:"gpu"`                // 0 to 1, the busiest engine of all graphics cards
 	Late      time.Duration `json:"late"`               // how long a program waits for its turn; 0 is unknown
 	Worst     time.Duration `json:"worst"`              // the longest single wait, which a mean would hide

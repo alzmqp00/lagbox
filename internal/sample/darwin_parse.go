@@ -156,7 +156,7 @@ type macDisk struct {
 	nanoseconds uint64 // that all requests together took
 }
 
-// fillMacDisks writes down the busiest disk, and what all of them have moved. active is
+// fillMacDisks writes down what the busiest disk did. active is
 // how often a disk had done something when somebody looked, of so many looks.
 func fillMacDisks(s *Snapshot, before, after map[uint64]macDisk, active map[uint64]int, looks int, elapsed float64) {
 	for id, now := range after {
@@ -174,9 +174,8 @@ func fillMacDisks(s *Snapshot, before, after map[uint64]macDisk, active map[uint
 		}
 		if s.DiskBusy < 0 || busy > s.DiskBusy {
 			s.DiskBusy, s.DiskDelay = busy, delay
+			s.DiskRead, s.DiskWrite = float64(now.read-old.read)/elapsed, float64(now.written-old.written)/elapsed
 		}
-		s.DiskRead = max(s.DiskRead, 0) + float64(now.read-old.read)/elapsed
-		s.DiskWrite = max(s.DiskWrite, 0) + float64(now.written-old.written)/elapsed
 	}
 }
 

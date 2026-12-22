@@ -272,16 +272,30 @@ func (l *live) rows(width int) (rows []row, chosen int, empty string) {
 	case events:
 		var all []diagnose.Episode
 		l.watcher.See(func(s *watch.State) { all = s.History.Episodes })
-		const when, lasting, impact = 11, 9, 12 // the record is a day long, so nobody needs the year
-		program := min(max(width/6, 12), 24)
+		const when, lasting = 11, 9 // the record is a day long, so nobody needs the year
+		impact, program := 12, min(max(width/6, 12), 24)
 		event := width - 2 - when - lasting - program - impact - 8
+		// What went wrong matters most. How bad it was can be seen by the colour of the sign,
+		// and the answer above the graph names the program.
+		const readable = 34
+		if event < readable {
+			event, impact = event+impact+2, 0
+		}
+		if event < readable {
+			event, program = event+program+2, 0
+		}
 		for i, e := range all {
 			c := l.text.Episode(e)
 			if l.chosen != nil && e.From.Equal(l.chosen.From) {
 				chosen = i
 			}
-			text := sign + " " + c[0][5:5+when] + term.PadLeft(c[1], lasting) + "  " +
-				term.Pad(term.Cut(c[2], event), event) + "  " + term.Pad(term.Cut(c[3], program), program) + "  " + term.Cut(c[4], impact)
+			text := sign + " " + c[0][5:5+when] + term.PadLeft(c[1], lasting) + "  " + term.Pad(term.Cut(c[2], event), event)
+			if program > 0 {
+				text += "  " + term.Pad(term.Cut(c[3], program), program)
+			}
+			if impact > 0 {
+				text += "  " + term.Cut(c[4], impact)
+			}
 			rows = append(rows, row{text, sign, view.DegreeOf(e.Verdict)})
 		}
 		return rows, chosen, l.text.Words("No slowdown has been recorded. Keep lagbox running, and return after the next slowdown.")
@@ -337,12 +351,16 @@ func (l *live) footer(width int) string {
 		text += l.paint(bold, k[0]) + " " + l.paint(faint, word) + "   "
 		used += n
 	}
-	who := watch.Nobody
-	l.watcher.See(func(s *watch.State) { who = s.Who })
+	who, trouble := watch.Nobody, error(nil)
+	l.watcher.See(func(s *watch.State) { who, trouble = s.Who, s.Trouble })
 	note := map[watch.Who]string{
 		watch.Nobody: "Not recording", watch.Here: "Recording every 5 seconds. All data stays on this computer.", watch.Elsewhere: "Another lagbox is recording. All data stays on this computer.",
 	}[who]
-	if note = l.text.Words(note); used+term.Width(note) <= width {
+	note = l.text.Words(note)
+	if trouble != nil {
+		note = term.Cut(note+": "+trouble.Error(), max(width-used, 0))
+	}
+	if used+term.Width(note) <= width {
 		text += strings.Repeat(" ", width-used-term.Width(note)) + l.paint(faint, note)
 	}
 	return text

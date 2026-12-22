@@ -185,10 +185,14 @@ func (h *History) Now(at time.Time) Column {
 	return Column{CPU: -1, Memory: -1, Disk: -1}
 }
 
-// Mean is what was recorded between two moments.
+// Mean is what was recorded between two moments. Every point is about the time before it, so
+// the one at the beginning does not count, unless it is the only one.
 func (h *History) Mean(from, to time.Time) Column {
-	first := sort.Search(len(h.Points), func(i int) bool { return !h.Points[i].At.Before(from) })
+	first := sort.Search(len(h.Points), func(i int) bool { return h.Points[i].At.After(from) })
 	last := sort.Search(len(h.Points), func(i int) bool { return h.Points[i].At.After(to) })
+	if first == last && first > 0 {
+		first--
+	}
 	return Columns(h.Points[first:max(last, first)], from, to.Add(time.Second), 1)[0]
 }
 

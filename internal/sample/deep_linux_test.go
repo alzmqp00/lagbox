@@ -1,6 +1,7 @@
 package sample
 
 import (
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -233,7 +234,8 @@ func TestSettings(t *testing.T) {
 }
 
 func TestBattery(t *testing.T) {
-	bat := supply{kind: "Battery", status: "Discharging"}
+	bat := supply{kind: "Battery", status: "Discharging", watts: 12}
+	trickle := supply{kind: "Battery", status: "Discharging", watts: 0.4}
 	mouse := supply{kind: "Battery", status: "Discharging", scope: "Device"}
 	for _, c := range []struct {
 		name         string
@@ -244,10 +246,23 @@ func TestBattery(t *testing.T) {
 		{"on battery", []supply{bat, {kind: "Mains", online: "0"}}, true, false},
 		{"socket off, port gives power away", []supply{bat, {kind: "Mains", online: "0"}, {kind: "USB", online: "1"}}, true, false},
 		{"weak USB charger", []supply{bat, {kind: "USB", online: "1"}}, false, true},
+		{"kept at 80 %", []supply{trickle, {kind: "Mains", online: "1"}}, false, false},
+		{"nobody knows how much", []supply{{kind: "Battery", status: "Discharging"}, {kind: "Mains", online: "1"}}, false, false},
 		{"full and plugged in", []supply{{kind: "Battery", status: "Full"}, {kind: "Mains", online: "1"}}, false, false},
 	} {
 		if on, draining := battery(c.supplies); on != c.on || draining != c.draining {
 			t.Errorf("%s: got %v %v", c.name, on, draining)
+		}
+	}
+}
+
+func TestDrain(t *testing.T) {
+	for _, c := range []struct {
+		power, current, voltage string
+		want                    float64
+	}{{"12500000", "", "", 12.5}, {"", "1500000", "12000000", 18}, {"-6000000", "", "", 6}, {"", "", "", 0}, {"0", "0", "12000000", 0}} {
+		if got := drain(c.power, c.current, c.voltage); math.Abs(got-c.want) > 1e-9 {
+			t.Errorf("%+v: %v", c, got)
 		}
 	}
 }

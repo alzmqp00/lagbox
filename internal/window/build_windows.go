@@ -25,10 +25,10 @@ func (a *app) build() {
 	// empty in size, because everybody else can see what the controls are.
 	a.labels[0] = a.control("STATIC", "", 0, 0, 0)
 	a.span = a.control("COMBOBOX", "", tabStop|0x3, 0, idRange)
-	a.tabs = a.control("SysTabControl32", "", tabStop|0x04000000, 0, idTabs)
 	a.labels[1] = a.control("STATIC", "", 0, 0, 0)
 	const report, oneAtATime, keepSelection, noSort = 0x1, 0x4, 0x8, 0x8000
 	a.list = a.control("SysListView32", "", tabStop|report|oneAtATime|keepSelection|noSort, 0, idList)
+	a.tabs = a.control("SysTabControl32", "", tabStop|0x04000000, 0, idTabs) // after the list, because it lies behind it
 	a.status = a.control("msctls_statusbar32", "", 0x100, 0, idStatus)
 	const fullRow, tips, buffered = 0x20, 0x400, 0x10000
 	user("SendMessageW", a.list, 0x1036, 0, fullRow|tips|buffered)

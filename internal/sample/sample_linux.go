@@ -82,7 +82,7 @@ func (r *linuxReader) Read() (Snapshot, error) {
 	if !ok {
 		return Snapshot{}, fmt.Errorf("cannot understand /proc/stat")
 	}
-	s := Snapshot{Time: now, Cores: cpu.cores, CPU: -1, Speed: speed(), PageIns: -1, PageOuts: -1, GPU: -1}
+	s := Snapshot{Time: now.Round(0), Cores: cpu.cores, CPU: -1, Speed: speed(), PageIns: -1, PageOuts: -1, GPU: -1}
 	used := 0.0 // by programs, in cores
 	if cpu.total > r.cpu.total && cpu.busy >= r.cpu.busy {
 		s.CPU = min(float64(cpu.busy-r.cpu.busy)/float64(cpu.total-r.cpu.total), 1)
@@ -96,6 +96,9 @@ func (r *linuxReader) Read() (Snapshot, error) {
 	}
 	meminfo := text
 	s.MemTotal, s.MemFree, s.Commit = parseMeminfo(text)
+	if arc, err := read("/proc/spl/kstat/zfs/arcstats"); err == nil {
+		s.MemFree = min(s.MemFree+parseARC(arc), s.MemTotal)
+	}
 
 	text, _ = read("/proc/swaps")
 	s.Zram = parseSwaps(text)
@@ -114,8 +117,10 @@ func (r *linuxReader) Read() (Snapshot, error) {
 	disks := parseDiskstats(text, wholeDisks())
 	disk, busy, delay := busiestDisk(r.disks, disks, elapsed)
 	s.DiskBusy, s.DiskDelay = busy, delay
-	s.DiskRead, s.DiskWrite = traffic(r.disks, disks, elapsed)
-	s.WriteSize = writeSize(r.disks, disks)
+	s.DiskRead, s.DiskWrite, s.WriteSize = traffic(r.disks, disks, disk, elapsed)
+	if len(disks) > 1 {
+		s.Disk = disk
+	}
 	r.disks = disks
 
 	s.Pressure = r.pressure(elapsed)
@@ -336,6 +341,18 @@ func parseMeminfo(text string) (total, available uint64, commit float64) {
 	return total, available, commit
 }
 
+// parseARC returns the bytes that the cache of ZFS gives back when somebody needs them.
+// Linux counts them as used.
+func parseARC(text string) uint64 {
+	m := map[string]uint64{}
+	for _, line := range strings.Split(text, "\n") {
+		if f := strings.Fields(line); len(f) == 3 { // name, type, value
+			m[f[0]] = number(f[2])
+		}
+	}
+	return m["size"] - min(m["c_min"], m["size"])
+}
+
 type pageCounts struct {
 	in, out int64 // pages that came back from swap, and that went there
 	waited  int64 // times that a program had to wait for any page from disk
@@ -412,14 +429,8 @@ func parseDiskstats(text string, whole map[string]bool) map[string]diskTimes {
 	return out
 }
 
-// busiest returns how busy the busiest disk was and how long one of its
-// requests took, or -1 for both without a disk to compare.
-func busiest(before, after map[string]diskTimes, elapsed float64) (float64, time.Duration) {
-	_, busy, delay := busiestDisk(before, after, elapsed)
-	return busy, delay
-}
-
-// busiestDisk also tells which disk that was, or "".
+// busiestDisk returns which disk was the busiest, how busy it was and how long one of its
+// requests took, or "" and -1 for both without a disk to compare.
 func busiestDisk(before, after map[string]diskTimes, elapsed float64) (string, float64, time.Duration) {
 	disk, busy, delay := "", -1.0, time.Duration(-1)
 	for name, now := range after {
@@ -439,37 +450,18 @@ func busiestDisk(before, after map[string]diskTimes, elapsed float64) (string, f
 	return disk, busy, delay
 }
 
-// traffic returns the bytes per second that all disks together read and wrote.
-func traffic(before, after map[string]diskTimes, elapsed float64) (read, written float64) {
-	known := false
-	for name, now := range after {
-		old, ok := before[name]
-		if !ok || elapsed <= 0 || now.read < old.read || now.written < old.written {
-			continue
-		}
-		known = true
-		read += float64(now.read-old.read) / elapsed
-		written += float64(now.written-old.written) / elapsed
+// traffic returns the bytes per second that one disk read and wrote, and the bytes of a
+// usual write or 0.
+func traffic(before, after map[string]diskTimes, disk string, elapsed float64) (read, written, size float64) {
+	old, known := before[disk]
+	now, there := after[disk]
+	if !known || !there || elapsed <= 0 || now.read < old.read || now.written < old.written {
+		return -1, -1, 0
 	}
-	if !known {
-		return -1, -1
+	if now.writes > old.writes {
+		size = float64(now.written-old.written) / float64(now.writes-old.writes)
 	}
-	return read, written
-}
-
-// writeSize returns the bytes of a usual write to any disk, or 0.
-func writeSize(before, after map[string]diskTimes) float64 {
-	bytes, writes := 0.0, 0.0
-	for name, now := range after {
-		if old, ok := before[name]; ok && now.writes > old.writes && now.written >= old.written {
-			bytes += float64(now.written - old.written)
-			writes += float64(now.writes - old.writes)
-		}
-	}
-	if writes == 0 {
-		return 0
-	}
-	return bytes / writes
+	return float64(now.read-old.read) / elapsed, float64(now.written-old.written) / elapsed, size
 }
 
 // parseProcess reads /proc/<pid>/stat. The name is in parentheses and may

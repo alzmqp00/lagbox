@@ -94,7 +94,7 @@ func TestChoosingAnEvent(t *testing.T) {
 		t.Fatalf("the third event is %+v", l.chosen)
 	}
 	screen := codes.ReplaceAllString(strings.Join(l.frame(100, 30, time.Now()), "\n"), "")
-	for _, want := range []string{"Your computer was out of memory.", "Node.js needed 14 GB", "82%", "█"} {
+	for _, want := range []string{"Your computer was out of memory.", "Node.js needed 14 GB", "91%", "█"} {
 		if !strings.Contains(screen, want) {
 			t.Errorf("%q is missing in\n%s", want, screen)
 		}
@@ -114,6 +114,21 @@ func TestChoosingAnEvent(t *testing.T) {
 	}
 	if l.press("q") != leave || l.press("enter") != examine || l.press("ctrl+c") != leave || l.press("x") != nothing {
 		t.Error("keys")
+	}
+}
+
+// Found by a reviewer: in a terminal of the usual size the list said "Your computer was out...".
+func TestTheListCanBeReadInASmallTerminal(t *testing.T) {
+	folder := t.TempDir()
+	if err := example.WriteDay(folder); err != nil {
+		t.Fatal(err)
+	}
+	l := start(t, folder)
+	for _, columns := range []int{60, 72, 80, 100, 160} {
+		screen := strings.Join(l.frame(columns, 32, time.Now()), "\n")
+		if !strings.Contains(screen, "Your computer was out of") || columns >= 72 && !strings.Contains(screen, "Your computer was out of memory.") {
+			t.Errorf("%d columns:\n%s", columns, screen)
+		}
 	}
 }
 

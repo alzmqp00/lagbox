@@ -39,6 +39,7 @@ const (
 	manyInterrupts = 0.5 // of one core
 	stolen         = 0.1
 	lostPackets    = 0.05
+	muchTraffic    = 10000 // packets per second; a remote desktop with moving pictures sent as many
 )
 
 // hints are true, but nobody feels them as a lag, or they are not about one moment.
@@ -100,6 +101,10 @@ func slowed(m sample.Snapshot, _ string) *Verdict {
 		v.Headline = "Your charger appears to supply too little power for the current workload."
 		v.Because += " The computer is plugged in, but the battery is still draining."
 		v.Advice = "Use the charger that came with the computer, plugged directly into a wall socket."
+	case fallen && m.Speed >= 1 && !limited && !p.Starved && !p.Battery && p.Saving == "" && p.Watts == 0:
+		// It is still faster than its makers promise. Most computers do that only for a while.
+		v.Because += " A computer does this to protect itself from heat or to save its battery."
+		v.Advice = "Try a faster power mode or better cooling, which can raise the limit. This is normal for many laptops: they reach full speed only for the first half minute."
 	case p.Starved:
 		v.Because += " The power supply cannot deliver enough current."
 		v.Advice = "Use the charger that came with the computer. If you already do, have the charger checked."
@@ -127,6 +132,9 @@ func slowed(m sample.Snapshot, _ string) *Verdict {
 	default:
 		v.Because += " A computer does this to protect itself from heat or to save its battery."
 		v.Advice = "Plug the computer in, clear the air vents, and make sure that no power-saving mode is on."
+	}
+	if fallen && m.Speed >= 1 && !hot && !p.Draining && !p.Starved && !v.Mild {
+		v.Mild, v.Weight = true, 0.57 // the program that keeps it so busy is the better answer
 	}
 	if m.Speed > 0 {
 		v.Facts = append(v.Facts, Fact{"processor speed", Percent(m.Speed), "100% or more"})
@@ -220,7 +228,7 @@ func traffic(m sample.Snapshot, _ string) *Verdict {
 }
 
 func drivers(m sample.Snapshot, _ string) *Verdict {
-	if m.Drivers < manyInterrupts {
+	if m.Drivers < manyInterrupts || m.Sent >= muchTraffic { // that takes interrupts, and no device is broken
 		return nil
 	}
 	return &Verdict{

@@ -19,6 +19,7 @@ var (
 	installedMemory = kernel32.NewProc("GetPhysicallyInstalledSystemMemory")
 	freeSpace       = kernel32.NewProc("GetDiskFreeSpaceExW")
 	powerStatus     = kernel32.NewProc("GetSystemPowerStatus")
+	devicePower     = kernel32.NewProc("GetDevicePowerState")
 	localFree       = kernel32.NewProc("LocalFree")
 
 	powrprof      = syscall.NewLazyDLL(systemFile("powrprof.dll"))
@@ -138,14 +139,42 @@ func drivers(before, after []coreTimes, seconds float64) (worst, sum float64) {
 }
 
 func swap() (size, used uint64) {
-	var b [4096]byte
+	return pageFiles(askPageFiles(), uint64(syscall.Getpagesize()))
+}
+
+func askPageFiles() []byte {
+	b := make([]byte, 4096)
 	var n uint32
 	const pageFileInformation = 18
 	status, _, _ := systemInfo.Call(pageFileInformation, uintptr(unsafe.Pointer(&b[0])), uintptr(len(b)), uintptr(unsafe.Pointer(&n)))
 	if status != 0 || int(n) > len(b) {
-		return 0, 0
+		return nil
 	}
-	return pageFiles(b[:n], uint64(syscall.Getpagesize()))
+	return b[:n]
+}
+
+// pageFileNames returns names like \??\C:\pagefile.sys. In each entry a UNICODE_STRING
+// follows the numbers, and it points to letters in the same answer.
+func pageFileNames() []string {
+	b := askPageFiles()
+	var out []string
+	for at := 0; at+32 <= len(b); {
+		length := int(binary.LittleEndian.Uint16(b[at+16:]))
+		from := int(binary.LittleEndian.Uint64(b[at+24:]) - uint64(uintptr(unsafe.Pointer(&b[0]))))
+		if from >= 0 && from+length <= len(b) {
+			letters := make([]uint16, length/2)
+			for i := range letters {
+				letters[i] = binary.LittleEndian.Uint16(b[from+2*i:])
+			}
+			out = append(out, syscall.UTF16ToString(letters))
+		}
+		next := int(binary.LittleEndian.Uint32(b[at:]))
+		if next <= 0 {
+			break
+		}
+		at += next
+	}
+	return out
 }
 
 // pageFiles adds up SYSTEM_PAGEFILE_INFORMATION. Each entry starts with the way
@@ -431,6 +460,11 @@ func lookAtDisk(n int, state *diskState) {
 		return
 	}
 	defer syscall.CloseHandle(h)
+	// A hard disk that has stopped turning would start again to answer.
+	on := int32(1)
+	if ok, _, _ := devicePower.Call(uintptr(h), uintptr(unsafe.Pointer(&on))); ok != 0 && on == 0 {
+		return
+	}
 	query := func(in []byte, size int) []byte {
 		out := make([]byte, size)
 		var got uint32

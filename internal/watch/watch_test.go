@@ -67,7 +67,7 @@ func TestAFolderThatCannotBeWritten(t *testing.T) {
 	w := Start(filepath.Join(file, "lagbox"), func() { told <- true })
 	<-told
 	w.See(func(s *State) {
-		if s.Who != Nobody {
+		if s.Who != Nobody || s.Trouble == nil {
 			t.Errorf("%+v", s)
 		}
 	})

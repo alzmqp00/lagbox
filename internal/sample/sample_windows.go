@@ -79,6 +79,7 @@ type times struct {
 type windowsReader struct {
 	beside  *beside
 	disks   map[int]diskCounters
+	drives  drives
 	pages   pageCounters
 	last    map[uintptr]times
 	before  []process // the ones in last, with what they used
@@ -97,7 +98,7 @@ func New() (Reader, error) {
 		return nil, err
 	}
 	r.busy()
-	r.disks = askDisks()
+	r.disks, r.drives = askDisks(), findDrives()
 	r.pages, _ = askPages()
 	r.beside = askBeside()
 	return r, nil
@@ -128,12 +129,19 @@ func (r *windowsReader) Read() (Snapshot, error) {
 	}
 	elapsed := (r.at - before).Seconds()
 	busy := r.busy()
-	s := Snapshot{Time: time.Now(), Cores: r.cores, CPU: busy, Speed: -1, GPU: -1, PageIns: -1, PageOuts: -1}
+	s := Snapshot{Time: time.Now().Round(0), Cores: r.cores, CPU: busy, Speed: -1, GPU: -1, PageIns: -1, PageOuts: -1}
 
 	done = timed("disks")
 	disks := askDisks()
 	done()
 	busiest := compareDisks(r.disks, disks, &s)
+	if len(disks) > 1 {
+		s.Disk = r.drives.names[busiest]
+	}
+	page := readDelay(r.disks, disks, r.drives.pages)
+	if !sameKeys(r.disks, disks) {
+		r.drives = findDrives() // one was plugged in or removed
+	}
 	r.disks = disks
 	if pages, ok := askPages(); ok {
 		s.PageIns = float64(pages.pagesRead-r.pages.pagesRead) / elapsed
@@ -142,7 +150,7 @@ func (r *windowsReader) Read() (Snapshot, error) {
 		// a program takes few large reads, a lack of memory causes many small ones.
 		if s.DiskDelay >= 0 {
 			reads := float64(pages.reads-r.pages.reads) / elapsed
-			s.Pressure = &Pressure{CPU: -1, Memory: min(reads*s.DiskDelay.Seconds(), 1), Disk: -1}
+			s.Pressure = &Pressure{CPU: -1, Memory: min(reads*page.Seconds(), 1), Disk: -1}
 		}
 		r.pages = pages
 	}
@@ -175,6 +183,15 @@ func (r *windowsReader) Read() (Snapshot, error) {
 	}
 	s.Programs = merge(all, 6)
 	return s, nil
+}
+
+func sameKeys(a, b map[int]diskCounters) bool {
+	for n := range a {
+		if _, ok := b[n]; !ok {
+			return false
+		}
+	}
+	return len(a) == len(b)
 }
 
 // busy is the share of processor time that was used since the last call. It uses

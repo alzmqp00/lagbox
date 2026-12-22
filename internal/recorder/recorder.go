@@ -28,7 +28,7 @@ const (
 )
 
 // ErrRecording means that another lagbox is writing the record.
-var ErrRecording = errors.New("already recording in another window")
+var ErrRecording = errors.New("another lagbox is already recording")
 
 type Box struct {
 	dir  string
@@ -132,12 +132,30 @@ func (b *Box) next(now time.Time) error {
 	if err != nil {
 		return err
 	}
-	for i := range len(parts) - 1 {
-		if i < len(parts)-maxParts || now.Sub(started(parts[i+1])) > maxAge {
-			os.Remove(parts[i])
-		}
+	for _, p := range tooMuch(parts, f.Name(), now) {
+		os.Remove(p)
 	}
 	return nil
+}
+
+// tooMuch chooses the files that have to go, but never the one that is written to: when
+// the clock was set back, that one looks like the oldest. What comes from the future goes
+// first, because the clock was wrong when it was written.
+func tooMuch(parts []string, own string, now time.Time) []string {
+	var out, future, past []string
+	for i, p := range parts {
+		switch {
+		case p == own:
+		case i+1 < len(parts) && now.Sub(started(parts[i+1])) > maxAge:
+			out = append(out, p)
+		case started(p).After(now):
+			future = append(future, p)
+		default:
+			past = append(past, p)
+		}
+	}
+	rest := append(future, past...)
+	return append(out, rest[:max(len(rest)+1-maxParts, 0)]...)
 }
 
 // Clear deletes everything recorded so far and goes on with an empty record.
@@ -231,7 +249,7 @@ func Between(dir string, from, to time.Time) ([]sample.Snapshot, error) {
 		lines.Buffer(nil, partSize)
 		for lines.Scan() {
 			var s sample.Snapshot
-			if json.Unmarshal(lines.Bytes(), &s) != nil || s.Time.Before(from) || s.Time.After(to) || s.Cores <= 0 || s.MemTotal == 0 {
+			if json.Unmarshal(lines.Bytes(), &s) != nil || s.Time.Before(from) || s.Time.After(to) || s.Cores <= 0 {
 				continue
 			}
 			harmless(&s)

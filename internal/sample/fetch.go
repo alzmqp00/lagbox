@@ -2,7 +2,10 @@
 
 package sample
 
-import "math/rand/v2"
+import (
+	"math/rand/v2"
+	"sync/atomic"
+)
 
 // The processor can work only on what it has fetched from memory. When programs move
 // a lot of data, they fight over the way to the memory and push each other's data out
@@ -30,7 +33,7 @@ func newPath() path {
 	return p
 }
 
-var arrived uint32 // keeps the compiler from removing the walk
+var arrived atomic.Uint32 // keeps the compiler from removing the walk
 
 // fetch returns how many nanoseconds one fetch takes, the best of three walks: the
 // others may have been interrupted.
@@ -43,7 +46,7 @@ func (p path) fetch() float64 {
 			at = p[at]
 		}
 		took := float64(clock()-start) / places
-		arrived = at
+		arrived.Store(at)
 		if best == 0 || took < best {
 			best = took
 		}

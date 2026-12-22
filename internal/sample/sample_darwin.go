@@ -159,7 +159,7 @@ func (r *darwinReader) Read() (Snapshot, error) {
 		}
 		r.before, all = all, creditMac(r.before, all, missing)
 	}
-	s.Time, s.Programs = now, merge(all, 6)
+	s.Time, s.Programs = now.Round(0), merge(all, 6)
 	r.last, r.at = seen, now
 	return s, nil
 }

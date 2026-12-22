@@ -93,9 +93,9 @@ func Explain(s []sample.Snapshot, system string) []Verdict {
 		}
 	}
 	// A computer that is out of memory also keeps its disk busy. That is the
-	// consequence, not a second problem.
+	// consequence, not a second problem. One that only has little memory left does not.
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Weight > out[j].Weight })
-	if slices.ContainsFunc(out, func(v Verdict) bool { return v.Cause == Memory }) {
+	if slices.ContainsFunc(out, func(v Verdict) bool { return v.Cause == Memory && !v.Mild }) {
 		out = drop(out, Disk)
 	}
 	if len(out) == 0 {
@@ -160,11 +160,13 @@ func memory(m sample.Snapshot, system string) *Verdict {
 	if m.MemTotal == 0 {
 		return nil
 	}
-	free := float64(m.MemFree) / float64(m.MemTotal)
+	// A tenth of 16 GB is little. A tenth of 256 GB is more than most computers have.
+	const enough = 32 << 30
+	free, share := float64(m.MemFree)/float64(min(m.MemTotal, enough)), float64(m.MemFree)/float64(m.MemTotal)
 	// Windows takes memory away from programs early, so that some of it always counts as
 	// free: 13 % on a computer where nothing moved any more. What gives it away is that
 	// pages leave and come back at the same time, and that everybody waits for them.
-	thrashing := free < 0.25 && m.PageIns > paging && m.PageOuts > paging && !m.Zram && waitForPages(m) >= waiting
+	thrashing := share < 0.25 && m.PageIns > paging && m.PageOuts > paging && !m.Zram && waitForPages(m) >= waiting
 	if thrashing {
 		// go on, whatever the free memory says
 	} else if m.Alarm == 1 || m.Alarm == 0 && free >= 1.5*fullMemory && (m.Commit <= fullCommit || m.CommitLimit > 0) {
@@ -259,12 +261,16 @@ var pageSize = os.Getpagesize()
 // a program stood still until a page had come from disk.
 func waitForPages(m sample.Snapshot) float64 {
 	if p := m.Pressure; p != nil {
-		wait := max(p.Memory, p.Disk)
+		wait := p.Memory
+		if m.PageIns > paging && m.PageOuts > paging { // otherwise it is somebody who works with files
+			wait = max(wait, p.Disk)
+		}
 		if p.CPU >= 0 {
 			// Linux divides by the number of cores that have something to do. One
 			// program that stands still all the time counts only a quarter while
-			// four cores are busy.
-			wait *= max(m.CPU*float64(m.Cores), 1)
+			// four cores are busy. With many cores that would make a lot out of nearly
+			// nothing.
+			wait *= min(max(m.CPU*float64(m.Cores), 1), 4)
 		}
 		return wait
 	}
@@ -288,6 +294,9 @@ func disk(m sample.Snapshot, system string) *Verdict {
 	}
 	if m.DiskDelay >= 0 {
 		v.Facts = append(v.Facts, Fact{"disk response time", milliseconds(m.DiskDelay), "under 5 ms"})
+	}
+	if m.Disk != "" {
+		v.Facts = append(v.Facts, Fact{"this disk", m.Disk, ""})
 	}
 	if m.DiskDelay < slowDisk {
 		v.Mild, v.Weight = true, 0.55
@@ -351,6 +360,14 @@ func whoUsesTheDisk(m sample.Snapshot, system string) *sample.Program {
 		return best
 	}
 	return nil
+}
+
+// cores writes a number of cores. Between 1 and 2 the digit after the point matters.
+func cores(n float64) string {
+	if n < 3 {
+		return fmt.Sprintf("%.1f", n)
+	}
+	return fmt.Sprintf("%.0f", n)
 }
 
 // load is how busy the processor is, or -1. Where the system does not tell, the
@@ -644,6 +661,7 @@ func nothing(m sample.Snapshot) Verdict {
 func average(s []sample.Snapshot) sample.Snapshot {
 	out := s[len(s)-1]
 	out.Deep = deepAverage(s)
+	busiest := -1.0
 	mean := func(get func(sample.Snapshot) float64) float64 {
 		sum, n := 0.0, 0
 		for _, x := range s {
@@ -679,6 +697,16 @@ func average(s []sample.Snapshot) sample.Snapshot {
 		}
 		return x.Slower
 	}), 0)
+	var alarms []int
+	for _, x := range s {
+		alarms = append(alarms, x.Alarm)
+		if x.DiskBusy > busiest {
+			busiest, out.Disk = x.DiskBusy, x.Disk
+		}
+	}
+	slices.Sort(alarms)
+	out.Alarm = alarms[len(alarms)/2]
+
 	out.Pressure = nil
 	var p sample.Pressure
 	known := 0.0
@@ -974,6 +1002,9 @@ func Episodes(s []sample.Snapshot, system string) []Episode {
 		}
 		out = append(out, Episode{s[start].Time, s[i].Time, v})
 	}
+	for i := range out {
+		tighten(&out[i], s, system)
+	}
 	for i := range s {
 		// A moment has no neighbours to compare with, so look at each interval alone.
 		// The one after a sleep is left out: waking up takes a while.
@@ -995,6 +1026,30 @@ func Episodes(s []sample.Snapshot, system string) []Episode {
 		return out[i].To.Sub(out[i].From) > out[j].To.Sub(out[j].From) // the short one is the edge of the long one
 	})
 	return withoutEdges(out)
+}
+
+// tighten takes the good moments off both ends of an episode. It was found by looking at
+// twenty seconds at a time, so it begins too early and ends too late.
+func tighten(e *Episode, s []sample.Snapshot, system string) {
+	first, _ := slices.BinarySearchFunc(s, e.From, func(x sample.Snapshot, t time.Time) int { return x.Time.Compare(t) })
+	last, _ := slices.BinarySearchFunc(s, e.To, func(x sample.Snapshot, t time.Time) int { return x.Time.Compare(t) })
+	bad := func(i int) bool {
+		return slices.ContainsFunc(Explain(s[i:i+1], system), func(v Verdict) bool { return v.Cause == e.Verdict.Cause })
+	}
+	from, to := first, last
+	for from <= last && !bad(from) {
+		from++
+	}
+	for to > from && !bad(to) {
+		to--
+	}
+	if from > last { // none of it is bad enough alone
+		return
+	}
+	e.From, e.To = s[from].Time, s[to].Time
+	if from > 0 && s[from].Time.Sub(s[from-1].Time) <= gap { // what a snapshot says is about the time since the one before
+		e.From = s[from-1].Time
+	}
 }
 
 // withoutEdges removes what is only the beginning or the end of something worse:

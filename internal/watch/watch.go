@@ -28,6 +28,7 @@ type State struct {
 	History view.History
 	Last    sample.Snapshot
 	Who     Who
+	Trouble error // why nothing is recorded or measured at the moment
 }
 
 type Watcher struct {
@@ -78,15 +79,27 @@ func (w *Watcher) Stop() {
 	<-w.done
 }
 
+// recorded remembers who writes the record, and what went wrong.
+func (w *Watcher) recorded(who Who, err error) {
+	if err != nil {
+		who = Nobody
+	}
+	w.See(func(s *State) { s.Who, s.Trouble = who, err })
+}
+
 func (w *Watcher) run() {
 	var box *recorder.Writer
-	who := Elsewhere
 	open := func() {
-		if b, err := recorder.Open(w.folder); err == nil {
+		b, err := recorder.Open(w.folder)
+		switch {
+		case err == nil:
 			// A full disk must not end the recording, it is a moment to remember.
-			box, who = b.InBackground(func(error) {}), Here
-		} else if !errors.Is(err, recorder.ErrRecording) {
-			who = Nobody
+			box = b.InBackground(func(err error) { w.recorded(Here, err) })
+			w.recorded(Here, nil)
+		case errors.Is(err, recorder.ErrRecording):
+			w.recorded(Elsewhere, nil)
+		default:
+			w.recorded(Nobody, err)
 		}
 	}
 	open()
@@ -98,7 +111,6 @@ func (w *Watcher) run() {
 	record, _ := recorder.Between(w.folder, time.Now().Add(-view.Kept), time.Now())
 	w.See(func(s *State) {
 		s.History.Load(record)
-		s.Who = who
 	})
 	record = nil
 	w.news()
@@ -106,6 +118,8 @@ func (w *Watcher) run() {
 	sample.StayInMemory()
 	r, err := sample.Open()
 	if err != nil {
+		w.recorded(Nobody, err)
+		w.news()
 		return
 	}
 	defer r.Close()
@@ -141,7 +155,7 @@ func (w *Watcher) run() {
 			if i%4 == 0 {
 				s.History.Examine()
 			}
-			s.Last, s.Who = snapshot, who
+			s.Last = snapshot
 		})
 		w.news()
 	}

@@ -17,15 +17,15 @@ func work(amount time.Duration) time.Duration {
 	if before <= 0 {
 		return 0
 	}
+	x := uint64(1)
 	for processorTime()-before < amount {
 		for i := range uint64(500) {
-			workWasDone = workWasDone*31 + i
+			x = x*31 + i
 		}
 	}
+	runtime.KeepAlive(x) // or the compiler removes the work
 	return time.Since(start)
 }
-
-var workWasDone uint64 // keeps the compiler from removing the work
 
 // processorTime is what this thread has used so far, or 0.
 func processorTime() time.Duration {

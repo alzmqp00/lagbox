@@ -2,6 +2,8 @@ package sample
 
 import (
 	"fmt"
+	"os"
+	"strings"
 	"syscall"
 	"time"
 	"unsafe"
@@ -43,36 +45,103 @@ func askDisks() map[int]diskCounters {
 	return out
 }
 
-// compareDisks fills in what the disks did between two answers: how busy the busiest
-// one was, how long one of its requests took, and what all of them read and wrote.
-// It returns the number of the busiest one, or -1.
+// compareDisks fills in what the busiest disk did between two answers: how busy it was,
+// how long one of its requests took, and what it read and wrote. It returns the number of
+// that disk, or -1.
 func compareDisks(before, after map[int]diskCounters, s *Snapshot) int {
 	busiest := -1
-	var bytes, writes float64
-	s.DiskBusy, s.DiskDelay, s.DiskRead, s.DiskWrite = -1, -1, -1, -1
+	s.DiskBusy, s.DiskDelay, s.DiskRead, s.DiskWrite, s.WriteSize = -1, -1, -1, -1, 0
 	for n, now := range after {
 		old, ok := before[n]
 		passed := float64(now.at - old.at)
 		if !ok || passed <= 0 || now.read < old.read || now.written < old.written {
 			continue
 		}
-		s.DiskRead = max(s.DiskRead, 0) + float64(now.read-old.read)/passed*1e7
-		s.DiskWrite = max(s.DiskWrite, 0) + float64(now.written-old.written)/passed*1e7
-		bytes, writes = bytes+float64(now.written-old.written), writes+float64(now.writes-old.writes)
 		busy := min(max(1-float64(now.idle-old.idle)/passed, 0), 1)
-		if busy <= s.DiskBusy {
+		if busy < s.DiskBusy || busy == s.DiskBusy && n > busiest { // of two that are equally busy, always the same one
 			continue
 		}
-		s.DiskBusy, s.DiskDelay, busiest = busy, 0, n
-		if requests := (now.reads - old.reads) + (now.writes - old.writes); requests > 0 {
+		s.DiskBusy, s.DiskDelay, s.WriteSize, busiest = busy, 0, 0, n
+		s.DiskRead, s.DiskWrite = float64(now.read-old.read)/passed*1e7, float64(now.written-old.written)/passed*1e7
+		reads, writes := now.reads-old.reads, now.writes-old.writes
+		if requests := reads + writes; requests > 0 {
 			waited := (now.readTime - old.readTime) + (now.writeTime - old.writeTime)
 			s.DiskDelay = time.Duration(waited*100) / time.Duration(requests)
 		}
-	}
-	if writes > 0 {
-		s.WriteSize = bytes / writes
+		if writes > 0 {
+			s.WriteSize = float64(now.written-old.written) / float64(writes)
+		}
 	}
 	return busiest
+}
+
+// readDelay is how long one read took, the mean of the disks in only, or of all disks if
+// that is empty. It is 0 when nothing was read.
+func readDelay(before, after map[int]diskCounters, only map[int]bool) time.Duration {
+	var took int64
+	var reads uint32
+	for n, now := range after {
+		if old, ok := before[n]; ok && (len(only) == 0 || only[n]) {
+			took += now.readTime - old.readTime
+			reads += now.reads - old.reads
+		}
+	}
+	if reads == 0 || took < 0 {
+		return 0
+	}
+	return time.Duration(took*100) / time.Duration(reads)
+}
+
+// drives tells which letters belong to which disk.
+type drives struct {
+	names map[int]string // "D:" or "D: E:"
+	pages map[int]bool   // the disks that memory is moved to, and that programs are loaded from
+}
+
+func findDrives() drives {
+	d := drives{map[int]string{}, map[int]bool{}}
+	paging := os.Getenv("SystemDrive") + " " + strings.Join(pageFileNames(), " ")
+	mask, _, _ := kernel32.NewProc("GetLogicalDrives").Call()
+	kind := kernel32.NewProc("GetDriveTypeW")
+	for letter := 'C'; letter <= 'Z'; letter++ {
+		if mask>>(letter-'A')&1 == 0 {
+			continue
+		}
+		name := string(letter) + ":"
+		root, _ := syscall.UTF16PtrFromString(name + `\`)
+		const removable, fixed = 2, 3 // not a network drive, which may keep us waiting
+		if k, _, _ := kind.Call(uintptr(unsafe.Pointer(root))); k != removable && k != fixed {
+			continue
+		}
+		n, ok := diskOf(name)
+		if !ok {
+			continue
+		}
+		d.names[n] = strings.TrimSpace(d.names[n] + " " + name)
+		if strings.Contains(strings.ToUpper(paging), name) {
+			d.pages[n] = true
+		}
+	}
+	return d
+}
+
+// diskOf returns the number of the disk that a drive letter is on.
+func diskOf(drive string) (int, bool) {
+	path, err := syscall.UTF16PtrFromString(`\\.\` + drive)
+	if err != nil {
+		return 0, false
+	}
+	const noAccess = 0
+	h, err := syscall.CreateFile(path, noAccess, syscall.FILE_SHARE_READ|syscall.FILE_SHARE_WRITE, nil, syscall.OPEN_EXISTING, 0, 0)
+	if err != nil {
+		return 0, false
+	}
+	defer syscall.CloseHandle(h)
+	var number struct{ kind, disk, partition uint32 } // STORAGE_DEVICE_NUMBER
+	var size uint32
+	const askNumber, isDisk = 0x2D1080, 7 // IOCTL_STORAGE_GET_DEVICE_NUMBER, FILE_DEVICE_DISK
+	err = syscall.DeviceIoControl(h, askNumber, nil, 0, (*byte)(unsafe.Pointer(&number)), uint32(unsafe.Sizeof(number)), &size, nil)
+	return int(number.disk), err == nil && number.kind == isDisk
 }
 
 // pageCounters is the part of SYSTEM_PERFORMANCE_INFORMATION that tells how often

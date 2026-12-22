@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -351,5 +352,42 @@ func TestNothingFromAFileReachesTheTerminal(t *testing.T) {
 	}
 	if text := fmt.Sprintf("%+v %+v", got[0], *got[0].Drive); strings.ContainsAny(text, "\x1b\x07") {
 		t.Errorf("%q", text)
+	}
+}
+
+// A new battery on the mainboard, and the clock is two days early or two days late.
+func TestTheOpenFileIsNeverDeleted(t *testing.T) {
+	now := noon
+	name := func(at time.Time) string { return fmt.Sprintf("%s%020d.jsonl", prefix, at.UnixNano()) }
+	var parts []string
+	own := name(now)
+	parts = append(parts, own)
+	for i := range maxParts + 3 { // all of them from the future
+		parts = append(parts, name(now.Add(48*time.Hour+time.Duration(i)*time.Hour)))
+	}
+	gone := tooMuch(parts, own, now)
+	if len(gone) != 4 || slices.Contains(gone, own) || gone[0] != parts[1] {
+		t.Errorf("%q", gone)
+	}
+	recent := name(now.Add(-time.Hour))
+	parts = append([]string{recent}, parts...)
+	if gone := tooMuch(parts, own, now); len(gone) != 5 || slices.Contains(gone, recent) {
+		t.Errorf("deleted what was recorded an hour ago: %q", gone)
+	}
+	old, older := name(now.Add(-30*time.Hour)), name(now.Add(-40*time.Hour))
+	if gone := tooMuch([]string{older, old, recent, own}, own, now); len(gone) != 1 || gone[0] != older {
+		t.Errorf("%q", gone) // the end of old may be younger than a day
+	}
+}
+
+func TestARecordWithoutTheSizeOfMemory(t *testing.T) {
+	dir := t.TempDir()
+	b, _ := Open(dir)
+	s := at(0)
+	s.MemTotal, s.MemFree = 0, 0
+	b.Add(s)
+	b.Close()
+	if got, err := Between(dir, noon.Add(-time.Minute), noon.Add(time.Minute)); len(got) != 1 {
+		t.Errorf("%d snapshots, %v", len(got), err)
 	}
 }

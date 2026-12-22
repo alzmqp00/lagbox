@@ -39,3 +39,25 @@ func TestUsual(t *testing.T) {
 		t.Errorf("keeps too much: %v %v", u.speeds, u.writes)
 	}
 }
+
+func TestSavingEnergyIsNotCongestion(t *testing.T) {
+	var u Usual
+	s := Snapshot{CPU: 0.5, Time: time.Now(), Deep: Deep{Fetch: 70, Power: &Power{}}}
+	u.Learn(s)
+	s.Power, s.Fetch = &Power{Battery: true}, 170
+	u.Learn(s)
+	if u.Fill(&s); s.UsualFetch != 0 {
+		t.Errorf("compares with %v ns, which was measured on the charger", s.UsualFetch)
+	}
+}
+
+func TestEveryDiskHasItsOwnSpeed(t *testing.T) {
+	var u Usual
+	s := Snapshot{DiskBusy: 1, DiskWrite: 2e9, Disk: "C:", Time: time.Now()}
+	u.Learn(s)
+	s.Disk, s.DiskWrite = "E:", 1e8
+	u.Learn(s)
+	if u.Fill(&s); s.BestWrite != 1e8 {
+		t.Errorf("a stick is compared with an SSD: %v", s.BestWrite)
+	}
+}

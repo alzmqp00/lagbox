@@ -302,16 +302,16 @@ func (a *app) layout() {
 	move(a.tabs, a.px(8), y, all.w()-a.px(16), low-y)
 	inner := rect{int32(a.px(8)), int32(y), int32(all.w() - a.px(8)), int32(low)}
 	user("SendMessageW", a.tabs, 0x1328, 0, ptr(&inner))
-	user("SetWindowPos", a.list, 0, uintptr(inner.left), uintptr(inner.top), uintptr(max(inner.w(), 0)), uintptr(max(inner.h(), 0)), 0)
+	user("SetWindowPos", a.list, 0, uintptr(inner.left), uintptr(inner.top), uintptr(max(inner.w(), 0)), uintptr(max(inner.h(), 0)), 0x4) // the order decides what the Tab key does
 	a.stretch()
 	a.statusLine()
 	a.repaint()
 }
 
 func (a *app) statusLine() {
-	who, since := watch.Nobody, time.Time{}
+	who, since, trouble := watch.Nobody, time.Time{}, error(nil)
 	a.watcher.See(func(s *watch.State) {
-		if who = s.Who; len(s.History.Points) > 0 {
+		if who, trouble = s.Who, s.Trouble; len(s.History.Points) > 0 {
 			since = s.History.Points[0].At
 		}
 	})
@@ -321,6 +321,9 @@ func (a *app) statusLine() {
 		left = a.tr("Recording every 5 seconds. All data stays on this computer.")
 	case watch.Elsewhere:
 		left = a.tr("Another lagbox is recording. All data stays on this computer.")
+	}
+	if trouble != nil {
+		left += ": " + trouble.Error()
 	}
 	right := ""
 	if !since.IsZero() {

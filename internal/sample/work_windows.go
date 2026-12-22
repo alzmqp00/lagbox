@@ -12,7 +12,6 @@ var (
 
 	calibrated    sync.Once
 	cyclesPerNano float64
-	workWasDone   uint64 // keeps the compiler from removing the work
 )
 
 // work uses the processor for the given time and returns how long that took on the
@@ -42,11 +41,13 @@ func burn(amount float64) time.Duration {
 	if before == 0 {
 		return 0
 	}
+	x := uint64(1)
 	for float64(cycles()-before) < amount {
 		for i := range uint64(500) {
-			workWasDone = workWasDone*31 + i
+			x = x*31 + i
 		}
 	}
+	runtime.KeepAlive(x) // or the compiler removes the work
 	return clock() - start
 }
 

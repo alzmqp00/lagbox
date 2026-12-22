@@ -21,8 +21,8 @@ type lag struct {
 }
 
 var lags = []lag{
-	{52 * time.Minute, 55 * time.Second, func(s *sample.Snapshot) { // thrashing, as on a rented computer with 8 GB
-		s.MemFree, s.Commit, s.PageIns, s.PageOuts, s.Thrash = 21*gb/10, 0.95, 24887, 24872, 16000
+	{52 * time.Minute, 55 * time.Second, func(s *sample.Snapshot) { // thrashing, as on a rented computer: a tenth is still called free
+		s.MemFree, s.Commit, s.PageIns, s.PageOuts, s.Thrash = 29*gb/20, 0.95, 24887, 24872, 16000
 		s.DiskBusy, s.DiskDelay, s.CPU = 0.93, 700*time.Microsecond, 0.41
 		s.Pressure = &sample.Pressure{CPU: -1, Memory: 1, Disk: -1}
 		s.Programs = append(s.Programs, sample.Program{Name: "Node.js", CPU: 0.4, Memory: 3 * gb, Reserved: 14 * gb, Faults: 21000})

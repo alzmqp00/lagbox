@@ -39,7 +39,7 @@ func scanning(m sample.Snapshot, system string) *Verdict {
 		Culprit:  guard.Name,
 		Mild:     guard.CPU < mostlyChecks*float64(m.Cores),
 		Headline: fmt.Sprintf("%s is checking files.", guard.Name),
-		Because:  fmt.Sprintf("The checks keep %.0f of %d cores busy, and a program that opens a file has to wait until its check is complete.", guard.CPU, m.Cores),
+		Because:  fmt.Sprintf("The checks keep %s of %d cores busy, and a program that opens a file has to wait until its check is complete.", cores(guard.CPU), m.Cores),
 		Advice:   afterTheChecks(guard, nil),
 		Weight:   0.65,
 		Facts:    []Fact{{guard.Name, fmt.Sprintf("%.1f of %d cores", guard.CPU, m.Cores), ""}},
@@ -56,6 +56,9 @@ func scanning(m sample.Snapshot, system string) *Verdict {
 		v.Headline = fmt.Sprintf("%s is checking the files that %s uses.", guard.Name, who.Name)
 		v.Advice = afterTheChecks(guard, who)
 		v.Facts = append(v.Facts, Fact{who.Name, fmt.Sprintf("%.0f file requests per second", who.Requests), ""})
+	}
+	if v.Mild {
+		v.Headline = "Your computer is working normally, but " + v.Headline
 	}
 	if busy, words := load(m); busy >= 0 {
 		v.Facts = append(v.Facts, Fact{"processor load", words, "under 85%"})
@@ -90,7 +93,7 @@ func afterTheChecks(guard, who *sample.Program) string {
 	advice := fmt.Sprintf("Let %s finish, and the checks end as well.", who.Name)
 	if guard.Name == "Windows antivirus" {
 		// https://learn.microsoft.com/defender-endpoint/microsoft-defender-endpoint-antivirus-performance-mode
-		advice += " If you often work with many small files, such as source code, keep them on a Dev Drive of Windows 11, where programs do not wait for the checks."
+		advice += " If you often work with many small files, such as source code, keep them on a Dev Drive of Windows 11, where programs hardly wait for the checks."
 	}
 	return advice
 }

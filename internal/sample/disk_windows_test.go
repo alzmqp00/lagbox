@@ -4,6 +4,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 	"unsafe"
@@ -60,11 +61,35 @@ func TestComparingDisks(t *testing.T) {
 	}
 	var s Snapshot
 	compareDisks(before, after, &s)
-	if math.Abs(s.DiskBusy-0.8) > 1e-9 || s.DiskDelay != 10*time.Millisecond || s.DiskRead != 2e6 || s.DiskWrite != 7e6 {
+	if math.Abs(s.DiskBusy-0.8) > 1e-9 || s.DiskDelay != 10*time.Millisecond || s.DiskRead != 2e6 || s.DiskWrite != 0 {
 		t.Errorf("%+v", s)
 	}
 	compareDisks(nil, after, &s)
 	if s.DiskBusy != -1 || s.DiskDelay != -1 || s.DiskRead != -1 || s.DiskWrite != -1 {
 		t.Errorf("without an earlier answer: %+v", s)
+	}
+}
+
+// A backup keeps a slow USB disk busy, while the pages come from the fast one.
+func TestPagesComeFromOneDisk(t *testing.T) {
+	before := map[int]diskCounters{0: {}, 1: {}}
+	after := map[int]diskCounters{0: {reads: 10, readTime: 10 * 1000}, 1: {reads: 100, readTime: 100 * 800_000}} // 0.1 ms and 80 ms each
+	if got := readDelay(before, after, map[int]bool{0: true}); got != 100*time.Microsecond {
+		t.Error(got)
+	}
+	if got := readDelay(before, after, nil); got < 70*time.Millisecond {
+		t.Error(got)
+	}
+	if got := readDelay(before, before, nil); got != 0 {
+		t.Error(got)
+	}
+}
+
+func TestLettersOfTheDisks(t *testing.T) {
+	d := findDrives()
+	n, ok := diskOf(os.Getenv("SystemDrive"))
+	t.Logf("%+v, page files %q", d, pageFileNames())
+	if !ok || !strings.Contains(d.names[n], os.Getenv("SystemDrive")) || !d.pages[n] {
+		t.Errorf("the disk of the system is %d %v: %+v", n, ok, d)
 	}
 }

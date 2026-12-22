@@ -63,6 +63,7 @@ type app struct {
 	text            view.Text
 
 	window, check, back, span, tabs, list, status uintptr
+	focus                                         uintptr    // the control that had the keyboard last
 	words, labels                                 [5]uintptr // the answer; names for screen readers
 	said                                          [5]string  // what the words are at the moment
 	captions                                      []string   // of the tabs
@@ -454,6 +455,16 @@ func procedure(window uintptr, number uint32, w, l uintptr) uintptr {
 		if w != 1 { // not when it is minimised
 			a.layout()
 		}
+	case msgActivate:
+		if focus := user("GetFocus"); w&0xFFFF == 0 && user("IsChild", window, focus) != 0 {
+			a.focus = focus // for the time when somebody comes back
+		}
+		return other()
+	case msgFocus: // nobody can type anything into the window itself
+		if a.focus == 0 || user("IsWindowVisible", a.focus) == 0 {
+			a.focus = a.list
+		}
+		user("SetFocus", a.focus)
 	case msgMinMax:
 		sizes := (*[5]position)(*(*unsafe.Pointer)(unsafe.Pointer(&l)))
 		sizes[3] = position{int32(a.px(640)), int32(a.px(520))}

@@ -317,6 +317,7 @@ func (d *deepReader) readSettings() Power {
 			online: word(dir + "/online"),
 			status: word(dir + "/status"),
 			scope:  word(dir + "/scope"),
+			watts:  drain(word(dir+"/power_now"), word(dir+"/current_now"), word(dir+"/voltage_now")),
 		})
 	}
 	p.Battery, p.Draining = battery(supplies)
@@ -368,18 +369,33 @@ func saving(profile, noTurbo, boost string, policies []policy) string {
 	return ""
 }
 
-type supply struct{ kind, online, status, scope string }
+type supply struct {
+	kind, online, status, scope string
+	watts                       float64 // that flow in or out; 0 is unknown
+}
+
+// drain reads the power of a battery. Some tell it in microwatts, others only the current
+// and the voltage in microamperes and microvolts.
+func drain(power, current, voltage string) float64 {
+	if p := number(strings.TrimPrefix(power, "-")); p > 0 {
+		return float64(p) / 1e6
+	}
+	return float64(number(strings.TrimPrefix(current, "-"))) / 1e6 * float64(number(voltage)) / 1e6
+}
 
 // battery tells whether the computer runs on its battery, and whether the
 // battery gets emptier although it is plugged in. Mice and headphones have
-// batteries too, with the scope "Device".
+// batteries too, with the scope "Device". Some computers let their battery rest at 80 % and
+// lose a little meanwhile, so a trickle means nothing.
 func battery(supplies []supply) (on, draining bool) {
-	discharging, mains, plugged, usb := false, false, false, false
+	const trickle = 5 // watts
+	discharging, much, mains, plugged, usb := false, false, false, false, false
 	for _, s := range supplies {
 		switch {
 		case s.scope == "Device" || s.kind == "":
 		case s.kind == "Battery":
 			discharging = discharging || s.status == "Discharging"
+			much = much || s.status == "Discharging" && s.watts >= trickle
 		case s.kind == "Mains":
 			mains = true
 			plugged = plugged || s.online != "" && s.online != "0"
@@ -391,7 +407,7 @@ func battery(supplies []supply) (on, draining bool) {
 	if !mains {
 		plugged = usb
 	}
-	return discharging && !plugged, discharging && plugged
+	return discharging && !plugged, much && plugged
 }
 
 // ------------------------------------------------------------------ disk

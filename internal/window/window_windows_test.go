@@ -101,13 +101,26 @@ func TestTheWindow(t *testing.T) {
 		return uintptr(uint32(a.graph.top+5)<<16 | uint32(x))
 	}
 	look("now-zh")
+	// Somebody without a mouse goes from the button to the period, the list and the tabs, and
+	// a screen reader calls the list by the text in front of it.
+	next := func(c uintptr) uintptr { return ask("user32.dll", "GetNextDlgTabItem", a.window, c, 0) }
+	if pictures != "" { // only what can be seen has a turn
+		for _, step := range [][2]uintptr{{a.check, a.span}, {a.span, a.list}, {a.list, a.tabs}, {a.tabs, a.check}} {
+			if got := next(step[0]); got != step[1] {
+				t.Errorf("the Tab key goes from %x to %x, not to %x", step[0], got, step[1])
+			}
+		}
+	}
+	if before := ask("user32.dll", "GetWindow", a.list, 3); before != a.labels[1] || reads(before) != "狀況紀錄" {
+		t.Errorf("the name of the list is %q", reads(before))
+	}
 	do(msgLeftDown, 0, at(52*time.Minute))
 	if a.selection == nil || a.selection.Verdict.Culprit != "Node.js" {
 		t.Errorf("a click on the lag chose %+v", a.selection)
 	}
 	do(msgMouseMove, 0, at(52*time.Minute))
 	look("past-zh")
-	for part, want := range map[int]string{partWhen: "60 秒", partHeadline: "記憶體不足", partBecause: "Node.js 需要 14 GB", partAdvice: "關閉 Node.js"} {
+	for part, want := range map[int]string{partWhen: "55 秒", partHeadline: "記憶體不足", partBecause: "Node.js 需要 14 GB", partAdvice: "關閉 Node.js"} {
 		if got := reads(a.words[part]); !strings.Contains(got, want) {
 			t.Errorf("a screen reader reads %q", got)
 		}

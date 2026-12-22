@@ -1,14 +1,19 @@
 package sample
 
-import "time"
+import (
+	"fmt"
+	"time"
+)
 
 // Usual remembers how fast this computer was a short while ago. Some slowdowns can only
 // be seen by comparing: whether 2.6 GHz is slow depends on what it reached before.
 type Usual struct {
 	fetch  float64
+	energy string   // whether it ran on its battery or saved energy at that time
 	seen   int      // how many snapshots of a working computer that is based on
 	speeds []moment // clock while the processor was full
 	writes []moment // bytes per second while the disk was full
+	disk   string   // which one that was
 }
 
 type moment struct {
@@ -26,6 +31,12 @@ const (
 
 // Learn takes in one snapshot.
 func (u *Usual) Learn(s Snapshot) {
+	if p := s.Power; p != nil {
+		// The memory runs slower on purpose when energy is short, and nobody has caused that.
+		if energy := fmt.Sprint(p.Battery, p.Saving); energy != u.energy {
+			u.energy, u.fetch, u.seen = energy, 0, 0
+		}
+	}
 	if s.Fetch > 0 && s.CPU >= 0.15 { // a resting computer is slow on purpose
 		u.seen++
 		if u.fetch == 0 || s.Fetch < u.fetch {
@@ -34,6 +45,9 @@ func (u *Usual) Learn(s Snapshot) {
 	}
 	if s.CPU >= 0.85 && s.Speed > 0 {
 		u.speeds = keep(u.speeds, moment{s.Time, s.Speed})
+	}
+	if s.Disk != u.disk {
+		u.disk, u.writes = s.Disk, nil // another disk has another speed
 	}
 	if s.DiskBusy >= 0.85 && s.DiskWrite > 0 {
 		u.writes = keep(u.writes, moment{s.Time, s.DiskWrite})

@@ -3,6 +3,7 @@ package diagnose
 import (
 	"encoding/json"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -620,5 +621,98 @@ func TestAdviceForWSL(t *testing.T) {
 	}), "Windows")[0]
 	if v.Cause != Memory || !strings.Contains(v.Advice, "run wsl --shutdown") {
 		t.Errorf("%+v", v)
+	}
+}
+
+// These six came from a reviewer. Each one was a wrong answer on an ordinary computer.
+func TestLittleMemoryDoesNotHideADisk(t *testing.T) {
+	all := Explain(with(func(s *sample.Snapshot) {
+		s.MemFree, s.DiskBusy, s.DiskDelay, s.DiskWrite = 2*gb, 1, 300*time.Millisecond, 2e7
+	}), "Windows")
+	if all[0].Cause != Disk || all[0].Mild {
+		t.Errorf("%+v", all[0])
+	}
+	s := record(3, func(_ int, s *sample.Snapshot) { s.MemFree, s.DiskBusy, s.DiskDelay = 2*gb, 1, 300*time.Millisecond })
+	if got := Episodes(s, "Windows"); len(got) != 1 || got[0].Verdict.Cause != Disk {
+		t.Errorf("not in the record: %+v", got)
+	}
+}
+
+func TestWorkWithFilesIsNotALackOfMemory(t *testing.T) {
+	server := func(s *sample.Snapshot) {
+		s.Cores, s.CPU, s.MemTotal, s.MemFree = 128, 0.5, 256*gb, 2*gb
+		s.PageIns, s.PageOuts = 150, 0
+		s.Pressure = &sample.Pressure{CPU: 0, Memory: 0, Disk: 0.2}
+	}
+	if v := Explain(with(server), "Linux")[0]; v.Cause == Memory && !v.Mild {
+		t.Errorf("%+v", v)
+	}
+	swapping := func(s *sample.Snapshot) {
+		s.PageIns, s.PageOuts, s.Pressure = 3000, 3000, &sample.Pressure{Memory: 0.3, Disk: 0.9}
+	}
+	if v := Explain(with(server, swapping), "Linux")[0]; v.Cause != Memory || v.Mild {
+		t.Errorf("%+v", v)
+	}
+}
+
+func TestATenthOfALotIsEnough(t *testing.T) {
+	if v := Explain(with(func(s *sample.Snapshot) { s.MemTotal, s.MemFree = 256*gb, 24*gb }), "Linux")[0]; v.Cause != NoReason {
+		t.Errorf("%+v", v)
+	}
+	if v := Explain(with(func(s *sample.Snapshot) { s.MemTotal, s.MemFree = 256*gb, 2*gb }), "Linux")[0]; v.Cause != Memory {
+		t.Errorf("%+v", v)
+	}
+}
+
+func TestTheEndOfTurboIsNoSlowdown(t *testing.T) {
+	compile := func(s *sample.Snapshot) {
+		s.CPU, s.Speed, s.Slower, s.Power = 1, 1.12, 1.2, &sample.Power{Best: 1.6}
+		s.Programs[0].Name, s.Programs[0].CPU = "Go", 0.95*float64(s.Cores)
+	}
+	all := Explain(with(compile), "Linux")
+	if all[0].Cause != Program {
+		t.Errorf("%+v", all[0])
+	}
+	for _, v := range all {
+		if v.Cause == Slowed && !v.Mild {
+			t.Errorf("%+v", v)
+		}
+	}
+	if v := Explain(with(compile, func(s *sample.Snapshot) { s.Speed = 0.9 }), "Linux")[0]; v.Cause != Slowed {
+		t.Errorf("less than its makers promise: %+v", v)
+	}
+}
+
+func TestTheDiskHasAName(t *testing.T) {
+	s := with(func(s *sample.Snapshot) { s.DiskBusy, s.DiskDelay, s.Disk = 1, 80*time.Millisecond, "E:" })
+	s[len(s)-1].Disk, s[len(s)-1].DiskBusy = "C:", 0.9
+	if v := Explain(s, "Windows")[0]; v.Cause != Disk || !slices.Contains(v.Facts, Fact{"this disk", "E:", ""}) {
+		t.Errorf("%+v", v)
+	}
+}
+
+func TestOneAlarmIsNotEnough(t *testing.T) {
+	calm := func(s *sample.Snapshot) { s.Alarm = 1 }
+	s := with(calm)
+	s[len(s)-1].Alarm = 4
+	if v := Explain(s, "macOS")[0]; v.Cause == Memory {
+		t.Errorf("%+v", v)
+	}
+}
+
+// A slowdown of 45 seconds is one of 45 seconds, although it is found by looking at twenty
+// seconds at a time.
+func TestEpisodesBeginAndEndWhereTheyDo(t *testing.T) {
+	var s []sample.Snapshot
+	for i := range 60 {
+		x := calm()
+		if x.Time = noon.Add(time.Duration(i) * 5 * time.Second); i >= 20 && i < 29 {
+			x.DiskBusy, x.DiskDelay = 1, 80*time.Millisecond
+		}
+		s = append(s, x)
+	}
+	got := Episodes(s, "Windows")
+	if len(got) != 1 || !got[0].From.Equal(s[19].Time) || !got[0].To.Equal(s[28].Time) {
+		t.Errorf("%+v", got)
 	}
 }

@@ -10,6 +10,7 @@ import (
 
 	"github.com/alzmqp00/lagbox/internal/diagnose"
 	"github.com/alzmqp00/lagbox/internal/recorder"
+	"github.com/alzmqp00/lagbox/internal/sample"
 	"github.com/alzmqp00/lagbox/internal/settings"
 )
 
@@ -32,7 +33,7 @@ func TestClockMeansTheLastTime(t *testing.T) {
 }
 
 func TestMistakesAreExplained(t *testing.T) {
-	for _, args := range [][]string{{"bakc"}, {"back", "soon"}, {"back", "-5m"}, {"at", "25:99"}} {
+	for _, args := range [][]string{{"bakc"}, {"back", "soon"}, {"back", "-5m"}, {"back", "0"}, {"at", "25:99"}, {"record", "now"}, {"events", "all"}, {"-json", "startup", "x"}, {"-foo"}} {
 		if err := run(args, &strings.Builder{}); err == nil {
 			t.Errorf("%v was accepted", args)
 		}
@@ -127,5 +128,42 @@ func TestStartedAtLogin(t *testing.T) {
 		if got := inStartupFolder(path); got != want {
 			t.Errorf("%s: %v", path, got)
 		}
+	}
+}
+
+func TestTimeSpans(t *testing.T) {
+	for text, want := range map[string]time.Duration{"10m": 10 * time.Minute, "1h30m": 90 * time.Minute, "2h": 2 * time.Hour, "1d": 24 * time.Hour, "0.5d": 12 * time.Hour, "5": 5 * time.Minute, "": 0, "d": 0, "-3": 0, "-1d": 0, "soon": 0, "NaN": 0, "Inf": 0} {
+		got, ok := timeSpan(text)
+		if ok != (want > 0) || ok && got != want {
+			t.Errorf("%q: %v %v", text, got, ok)
+		}
+	}
+}
+
+// Found by a reviewer: after a night in which the computer slept, lagbox said that nothing had
+// been overloaded in those nine hours.
+func TestWhatWasNotRecorded(t *testing.T) {
+	now := time.Now()
+	at := func(ago time.Duration) sample.Snapshot { return sample.Snapshot{Time: now.Add(-ago)} }
+	if got := notRecorded([]sample.Snapshot{at(10 * time.Minute), at(9 * time.Minute), at(8 * time.Minute)}, now.Add(-11*time.Minute), now.Add(-7*time.Minute)); got != "" {
+		t.Error(got)
+	}
+	var night []sample.Snapshot
+	for i := range 60 {
+		night = append(night, at(9*time.Hour-time.Duration(i)*5*time.Second))
+	}
+	for i := range 60 {
+		night = append(night, at(5*time.Minute-time.Duration(i)*5*time.Second))
+	}
+	got := notRecorded(night, now.Add(-9*time.Hour), now)
+	if want := hour(now.Add(-9*time.Hour + 295*time.Second)); !strings.HasPrefix(got, "Not recorded: "+want+"–") || strings.Contains(got, ",") {
+		t.Errorf("%q, want one hole from %s", got, want)
+	}
+	var scattered []sample.Snapshot
+	for i := range 9 {
+		scattered = append(scattered, at(time.Duration(9-i)*time.Hour))
+	}
+	if got := notRecorded(scattered, now.Add(-9*time.Hour), now); strings.Count(got, "–") != 5 || !strings.Contains(got, "…") {
+		t.Errorf("too long: %q", got)
 	}
 }

@@ -148,3 +148,13 @@ func TestAMomentDoesNotHideWhatGoesOn(t *testing.T) {
 		t.Errorf("%+v", v)
 	}
 }
+
+func TestAServerIsNotABrokenDevice(t *testing.T) {
+	busy := func(s *sample.Snapshot) { s.Drivers = 0.6 }
+	if v := Explain(with(busy), "Linux")[0]; v.Cause != Driver {
+		t.Errorf("%+v", v)
+	}
+	if v := Explain(with(busy, func(s *sample.Snapshot) { s.Sent = 40000 }), "Linux")[0]; v.Cause == Driver {
+		t.Errorf("%+v", v)
+	}
+}

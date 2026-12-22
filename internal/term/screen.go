@@ -50,6 +50,12 @@ func (s *Screen) Keys() <-chan string { return s.keys }
 // Size is the number of columns and lines.
 func (s *Screen) Size() (columns, lines int) { return size() }
 
+// Columns is the width of the terminal, or 0 when the output goes somewhere else.
+func Columns() int {
+	columns, _ := size()
+	return columns
+}
+
 // Show replaces everything on the screen at once, so that nothing flickers.
 func (s *Screen) Show(lines []string) {
 	all := strings.Join(lines, "\x1b[K\r\n")

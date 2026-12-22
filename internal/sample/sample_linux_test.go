@@ -76,17 +76,17 @@ func TestDisks(t *testing.T) {
 	if len(before) != 2 {
 		t.Fatalf("partitions or loop devices were counted: %+v", before)
 	}
-	busy, delay := busiest(before, after, 1)
-	if busy != 0.9 || delay != 25*time.Millisecond {
+	disk, busy, delay := busiestDisk(before, after, 1)
+	if disk != "sda" || busy != 0.9 || delay != 25*time.Millisecond {
 		t.Errorf("got %v %v, want 0.9 25ms", busy, delay)
 	}
-	if read, written := traffic(before, after, 1); read != (80+8000)*512 || written != 240*512 {
-		t.Errorf("traffic: got %v and %v", read, written)
+	if read, written, size := traffic(before, after, "sda", 1); read != 80*512 || written != 240*512 || size != 8*512 {
+		t.Errorf("traffic: got %v, %v and %v", read, written, size)
 	}
-	if read, written := traffic(nil, after, 1); read != -1 || written != -1 {
+	if read, written, _ := traffic(nil, after, "sda", 1); read != -1 || written != -1 {
 		t.Errorf("traffic without an earlier reading: got %v and %v", read, written)
 	}
-	if busy, delay = busiest(nil, after, 1); busy != -1 || delay != -1 {
+	if _, busy, delay = busiestDisk(nil, after, 1); busy != -1 || delay != -1 {
 		t.Errorf("without an earlier reading: got %v %v", busy, delay)
 	}
 }
@@ -219,5 +219,15 @@ func TestFetch(t *testing.T) {
 	// On processors without the few lines that empty the cache it is 0.
 	if got := newPath().fetch(); got != 0 && (got < 30 || got > 5000) {
 		t.Errorf("a fetch took %v ns", got)
+	}
+}
+
+func TestTheCacheOfZFS(t *testing.T) {
+	const stats = "13 1 0x01 123 33456 5270632130 14131421231\nname                            type data\nhits                            4    91283\nc_min                           4    2147483648\nsize                            4    60129542144\n"
+	if got := parseARC(stats); got != 60129542144-2147483648 {
+		t.Error(got)
+	}
+	if got := parseARC("size 4 5\nc_min 4 9\n"); got != 0 {
+		t.Error(got)
 	}
 }
