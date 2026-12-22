@@ -1,0 +1,98 @@
+// Package sample takes snapshots of what a computer is busy with.
+//
+// It reads counters that every user may read. It never opens another program,
+// and it keeps nothing but program names and numbers: command lines, window
+// titles and file names can contain secrets.
+package sample
+
+import (
+	"sort"
+	"time"
+)
+
+// Program is everything that runs under one name. A browser with forty
+// processes is one program, because that is what a person can close.
+type Program struct {
+	Name      string  `json:"name"`
+	Processes int     `json:"processes"`
+	CPU       float64 `json:"cpu"`    // in cores: 1.0 is one core at full load
+	Peak      float64 `json:"peak"`   // the busiest single process, in cores
+	Memory    uint64  `json:"memory"` // bytes that nobody else can use
+	IO        float64 `json:"io"`     // bytes per second, read and written
+}
+
+// Snapshot is the state of the computer over the interval since the last one.
+// A negative value means that the system did not tell us.
+type Snapshot struct {
+	Time      time.Time     `json:"time"`
+	Cores     int           `json:"cores"`
+	CPU       float64       `json:"cpu"`   // 0 to 1, all cores together
+	Speed     float64       `json:"speed"` // clock relative to the nominal one, 0.4 is slowed down
+	MemTotal  uint64        `json:"memTotal"`
+	MemFree   uint64        `json:"memFree"`  // available without moving anything to disk
+	Commit    float64       `json:"commit"`   // 0 to 1, promised memory including the page file
+	PageIns   float64       `json:"pageIns"`  // pages per second that had to come back from disk
+	DiskBusy  float64       `json:"diskBusy"` // 0 to 1, the busiest disk
+	DiskDelay time.Duration `json:"diskDelay"`
+	Programs  []Program     `json:"programs"`
+}
+
+// Reader produces snapshots. The first call after New covers a short interval.
+type Reader interface {
+	Read() (Snapshot, error)
+	Close() error
+}
+
+// process is one entry of the process table, before merging.
+type process struct {
+	name   string
+	cpu    float64
+	memory uint64
+	io     float64
+}
+
+// merge combines processes by name and keeps the ones that matter: the largest
+// few by processor time, memory and disk traffic.
+func merge(all []process, keep int) []Program {
+	byName := map[string]*Program{}
+	for _, p := range all {
+		m := byName[p.name]
+		if m == nil {
+			m = &Program{Name: p.name}
+			byName[p.name] = m
+		}
+		m.Processes++
+		m.CPU += p.cpu
+		m.Peak = max(m.Peak, p.cpu)
+		m.Memory += p.memory
+		m.IO += p.io
+	}
+	programs := make([]Program, 0, len(byName))
+	for _, p := range byName {
+		programs = append(programs, *p)
+	}
+	chosen := map[string]bool{}
+	for _, by := range []func(Program) float64{
+		func(p Program) float64 { return p.CPU },
+		func(p Program) float64 { return float64(p.Memory) },
+		func(p Program) float64 { return p.IO },
+	} {
+		sort.Slice(programs, func(i, j int) bool {
+			if a, b := by(programs[i]), by(programs[j]); a != b {
+				return a > b
+			}
+			return programs[i].Name < programs[j].Name
+		})
+		for _, p := range programs[:min(keep, len(programs))] {
+			chosen[p.Name] = true
+		}
+	}
+	out := programs[:0]
+	for _, p := range programs {
+		if chosen[p.Name] {
+			out = append(out, p)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}

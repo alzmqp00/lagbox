@@ -1,0 +1,55 @@
+package sample
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+	"unsafe"
+)
+
+func TestLayoutOfProcessInfo(t *testing.T) {
+	// The offsets are fixed by Windows; a wrong one would silently blame the wrong program.
+	var p processInfo
+	for name, c := range map[string][2]uintptr{
+		"created": {unsafe.Offsetof(p.created), 32}, "user": {unsafe.Offsetof(p.user), 40}, "nameLength": {unsafe.Offsetof(p.nameLength), 56},
+		"name": {unsafe.Offsetof(p.name), 64}, "id": {unsafe.Offsetof(p.id), 80}, "private": {unsafe.Offsetof(p.private), 200},
+		"bytesRead": {unsafe.Offsetof(p.bytesRead), 232}, "size": {unsafe.Sizeof(p), 256},
+	} {
+		if c[0] != c[1] {
+			t.Errorf("%s is at %d, want %d", name, c[0], c[1])
+		}
+	}
+}
+
+func TestFindsItself(t *testing.T) {
+	r, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	block := make([]byte, 300<<20)
+	for i := 0; i < len(block); i += 4096 {
+		block[i] = 1
+	}
+	for end := time.Now().Add(1500 * time.Millisecond); time.Now().Before(end); {
+	}
+	s, err := r.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	me := display(filepath.Base(os.Args[0]))
+	for _, p := range s.Programs {
+		if p.Name == me {
+			if p.CPU < 0.5 || p.CPU > 2.5 || p.Memory < 300<<20 || p.Memory > 900<<20 {
+				t.Fatalf("one busy core and 300 MB were measured as %+v", p)
+			}
+			if s.CPU <= 0 || s.MemTotal == 0 || s.MemFree >= s.MemTotal || s.Commit <= 0 {
+				t.Fatalf("implausible: %+v", s)
+			}
+			_ = block[len(block)-1]
+			return
+		}
+	}
+	t.Fatalf("%s is not among the programs: %+v", me, s.Programs)
+}

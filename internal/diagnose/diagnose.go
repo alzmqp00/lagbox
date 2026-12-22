@@ -1,0 +1,363 @@
+// Package diagnose turns snapshots into one plain answer.
+//
+// It makes no system calls, so every rule can be tested with invented numbers.
+// When the numbers do not point anywhere, it says so: a wrong culprit is worse
+// than no culprit.
+package diagnose
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"lagbox/internal/sample"
+)
+
+type Cause string
+
+const (
+	Memory   Cause = "memory"   // memory is full and spills onto the disk
+	Disk     Cause = "disk"     // the disk cannot keep up
+	Program  Cause = "program"  // one program takes the processor
+	Crowd    Cause = "crowd"    // many programs share the processor
+	Slowed   Cause = "slowed"   // the processor runs below its normal speed
+	OneCore  Cause = "one-core" // one program is limited by a single core
+	NoReason Cause = "none"     // nothing is overloaded
+)
+
+// Fact is one number behind the answer, with what would be normal.
+type Fact struct {
+	Name   string `json:"name"`
+	Value  string `json:"value"`
+	Normal string `json:"normal"`
+}
+
+type Verdict struct {
+	Cause    Cause   `json:"cause"`
+	Culprit  string  `json:"culprit,omitempty"`
+	Headline string  `json:"headline"`
+	Because  string  `json:"because"`
+	Advice   string  `json:"advice"`
+	Facts    []Fact  `json:"facts"`
+	Weight   float64 `json:"weight"` // how far past the limit, for ranking
+}
+
+// Limits. They are deliberately high: a busy computer is not a slow one.
+const (
+	busyCPU     = 0.85
+	fullMemory  = 0.10                  // share that is still free
+	paging      = 200.0                 // pages per second
+	fullCommit  = 0.95                  // of memory and page file together
+	busyDisk    = 0.85                  //
+	slowDisk    = 20 * time.Millisecond // an SSD answers in well under one
+	lowSpeed    = 0.65                  // of the nominal clock
+	mostOfIt    = 0.5                   // one program's share, to be called the culprit
+	oneCoreFull = 0.92
+)
+
+// Explain returns the verdicts for a stretch of time, the most likely first.
+// There is always at least one.
+func Explain(s []sample.Snapshot, system string) []Verdict {
+	if len(s) == 0 {
+		return []Verdict{{Cause: NoReason, Headline: "I have not seen anything yet.", Because: "There is no measurement for that time.", Advice: "Run `lagbox record` to keep a record from now on."}}
+	}
+	m := average(s)
+	var out []Verdict
+	for _, rule := range []func(sample.Snapshot, string) *Verdict{memory, disk, slowed, processor, oneCore} {
+		if v := rule(m, system); v != nil {
+			out = append(out, *v)
+		}
+	}
+	// A computer that is out of memory also keeps its disk busy. That is the
+	// consequence, not a second problem.
+	if len(out) > 1 && out[0].Cause == Memory {
+		out = drop(out, Disk)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Weight > out[j].Weight })
+	if len(out) == 0 {
+		out = append(out, nothing(m))
+	}
+	return out
+}
+
+func drop(v []Verdict, c Cause) []Verdict {
+	out := v[:0]
+	for _, x := range v {
+		if x.Cause != c {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+func memory(m sample.Snapshot, system string) *Verdict {
+	if m.MemTotal == 0 {
+		return nil
+	}
+	free := float64(m.MemFree) / float64(m.MemTotal)
+	full := free < fullMemory
+	spilling := m.PageIns > paging
+	if !(full && spilling) && !(m.Commit > fullCommit && (full || spilling)) {
+		return nil
+	}
+	v := &Verdict{
+		Cause:    Memory,
+		Headline: "Your computer is out of memory.",
+		Weight:   2 + min(m.PageIns/2000, 2) + (fullMemory - min(free, fullMemory)),
+		Facts: []Fact{
+			{"memory free", fmt.Sprintf("%s of %s", Bytes(m.MemFree), Bytes(m.MemTotal)), "over 10 %"},
+			{"read back from disk", fmt.Sprintf("%.0f pages/s", max(m.PageIns, 0)), "near 0"},
+		},
+	}
+	if m.Commit >= 0 {
+		v.Facts = append(v.Facts, Fact{"promised to programs", Percent(m.Commit), "under 90 %"})
+	}
+	top := most(m.Programs, func(p sample.Program) float64 { return float64(p.Memory) })
+	if top == nil {
+		v.Because = fmt.Sprintf("%s is using the disk as extra memory, which is many times slower.", system)
+		v.Advice = "Close the programs that you do not need."
+		return v
+	}
+	v.Because = fmt.Sprintf("%s holds %s of %s. %s has to use the disk as extra memory, which is many times slower.",
+		top.Name, Bytes(top.Memory), Bytes(m.MemTotal), system)
+	if float64(top.Memory) >= 0.2*float64(m.MemTotal) {
+		v.Culprit = top.Name
+		v.Advice = closeIt(top.Name, fmt.Sprintf("Close %s%s. That gives back up to %s.", top.Name, orTabs(top), Bytes(top.Memory)))
+	} else {
+		v.Advice = "No single program is to blame. Close a few that you do not need."
+	}
+	return v
+}
+
+func disk(m sample.Snapshot, _ string) *Verdict {
+	if m.DiskBusy < busyDisk || m.DiskDelay < slowDisk {
+		return nil
+	}
+	v := &Verdict{
+		Cause:    Disk,
+		Headline: "Your disk cannot keep up.",
+		Weight:   1 + min(float64(m.DiskDelay)/float64(200*time.Millisecond), 1),
+		Facts: []Fact{
+			{"disk busy", Percent(m.DiskBusy), "under 50 %"},
+			{"time per request", fmt.Sprintf("%.0f ms", float64(m.DiskDelay)/float64(time.Millisecond)), "under 5 ms"},
+		},
+	}
+	total := 0.0
+	for _, p := range m.Programs {
+		total += p.IO
+	}
+	top := most(m.Programs, func(p sample.Program) float64 { return p.IO })
+	if top != nil && top.IO > mostOfIt*total && top.IO > 1<<20 {
+		v.Culprit = top.Name
+		v.Because = fmt.Sprintf("%s is reading and writing %s per second, and everything else has to wait in line.", top.Name, Bytes(uint64(top.IO)))
+		v.Advice = closeIt(top.Name, fmt.Sprintf("Let %s finish, or pause it.", top.Name))
+		return v
+	}
+	v.Because = "Every request to the disk waits in line, and I cannot see one program that causes it."
+	v.Advice = "If this happens often, check the health of the disk and how full it is."
+	return v
+}
+
+func slowed(m sample.Snapshot, _ string) *Verdict {
+	if m.Speed <= 0 || m.Speed > lowSpeed || m.CPU < 0.4 { // an idle processor slows down on purpose
+		return nil
+	}
+	return &Verdict{
+		Cause:    Slowed,
+		Headline: "Your processor has been slowed down.",
+		Because:  fmt.Sprintf("It has work to do but runs at %s of its normal speed. That is how a computer protects itself from heat or saves its battery.", Percent(m.Speed)),
+		Advice:   "Plug it in, free the air vents, and check that no power-saving mode is on.",
+		Weight:   1.5 + (lowSpeed - m.Speed),
+		Facts: []Fact{
+			{"processor speed", Percent(m.Speed), "100 % or more"},
+			{"processor busy", Percent(m.CPU), "under 85 %"},
+		},
+	}
+}
+
+func processor(m sample.Snapshot, _ string) *Verdict {
+	if m.CPU < busyCPU {
+		return nil
+	}
+	used := m.CPU * float64(m.Cores)
+	facts := []Fact{{"processor busy", Percent(m.CPU), "under 85 %"}}
+	top := most(m.Programs, func(p sample.Program) float64 { return p.CPU })
+	if top != nil && top.CPU > mostOfIt*used {
+		return &Verdict{
+			Cause:    Program,
+			Culprit:  top.Name,
+			Headline: fmt.Sprintf("%s is using your whole processor.", top.Name),
+			Because:  fmt.Sprintf("It keeps %.0f of %d cores busy, so everything else gets what is left.", top.CPU, m.Cores),
+			Advice:   closeIt(top.Name, fmt.Sprintf("If you are waiting for %s, let it work. If not, close it.", top.Name)),
+			Weight:   1 + top.CPU/used,
+			Facts:    append(facts, Fact{top.Name, fmt.Sprintf("%.1f of %d cores", top.CPU, m.Cores), ""}),
+		}
+	}
+	ranked := append([]sample.Program(nil), m.Programs...)
+	sort.Slice(ranked, func(i, j int) bool { return ranked[i].CPU > ranked[j].CPU })
+	var names []string
+	for _, p := range ranked[:min(3, len(ranked))] {
+		names = append(names, p.Name)
+		facts = append(facts, Fact{p.Name, fmt.Sprintf("%.1f of %d cores", p.CPU, m.Cores), ""})
+	}
+	because := "Many small programs add up, and I cannot see the biggest one."
+	if len(names) > 0 {
+		because = fmt.Sprintf("No single one is to blame. The biggest are %s.", list(names))
+	}
+	return &Verdict{
+		Cause:    Crowd,
+		Headline: "Too many programs are working at the same time.",
+		Because:  because,
+		Advice:   "Close what you do not need, or wait until they are done.",
+		Weight:   1.2,
+		Facts:    facts,
+	}
+}
+
+// oneCore is a hint, not an alarm: the computer is fine, but one program cannot
+// go faster because it uses a single core.
+func oneCore(m sample.Snapshot, _ string) *Verdict {
+	top := most(m.Programs, func(p sample.Program) float64 { return p.Peak })
+	if top == nil || m.Cores < 4 || m.CPU >= busyCPU || top.Peak < oneCoreFull || top.Peak > 1.15 {
+		return nil
+	}
+	return &Verdict{
+		Cause:    OneCore,
+		Culprit:  top.Name,
+		Headline: fmt.Sprintf("Your computer is fine, but %s is working flat out.", top.Name),
+		Because:  fmt.Sprintf("It can only use one of your %d cores, and that one is full. The others cannot help it.", m.Cores),
+		Advice:   closeIt(top.Name, fmt.Sprintf("If %s is what feels slow, give it time. If it stays like this and does nothing useful, restart it.", top.Name)),
+		Weight:   0.5,
+		Facts: []Fact{
+			{top.Name, fmt.Sprintf("%s of one core", Percent(top.Peak)), ""},
+			{"processor busy", Percent(m.CPU), "under 85 %"},
+		},
+	}
+}
+
+func nothing(m sample.Snapshot) Verdict {
+	v := Verdict{
+		Cause:    NoReason,
+		Headline: "Nothing on this computer is overloaded.",
+		Because:  "Processor, memory and disk all have room to spare.",
+		Advice:   "If a website or a call feels slow, it is probably the network or the other side.",
+		Facts:    []Fact{{"processor busy", Percent(m.CPU), "under 85 %"}},
+	}
+	if m.MemTotal > 0 {
+		v.Facts = append(v.Facts, Fact{"memory free", fmt.Sprintf("%s of %s", Bytes(m.MemFree), Bytes(m.MemTotal)), "over 10 %"})
+	}
+	if m.DiskBusy >= 0 {
+		v.Facts = append(v.Facts, Fact{"disk busy", Percent(m.DiskBusy), "under 50 %"})
+	}
+	// Nearly full is not slow yet, but saying that there is room to spare would be wrong.
+	if free := float64(m.MemFree) / float64(max(m.MemTotal, 1)); m.MemTotal > 0 && (free < 1.5*fullMemory || m.Commit > 0.9) {
+		v.Headline = "Nothing is slow yet, but memory is running out."
+		v.Because = fmt.Sprintf("Only %s of %s is free.", Bytes(m.MemFree), Bytes(m.MemTotal))
+		v.Advice = "It is fine as long as you do not open much more."
+		if top := most(m.Programs, func(p sample.Program) float64 { return float64(p.Memory) }); top != nil {
+			v.Because += fmt.Sprintf(" The biggest part, %s, belongs to %s.", Bytes(top.Memory), top.Name)
+		}
+	}
+	return v
+}
+
+// ------------------------------------------------------------------ helpers
+
+// average combines snapshots. Values that the system did not report stay unknown.
+func average(s []sample.Snapshot) sample.Snapshot {
+	out := s[len(s)-1]
+	mean := func(get func(sample.Snapshot) float64) float64 {
+		sum, n := 0.0, 0
+		for _, x := range s {
+			if v := get(x); v >= 0 {
+				sum += v
+				n++
+			}
+		}
+		if n == 0 {
+			return -1
+		}
+		return sum / float64(n)
+	}
+	out.CPU = mean(func(x sample.Snapshot) float64 { return x.CPU })
+	out.Speed = mean(func(x sample.Snapshot) float64 { return x.Speed })
+	out.Commit = mean(func(x sample.Snapshot) float64 { return x.Commit })
+	out.PageIns = mean(func(x sample.Snapshot) float64 { return x.PageIns })
+	out.DiskBusy = mean(func(x sample.Snapshot) float64 { return x.DiskBusy })
+	out.DiskDelay = time.Duration(mean(func(x sample.Snapshot) float64 { return float64(x.DiskDelay) }))
+	out.MemFree = uint64(max(mean(func(x sample.Snapshot) float64 { return float64(x.MemFree) }), 0))
+
+	sums := map[string]*sample.Program{}
+	for _, x := range s {
+		for _, p := range x.Programs {
+			t := sums[p.Name]
+			if t == nil {
+				t = &sample.Program{Name: p.Name}
+				sums[p.Name] = t
+			}
+			t.CPU += p.CPU
+			t.Peak += p.Peak
+			t.IO += p.IO
+			t.Memory = max(t.Memory, p.Memory)
+			t.Processes = max(t.Processes, p.Processes)
+		}
+	}
+	out.Programs = nil
+	n := float64(len(s)) // a program that was only there for a moment counts less
+	for _, p := range sums {
+		p.CPU, p.Peak, p.IO = p.CPU/n, p.Peak/n, p.IO/n
+		out.Programs = append(out.Programs, *p)
+	}
+	sort.Slice(out.Programs, func(i, j int) bool { return out.Programs[i].Name < out.Programs[j].Name })
+	return out
+}
+
+func most(programs []sample.Program, by func(sample.Program) float64) *sample.Program {
+	var best *sample.Program
+	for i := range programs {
+		if p := &programs[i]; by(*p) > 0 && (best == nil || by(*p) > by(*best)) {
+			best = p
+		}
+	}
+	return best
+}
+
+// closeIt keeps us from telling somebody to close a part of the operating system.
+func closeIt(name, advice string) string {
+	if sample.PartOfSystem(name) {
+		return "It belongs to the system, so do not close it. It usually finishes by itself; if it does not, restart the computer."
+	}
+	return advice
+}
+
+func orTabs(p *sample.Program) string {
+	switch strings.ToLower(p.Name) {
+	case "chrome", "google chrome", "edge", "microsoft edge", "firefox", "brave", "safari", "opera", "vivaldi", "arc":
+		return " or some of its tabs"
+	}
+	return ""
+}
+
+func list(names []string) string {
+	if len(names) < 2 {
+		return strings.Join(names, "")
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
+}
+
+// Percent and Bytes write numbers the way a person would say them.
+func Percent(x float64) string { return fmt.Sprintf("%.0f %%", 100*x) }
+
+func Bytes(n uint64) string {
+	switch {
+	case n >= 10<<30:
+		return fmt.Sprintf("%.0f GB", float64(n)/(1<<30))
+	case n >= 1<<30:
+		return fmt.Sprintf("%.1f GB", float64(n)/(1<<30))
+	case n >= 1<<20:
+		return fmt.Sprintf("%.0f MB", float64(n)/(1<<20))
+	default:
+		return fmt.Sprintf("%.0f KB", float64(n)/(1<<10))
+	}
+}
