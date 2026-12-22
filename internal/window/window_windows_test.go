@@ -7,12 +7,14 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
 	"unsafe"
 
 	"github.com/alzmqp00/lagbox/internal/settings"
+	"github.com/alzmqp00/lagbox/internal/speak"
 )
 
 // ask is like call, but for the thread of the test.
@@ -49,7 +51,7 @@ func TestTheWindow(t *testing.T) {
 		}
 		the.mu.Lock()
 		defer the.mu.Unlock()
-		return len(the.history.episodes) > 0
+		return len(the.history.Episodes) > 0
 	}
 	for !ready() {
 		if time.Now().After(deadline) {
@@ -69,6 +71,18 @@ func TestTheWindow(t *testing.T) {
 		send(a.window, 0x80, 0, ask("shell32.dll", "ExtractIconW", 0, ptr(wide(program)), 0))
 	}
 	do := func(number uint32, w, l any) uintptr { return send(a.window, number, w, l) }
+	language := func(tag string) {
+		for i, l := range speak.Languages() {
+			if l.Tag == tag {
+				do(msgCommand, cmdLanguage+i, 0)
+			}
+		}
+	}
+	reads := func(control uintptr) string { // what a screen reader gets
+		var text [500]uint16
+		send(control, 0xD, len(text), ptr(&text[0]))
+		return syscall.UTF16ToString(text[:])
+	}
 	look := func(name string) {
 		if pictures == "" {
 			return
@@ -94,6 +108,11 @@ func TestTheWindow(t *testing.T) {
 	}
 	do(msgMouseMove, 0, at(52*time.Minute))
 	look("past-zh")
+	for part, want := range map[int]string{partWhen: "60 秒", partHeadline: "記憶體不足", partBecause: "Node.js 需要 14 GB", partAdvice: "關閉 Node.js"} {
+		if got := reads(a.words[part]); !strings.Contains(got, want) {
+			t.Errorf("a screen reader reads %q", got)
+		}
+	}
 	do(msgLeave, 0, 0)
 	page(pageValues)
 	look("facts-zh")
@@ -104,17 +123,29 @@ func TestTheWindow(t *testing.T) {
 	look("events-zh")
 	page(pageEpisodes)
 	do(msgLeftDown, 0, at(52*time.Minute))
-	do(msgCommand, cmdEnglish, 0)
+	language("en")
 	if got := settings.Load(folder); got.Language != "en" {
 		t.Errorf("does not remember the language: %+v", got)
 	}
 	look("past-en")
+	do(msgCommand, cmdLookDark, 0)
+	if !a.dark && windowsBuild() >= darkSince {
+		t.Error("it does not get dark")
+	}
+	look("dark-past-en")
+	page(pageValues)
+	look("dark-values-en")
+	page(pageEpisodes)
+	do(msgCommand, cmdLookLight, 0)
+	if a.dark {
+		t.Error("it stays dark")
+	}
 	do(msgCommand, cmdSpan+2, 0)
 	do(msgCommand, cmdCheck, 0)
 	look("day-en")
 	checked()
 	look("day-now-en")
-	do(msgCommand, cmdChinese, 0)
+	language("zh-TW")
 	do(msgCommand, cmdSpan+1, 0)
 	r := rect{40, 40, 40 + 1290, 40 + 930}
 	do(msgNewDPI, 144<<16|144, ptr(&r)) // as if somebody moved it to a sharper screen

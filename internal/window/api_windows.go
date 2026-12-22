@@ -14,6 +14,9 @@ var (
 	comctl32 = syscall.NewLazyDLL("comctl32.dll") // the manifest decides which version, so no path here
 	uxtheme  = syscall.NewLazyDLL(systemFile("uxtheme.dll"))
 	shell32  = syscall.NewLazyDLL(systemFile("shell32.dll"))
+	dwmapi   = syscall.NewLazyDLL(systemFile("dwmapi.dll"))
+	advapi32 = syscall.NewLazyDLL(systemFile("advapi32.dll"))
+	ntdll    = syscall.NewLazyDLL("ntdll.dll")
 )
 
 func systemFile(name string) string {
@@ -52,6 +55,10 @@ func invoke(p *syscall.LazyProc, args ...any) uintptr {
 	if p.Find() != nil {
 		return 0 // an older Windows
 	}
+	return invokeAt(p.Addr(), args...)
+}
+
+func invokeAt(address uintptr, args ...any) uintptr {
 	var raw [15]uintptr
 	for i, a := range args {
 		switch v := a.(type) {
@@ -70,7 +77,7 @@ func invoke(p *syscall.LazyProc, args ...any) uintptr {
 			panic("neither a number nor a pointer")
 		}
 	}
-	r, _, _ := p.Call(raw[:len(args)]...)
+	r, _, _ := syscall.SyscallN(address, raw[:len(args)]...)
 	runtime.KeepAlive(args)
 	return r
 }
@@ -152,6 +159,12 @@ type listChange struct { // NMLISTVIEW
 	param                       uintptr
 }
 
+type customDraw struct { // NMCUSTOMDRAW, as far as we need it
+	header
+	stage uint32
+	dc    uintptr
+}
+
 type emptyList struct { // NMLVEMPTYMARKUP
 	header
 	flags  uint32
@@ -198,26 +211,35 @@ type metrics struct { // NONCLIENTMETRICSW
 }
 
 const (
-	msgCreate     = 0x0001
-	msgDestroy    = 0x0002
-	msgSize       = 0x0005
-	msgPaint      = 0x000F
-	msgClose      = 0x0010
-	msgErase      = 0x0014
-	msgColours    = 0x0015
-	msgMinMax     = 0x0024
-	msgSetFont    = 0x0030
-	msgNotify     = 0x004E
-	msgKeyDown    = 0x0100
-	msgCommand    = 0x0111
-	msgSysCommand = 0x0112
-	msgMouseMove  = 0x0200
-	msgLeftDown   = 0x0201
-	msgLeave      = 0x02A3
-	msgNewDPI     = 0x02E0
-	msgNews       = 0x8001 // something was measured
-	msgTray       = 0x8002
-	msgShow       = 0x8003 // a second lagbox was started
+	msgCreate       = 0x0001
+	msgDestroy      = 0x0002
+	msgSize         = 0x0005
+	msgPaint        = 0x000F
+	msgClose        = 0x0010
+	msgErase        = 0x0014
+	msgColours      = 0x0015
+	msgSettings     = 0x001A
+	msgFrame        = 0x0085
+	msgFrameActive  = 0x0086
+	msgMenuBar      = 0x0091
+	msgMenuItem     = 0x0092
+	msgColourEdit   = 0x0133
+	msgColourList   = 0x0134
+	msgColourButton = 0x0135
+	msgColourText   = 0x0138
+	msgMinMax       = 0x0024
+	msgSetFont      = 0x0030
+	msgNotify       = 0x004E
+	msgKeyDown      = 0x0100
+	msgCommand      = 0x0111
+	msgSysCommand   = 0x0112
+	msgMouseMove    = 0x0200
+	msgLeftDown     = 0x0201
+	msgLeave        = 0x02A3
+	msgNewDPI       = 0x02E0
+	msgNews         = 0x8001 // something was measured
+	msgTray         = 0x8002
+	msgShow         = 0x8003 // a second lagbox was started
 
 	childVisible = 0x50000000
 	tabStop      = 0x00010000

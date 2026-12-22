@@ -10,6 +10,7 @@ import (
 // Settings are kept in a small file next to the record.
 type Settings struct {
 	Language    string `json:"language,omitempty"`    // such as "de"; empty is the language of the system
+	Look        string `json:"look,omitempty"`        // "light" or "dark"; empty is like Windows
 	TaskbarOnly bool   `json:"taskbarOnly,omitempty"` // a minimised window stays in the taskbar
 	Minutes     int    `json:"minutes,omitempty"`     // how much of the past the window shows; 0 lets it choose
 	KnowsTray   bool   `json:"knowsTray,omitempty"`   // has been told once where a minimised window goes

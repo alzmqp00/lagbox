@@ -1,6 +1,6 @@
-// Package window is the graphical side of lagbox. It uses only what Windows brings
-// along: its own controls, fonts, icons and colours.
-package window
+// Package view decides what people get to see: the graph, the events and how bad they
+// were. The window and the terminal only draw it.
+package view
 
 import (
 	"fmt"
@@ -14,39 +14,39 @@ import (
 	"github.com/alzmqp00/lagbox/internal/speak"
 )
 
-// point is one moment in the graph. Values go from 0 to 1, a negative one is unknown.
-type point struct {
-	at                time.Time
-	cpu, memory, disk float32
+// Point is one moment in the graph. Values go from 0 to 1, a negative one is unknown.
+type Point struct {
+	At                time.Time
+	CPU, Memory, Disk float32
 }
 
-func pointOf(s sample.Snapshot) point {
-	p := point{at: s.Time, cpu: float32(s.CPU), memory: -1, disk: float32(s.DiskBusy)}
+func pointOf(s sample.Snapshot) Point {
+	p := Point{At: s.Time, CPU: float32(s.CPU), Memory: -1, Disk: float32(s.DiskBusy)}
 	if s.MemTotal > 0 {
-		p.memory = 1 - float32(float64(s.MemFree)/float64(s.MemTotal))
+		p.Memory = 1 - float32(float64(s.MemFree)/float64(s.MemTotal))
 	}
 	return p
 }
 
 const (
-	kept   = 24 * time.Hour
+	Kept   = 24 * time.Hour
 	recent = 15 * time.Minute // this much is examined again and again while it grows
-	hole   = 30 * time.Second // nobody recorded, or the computer slept
+	Hole   = 30 * time.Second // nobody recorded, or the computer slept
 )
 
-// history is what the window shows of the past.
-type history struct {
-	points   []point // oldest first
+// History is what the window shows of the past.
+type History struct {
+	Points   []Point // oldest first
 	tail     []sample.Snapshot
 	settled  []diagnose.Episode // before the tail
-	episodes []diagnose.Episode // all of them, newest first
+	Episodes []diagnose.Episode // all of them, newest first
 }
 
-// load takes over a record.
-func (h *history) load(record []sample.Snapshot) {
-	h.points = h.points[:0]
+// Load takes over a record.
+func (h *History) Load(record []sample.Snapshot) {
+	h.Points = h.Points[:0]
 	for _, s := range record {
-		h.points = append(h.points, pointOf(s))
+		h.Points = append(h.Points, pointOf(s))
 	}
 	if len(record) == 0 {
 		return
@@ -55,20 +55,20 @@ func (h *history) load(record []sample.Snapshot) {
 	i := sort.Search(len(record), func(i int) bool { return record[i].Time.After(edge) })
 	h.settled = diagnose.Episodes(record[:i], sample.System)
 	h.tail = append([]sample.Snapshot(nil), record[i:]...)
-	h.examine()
+	h.Examine()
 }
 
-func (h *history) add(s sample.Snapshot) {
-	h.points = append(h.points, pointOf(s))
+func (h *History) Add(s sample.Snapshot) {
+	h.Points = append(h.Points, pointOf(s))
 	h.tail = append(h.tail, s)
-	if first := h.points[0]; s.Time.Sub(first.at) > kept+time.Hour {
-		i := sort.Search(len(h.points), func(i int) bool { return s.Time.Sub(h.points[i].at) <= kept })
-		h.points = append([]point(nil), h.points[i:]...)
+	if first := h.Points[0]; s.Time.Sub(first.At) > Kept+time.Hour {
+		i := sort.Search(len(h.Points), func(i int) bool { return s.Time.Sub(h.Points[i].At) <= Kept })
+		h.Points = append([]Point(nil), h.Points[i:]...)
 	}
 }
 
-// examine looks for episodes in the tail and joins them with the older ones.
-func (h *history) examine() {
+// Examine looks for episodes in the tail and joins them with the older ones.
+func (h *History) Examine() {
 	if n := len(h.tail); n > 0 && h.tail[n-1].Time.Sub(h.tail[0].Time) > 2*recent {
 		edge := h.tail[n-1].Time.Add(-recent)
 		i := sort.Search(n, func(i int) bool { return h.tail[i].Time.After(edge) })
@@ -76,17 +76,17 @@ func (h *history) examine() {
 		h.tail = append([]sample.Snapshot(nil), h.tail[i:]...)
 	}
 	all := join(h.settled, diagnose.Episodes(h.tail, sample.System))
-	if n := len(h.points); n > 0 {
-		oldest := h.points[n-1].at.Add(-kept)
+	if n := len(h.Points); n > 0 {
+		oldest := h.Points[n-1].At.Add(-Kept)
 		i := 0
 		for i < len(all) && all[i].To.Before(oldest) {
 			i++
 		}
 		all = all[i:]
 	}
-	h.episodes = h.episodes[:0:0]
+	h.Episodes = h.Episodes[:0:0]
 	for i := len(all) - 1; i >= 0; i-- {
-		h.episodes = append(h.episodes, all[i])
+		h.Episodes = append(h.Episodes, all[i])
 	}
 }
 
@@ -97,7 +97,7 @@ func join(a, b []diagnose.Episode) []diagnose.Episode {
 	sort.SliceStable(all, func(i, j int) bool { return all[i].From.Before(all[j].From) })
 	var out []diagnose.Episode
 	for _, e := range all {
-		if n := len(out) - 1; n >= 0 && out[n].Verdict.Cause == e.Verdict.Cause && out[n].Verdict.Culprit == e.Verdict.Culprit && e.From.Sub(out[n].To) <= hole {
+		if n := len(out) - 1; n >= 0 && out[n].Verdict.Cause == e.Verdict.Cause && out[n].Verdict.Culprit == e.Verdict.Culprit && e.From.Sub(out[n].To) <= Hole {
 			if e.To.After(out[n].To) {
 				out[n].To = e.To
 			}
@@ -111,16 +111,16 @@ func join(a, b []diagnose.Episode) []diagnose.Episode {
 	return out
 }
 
-// column is one vertical line of the graph: the mean of what was recorded in it.
-type column struct {
-	cpu, memory, disk float32
-	known             bool // somebody recorded at that time
+// Column is one vertical line of the graph: the mean of what was recorded in it.
+type Column struct {
+	CPU, Memory, Disk float32
+	Known             bool // somebody recorded at that time
 }
 
-// columns spreads the points over the width of the graph. Between two points that are
+// Columns spreads the points over the width of the graph. Between two points that are
 // close together the graph goes on; a hole stays empty.
-func columns(points []point, from, to time.Time, width int) []column {
-	out := make([]column, max(width, 0))
+func Columns(points []Point, from, to time.Time, width int) []Column {
+	out := make([]Column, max(width, 0))
 	if width <= 0 || !to.After(from) {
 		return out
 	}
@@ -130,27 +130,27 @@ func columns(points []point, from, to time.Time, width int) []column {
 	}
 	sums := make([]sum, width)
 	place := func(t time.Time) int { return int(float64(width) * float64(t.Sub(from)) / float64(to.Sub(from))) }
-	first := sort.Search(len(points), func(i int) bool { return !points[i].at.Before(from) })
+	first := sort.Search(len(points), func(i int) bool { return !points[i].At.Before(from) })
 	last := -1
 	var before time.Time
 	for _, p := range points[first:] {
-		x := place(p.at)
+		x := place(p.At)
 		if x < 0 || x >= width {
 			continue
 		}
-		for i, v := range []float32{p.cpu, p.memory, p.disk} {
+		for i, v := range []float32{p.CPU, p.Memory, p.Disk} {
 			if v >= 0 {
 				sums[x].value[i] += float64(min(v, 1))
 				sums[x].n[i]++
 			}
 		}
-		out[x].known = true
-		if last >= 0 && p.at.Sub(before) <= hole {
+		out[x].Known = true
+		if last >= 0 && p.At.Sub(before) <= Hole {
 			for y := last + 1; y < x; y++ {
-				sums[y], out[y].known = sums[last], true
+				sums[y], out[y].Known = sums[last], true
 			}
 		}
-		last, before = x, p.at
+		last, before = x, p.At
 	}
 	for x := range out {
 		mean := func(i int) float32 {
@@ -159,32 +159,32 @@ func columns(points []point, from, to time.Time, width int) []column {
 			}
 			return float32(sums[x].value[i] / float64(sums[x].n[i]))
 		}
-		out[x].cpu, out[x].memory, out[x].disk = mean(0), mean(1), mean(2)
+		out[x].CPU, out[x].Memory, out[x].Disk = mean(0), mean(1), mean(2)
 	}
 	return out
 }
 
-// spans is how much of the past can be shown, in minutes.
-var spans = []int{10, 60, 24 * 60}
+// Spans is how much of the past can be shown, in minutes.
+var Spans = []int{10, 60, 24 * 60}
 
-// span is how many minutes are shown when nobody has chosen: ten in the beginning, so
+// Span is how many minutes are shown when nobody has chosen: ten in the beginning, so
 // that a new graph is not almost empty.
-func (h *history) span() int {
-	if n := len(h.points); n > 0 && h.points[n-1].at.Sub(h.points[0].at) > time.Duration(spans[0])*time.Minute {
-		return spans[1]
+func (h *History) Span() int {
+	if n := len(h.Points); n > 0 && h.Points[n-1].At.Sub(h.Points[0].At) > time.Duration(Spans[0])*time.Minute {
+		return Spans[1]
 	}
-	return spans[0]
+	return Spans[0]
 }
 
-// mean is what was recorded between two moments.
-func (h *history) mean(from, to time.Time) column {
-	first := sort.Search(len(h.points), func(i int) bool { return !h.points[i].at.Before(from) })
-	last := sort.Search(len(h.points), func(i int) bool { return h.points[i].at.After(to) })
-	return columns(h.points[first:max(last, first)], from, to.Add(time.Second), 1)[0]
+// Mean is what was recorded between two moments.
+func (h *History) Mean(from, to time.Time) Column {
+	first := sort.Search(len(h.Points), func(i int) bool { return !h.Points[i].At.Before(from) })
+	last := sort.Search(len(h.Points), func(i int) bool { return h.Points[i].At.After(to) })
+	return Columns(h.Points[first:max(last, first)], from, to.Add(time.Second), 1)[0]
 }
 
-// ticks returns the times that are written below the graph.
-func ticks(from, to time.Time) []time.Time {
+// Ticks returns the times that are written below the graph.
+func Ticks(from, to time.Time) []time.Time {
 	step := 2 * time.Minute
 	switch span := to.Sub(from); {
 	case span > 12*time.Hour:
@@ -205,46 +205,46 @@ func ticks(from, to time.Time) []time.Time {
 	return out
 }
 
-// degree says how bad something is, or was. It decides about the icon, the colour in the
+// Degree says how bad something is, or was. It decides about the icon, the colour in the
 // graph and the word in the list.
-type degree int
+type Degree int
 
 const (
-	fine degree = iota
-	slight
-	noticeable
-	severe
+	Fine Degree = iota
+	Slight
+	Noticeable
+	Severe
 )
 
-func degreeOf(v diagnose.Verdict) degree {
+func DegreeOf(v diagnose.Verdict) Degree {
 	switch v.Cause {
 	case diagnose.NoReason, diagnose.OneCore:
-		return fine
+		return Fine
 	case diagnose.Graphics: // a game that uses the whole card is healthy
-		return slight
+		return Slight
 	case diagnose.Memory, diagnose.Promised, diagnose.NoRoom, diagnose.Failing: // programs fail, or data is in danger
 		if !v.Mild {
-			return severe
+			return Severe
 		}
 	case diagnose.Disk:
 		if v.Weight >= 1.9 { // every request takes a fifth of a second or longer
-			return severe
+			return Severe
 		}
 	}
 	if v.Mild {
-		return slight
+		return Slight
 	}
-	return noticeable
+	return Noticeable
 }
 
-func (t text) impact(d degree) string {
-	return t.Words([...]string{fine: "None", slight: "Slight", noticeable: "Noticeable", severe: "Severe"}[d])
+func (t Text) Impact(d Degree) string {
+	return t.Words([...]string{Fine: "None", Slight: "Slight", Noticeable: "Noticeable", Severe: "Severe"}[d])
 }
 
-// text gives the words of the window in one language.
-type text struct{ speak.Language }
+// Text gives the words of the window in one language.
+type Text struct{ speak.Language }
 
-func (t text) lasting(d time.Duration) string {
+func (t Text) Lasting(d time.Duration) string {
 	switch {
 	case d < 90*time.Second:
 		return fmt.Sprintf(t.Words("%.0f s"), max(d.Seconds(), 1))
@@ -254,7 +254,7 @@ func (t text) lasting(d time.Duration) string {
 	return fmt.Sprintf(t.Words("%.1f h"), d.Hours())
 }
 
-func (t text) episode(e diagnose.Episode) []string {
+func (t Text) Episode(e diagnose.Episode) []string {
 	culprit := "–"
 	if e.Verdict.Culprit != "" {
 		culprit = t.Name(e.Verdict.Culprit)
@@ -263,15 +263,15 @@ func (t text) episode(e diagnose.Episode) []string {
 	if t.Is("zh-TW") { // the date next to it says already that this is over
 		headline = strings.TrimSpace(strings.TrimPrefix(headline, "當時"))
 	}
-	return []string{e.From.Local().Format("2006-01-02 15:04:05"), t.lasting(e.To.Sub(e.From)), headline, culprit, t.impact(degreeOf(e.Verdict))}
+	return []string{e.From.Local().Format("2006-01-02 15:04:05"), t.Lasting(e.To.Sub(e.From)), headline, culprit, t.Impact(DegreeOf(e.Verdict))}
 }
 
-func (t text) note(n notes.Note) []string {
+func (t Text) Note(n notes.Note) []string {
 	return []string{n.Time.Local().Format("2006-01-02 15:04"), fmt.Sprint(n.Count), t.Sentence(n.Text)}
 }
 
-// facts lists what was behind the answer about something that is over.
-func (t text) facts(v diagnose.Verdict) [][]string {
+// Facts lists what was behind the answer about something that is over.
+func (t Text) Facts(v diagnose.Verdict) [][]string {
 	var out [][]string
 	for _, f := range v.Facts {
 		f = t.Fact(f)
@@ -280,8 +280,8 @@ func (t text) facts(v diagnose.Verdict) [][]string {
 	return out
 }
 
-// values lists everything that was measured, for people who want to see the numbers.
-func (t text) values(s sample.Snapshot) [][]string {
+// Values lists everything that was measured, for people who want to see the numbers.
+func (t Text) Values(s sample.Snapshot) [][]string {
 	var out [][]string
 	add := func(known bool, name, value, normal string) {
 		if known {
@@ -330,9 +330,9 @@ func (t text) values(s sample.Snapshot) [][]string {
 	return out
 }
 
-// report is what somebody pastes into a message when they ask for help. The last
+// Report is what somebody pastes into a message when they ask for help. The last
 // snapshot is left out when the report is about something that is over.
-func (t text) report(v diagnose.Verdict, when string, last sample.Snapshot, episodes []diagnose.Episode, version string) string {
+func (t Text) Report(v diagnose.Verdict, when string, last sample.Snapshot, episodes []diagnose.Episode, version string) string {
 	var b strings.Builder
 	line := func(parts ...string) { b.WriteString(strings.Join(parts, "\t") + "\r\n") }
 	line("lagbox " + version + "  " + when)
@@ -343,19 +343,19 @@ func (t text) report(v diagnose.Verdict, when string, last sample.Snapshot, epis
 		}
 	}
 	line()
-	for _, row := range t.facts(v) {
+	for _, row := range t.Facts(v) {
 		line(row...)
 	}
 	if !last.Time.IsZero() {
 		line()
-		for _, row := range t.values(last) {
+		for _, row := range t.Values(last) {
 			line(row...)
 		}
 	}
 	if len(episodes) > 0 {
 		line()
 		for _, e := range episodes[:min(len(episodes), 20)] {
-			line(t.episode(e)...)
+			line(t.Episode(e)...)
 		}
 	}
 	return b.String()
