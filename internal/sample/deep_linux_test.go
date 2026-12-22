@@ -92,7 +92,7 @@ func TestLaptopThatThrottles(t *testing.T) {
 		t.Fatalf("only a count: got %+v", got)
 	}
 	// A charger that is too weak, noticed once the settings are read again.
-	tree(t, root, map[string]string{power + "BAT0/status": "Discharging", "sys/firmware/acpi/platform_profile": "quiet"})
+	tree(t, root, map[string]string{power + "BAT0/status": "Discharging", power + "BAT0/power_now": "14500000", "sys/firmware/acpi/platform_profile": "quiet"})
 	if got := d.power(at.Add(15*time.Second), 5); got.Draining {
 		t.Fatalf("settings were read again too soon: %+v", got)
 	}

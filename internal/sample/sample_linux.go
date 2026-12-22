@@ -52,6 +52,7 @@ type linuxReader struct {
 	pages  pageCounts
 	disks  map[string]diskTimes
 	stalls [3]int64 // microseconds of waiting for the processor, memory and disk
+	box    container
 	last   map[int]times
 	before []process // the ones in last, with what they used
 	at     time.Time
@@ -100,10 +101,20 @@ func (r *linuxReader) Read() (Snapshot, error) {
 		s.MemFree = min(s.MemFree+parseARC(arc), s.MemTotal)
 	}
 
+	const groups = "/sys/fs/cgroup"
+	box := readContainer(groups)
+	if cores, ok := s.confine(r.box, box, elapsed); ok {
+		used = cores
+	}
+	r.box = box
+
 	text, _ = read("/proc/swaps")
 	s.Zram = parseSwaps(text)
 
 	text, _ = read("/proc/vmstat")
+	if box.memory > 0 {
+		text = box.pages
+	}
 	vmstat := text
 	pages := parsePages(text)
 	if before := r.pages; pages.waited >= 0 && elapsed > 0 && !r.at.IsZero() {
@@ -123,7 +134,11 @@ func (r *linuxReader) Read() (Snapshot, error) {
 	}
 	r.disks = disks
 
-	s.Pressure = r.pressure(elapsed)
+	stalls := "/proc/pressure/%s"
+	if box.memory > 0 || box.cores > 0 {
+		stalls = groups + "/%s.pressure"
+	}
+	s.Pressure = r.pressure(stalls, elapsed)
 
 	all, kernel, err := r.processes(elapsed)
 	if err != nil {
@@ -148,10 +163,10 @@ func (r *linuxReader) Read() (Snapshot, error) {
 
 // pressure asks the kernel how long programs had to wait. Some distributions
 // switch this off, and then it returns nil.
-func (r *linuxReader) pressure(elapsed float64) *Pressure {
+func (r *linuxReader) pressure(file string, elapsed float64) *Pressure {
 	var now [3]int64
 	for i, name := range []string{"cpu", "memory", "io"} {
-		text, _ := read("/proc/pressure/" + name)
+		text, _ := read(fmt.Sprintf(file, name))
 		now[i] = parseStall(text)
 	}
 	before := r.stalls

@@ -1,6 +1,6 @@
 package sample
 
-const reserved = 48 << 20 // bytes; the recorder uses about 33 MB, the window 45
+const reserved = 48 << 20 // bytes; the recorder uses about 28 MB, the window 44
 
 // StayInMemory asks Windows not to move this program to the disk when memory runs out.
 // That is the very moment that has to be recorded, and without this the recorder stood

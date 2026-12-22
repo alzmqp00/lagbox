@@ -423,7 +423,7 @@ func processor(m sample.Snapshot, system string) *Verdict {
 			Culprit:  top.Name,
 			Mild:     mild,
 			Headline: fmt.Sprintf("%s is using your whole processor.", top.Name),
-			Because:  fmt.Sprintf("It keeps %.0f of %d cores busy, and %s", top.CPU, m.Cores, rest),
+			Because:  fmt.Sprintf("It keeps %s of %d cores busy, and %s", cores(top.CPU), m.Cores, rest),
 			Advice:   calmDown(top.Name, system, fmt.Sprintf("If you are waiting for %s, let it finish. Otherwise, close it.", top.Name)),
 			Weight:   1 + top.CPU/used,
 			Facts:    append(facts, Fact{top.Name, fmt.Sprintf("%.1f of %d cores", top.CPU, m.Cores), ""}),

@@ -86,6 +86,10 @@ func TestTheWindow(t *testing.T) {
 		if pictures == "" {
 			return
 		}
+		// As if somebody had just clicked: an active title, and no signs for the keyboard.
+		const activate, changeSigns, hide = 0x86, 0x127, 1 | (1|2)<<16
+		do(activate, 1, 0)
+		do(changeSigns, hide, 0)
 		time.Sleep(300 * time.Millisecond)
 		if err := picture(a.window, filepath.Join(pictures, name+".png")); err != nil {
 			t.Error(err)

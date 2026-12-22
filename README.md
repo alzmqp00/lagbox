@@ -1,182 +1,207 @@
 # lagbox
 
-lagbox explains why a computer is slow, in one sentence, even after the slowdown is over.
+lagbox tells you in one sentence why your computer is slow. It can also tell you afterwards,
+because it keeps a record of the last 24 hours if you let it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/window-dark.png">
   <img src="docs/window.png" width="847" alt="The window of lagbox. At the top: Your computer was out of memory. Node.js needed 14 GB of the 16 GB in this computer. Below it an hour of processor, memory and disk use with the slow moments marked, and a list of them.">
 </picture>
 
-<sub>Windows. The day in this picture is an example; the numbers of each event come from the tests.</sub>
+<sub>The Windows version with an invented day. The numbers of its events were measured when the same
+things were caused on purpose.</sub>
 
-- It is a single file for Windows, Linux and macOS. There is nothing to install, and it
-  needs no administrator rights.
-- It uses no network and changes nothing on the computer.
+- One file for Windows, Linux and macOS. It needs no installation and no administrator rights.
+- It does not use the network, and it changes nothing on the computer.
 - It speaks nine languages. [中文說明](README.zh-TW.md)
 
-[Download](https://github.com/alzmqp00/lagbox/releases) ·
+[Install](#install) ·
 [What it recognises](docs/causes.md) ·
 [What it does to a computer](SECURITY.md)
 
 ## What it says
 
-A task manager shows numbers. lagbox says what they mean, which program is behind it and
-what to do. These answers are real; each slowdown was caused on purpose.
+A task manager shows numbers. lagbox says what they mean, which program is responsible and
+what you can do. The answers below are real. Each slowdown was caused on purpose.
 
-Copying a folder with thousands of small files, with half of the processor idle:
+Copying a folder with thousands of small files, while half of the processor was idle:
 
 > **Windows antivirus is checking the files that cp uses.** The checks keep 7 of 16 cores
 > busy, and a program that opens a file has to wait until its check is complete.
 
-Eight threads that move data around in memory. A task manager shows a processor at 62% and
-nothing else:
+Eight threads that moved data around in memory. The task manager showed a processor load of
+62%, and none of its other numbers looked unusual:
 
 > **Memory access is congested.** Fetching data from memory takes about 4 times as long as
 > usual. Programs that move large amounts of data compete for access to memory and for the
 > processor cache.
 
-A big compile. Each compiler lives for less than a second, so a task manager hardly sees
-them. lagbox works out what they have used:
+A large build. Each compiler ran for less than a second, so the task manager hardly showed
+any of them. lagbox works out how much time they used together:
 
 > **Go is using your whole processor.** It keeps 10 of 16 cores busy, and other programs
 > wait only briefly, so you may hardly notice it.
 
-And when the computer is not to blame:
+A computer that was not the problem:
 
 > **Nothing on this computer is overloaded.** If it still feels slow, the cause may be the
 > network or the program itself. These cannot be checked here.
 
-If the numbers do not point anywhere, it says so. A wrong culprit is worse than none.
+## Install
+
+Download the file for your system from the
+[releases](https://github.com/alzmqp00/lagbox/releases):
+
+| System | File |
+|---|---|
+| Windows | `lagbox-windows-amd64.exe` |
+| Windows on ARM | `lagbox-windows-arm64.exe` |
+| Linux | `lagbox-linux-amd64`, `lagbox-linux-arm64` |
+| macOS, Apple processor | `lagbox-darwin-arm64` |
+| macOS, Intel processor | `lagbox-darwin-amd64` |
+
+**Windows:** double-click the file. The program is not signed, so Windows may warn you the
+first time. To use it in a terminal as well, download it under the name `lagbox.exe`:
+
+    curl.exe -L -o lagbox.exe https://github.com/alzmqp00/lagbox/releases/latest/download/lagbox-windows-amd64.exe
+    .\lagbox
+
+**Linux and macOS**, here for a Mac with an Apple processor:
+
+    curl -L -o lagbox https://github.com/alzmqp00/lagbox/releases/latest/download/lagbox-darwin-arm64
+    chmod +x lagbox
+    ./lagbox
+
+Move the file to a folder of your `PATH`, such as `/usr/local/bin`, and `lagbox` alone is
+enough. With Go 1.27 or later you can also build it yourself:
+
+    go install github.com/alzmqp00/lagbox/cmd/lagbox@latest
+
+[docs/verify.md](docs/verify.md) explains how to check that a download was built from this
+source. To remove lagbox, delete the file and the folder that `lagbox help` names in its
+last line.
 
 ## After the slowdown
 
-By the time a task manager is open, a slowdown is usually over and every number looks
-normal. So lagbox can record. On Windows, start `lagbox.exe` with a double click: it checks
-the computer and records from then on, also while it is minimised next to the clock. The
-slow moments are marked in the graph, and a click on one shows its cause. After a severe
-slowdown it shows one message, which can be turned off. "Start at login" in the File menu
-explains how to keep it running every day.
+When you have opened a task manager, the slowdown is often over and every number looks
+normal. That is why lagbox can record.
 
-Recording takes about 0.6% of one core and 34 MB of memory, or 45 MB with the window. It
-keeps the last 24 hours, in at most 20 MB.
+On Windows, lagbox records while its window is open or minimised next to the clock. The
+graph marks the slow moments, and a click on one shows its cause. After a severe slowdown,
+lagbox shows one notification, which you can turn off. "Start at login" in the File menu
+explains how to run it every day.
+
+Recording takes less than 1% of one processor core and about 20 MB of memory, or 30 MB with
+the window. The record never grows beyond 20 MB.
 
 ## In a terminal
 
-The same is available on every system. `lagbox live` is the window for a terminal:
+`lagbox live` shows the same as the window, on every system:
 
 <img src="docs/live.svg" width="859" alt="lagbox live in a terminal: the answer at the top, three graphs with the slow moments marked, and the list of events below.">
 
     lagbox               check the computer now
     lagbox live          watch it, with graphs and events
-    lagbox record        record, and keep the last 24 hours
+    lagbox record        record until you press Ctrl+C
     lagbox back 10m      what happened in the last ten minutes
     lagbox at 14:32      what happened around that time
-    lagbox events        overheating, blue screens and disk errors recorded by Windows
+    lagbox forget        delete the record
     lagbox startup       how to start recording at login
+    lagbox events        overheating, crashes and disk errors in the event log of Windows
+    lagbox help          everything else, such as output in JSON and other languages
 
-A small server with 1 GB of memory, on which a Node.js build ran out of it:
+Here a Node.js build runs out of memory on a small server with 1 GB:
 
-<img src="docs/demo/lagbox.svg" width="800" alt="Somebody types lagbox. After three seconds it answers: Your computer is out of memory. Node.js holds most of it. Later, when everything is fine again, lagbox back 10m says what had happened.">
+<img src="docs/demo/lagbox.svg" width="800" alt="Somebody types lagbox. After three seconds it answers: Your computer is out of memory. Node.js needs most of it. Later, when everything is fine again, lagbox back 10m says what had happened.">
 
-## Other tools
+## What it cannot see
 
-Task Manager, Process Explorer, htop and btop show what a computer is doing at this moment,
-in far more detail than lagbox. atop and sysstat keep a record as well. With all of them you
-need to know what to look for. lagbox is for everybody who does not, or who was not looking
-when it happened.
+- a slow website or a slow connection, except when data gets lost on the way
+- a program that is slow by itself while the computer has nothing to do
+- dropped frames in a game
+- on Linux and macOS: a window that does not respond
+- on macOS: which program of the system is busy, and power limits
+- in a container: anything outside of it
 
-## Busy is not the same as slow
+## How it decides
 
-A computer that compiles something is busy, and you may not notice it at all. So lagbox
-measures the lag itself. While the processor is full, it does a tiny piece of work twice a
-second and looks at how long that takes compared with an idle computer:
+A busy computer is not always a slow one. While the processor is full, lagbox does a piece of
+work that takes 10 milliseconds, twice a second, and measures how much longer it takes than
+usual. During a build with 14 busy threads on a processor with 16, that was 1.1 times as
+long, and nobody would have noticed. With 20 threads it was 6 times as long.
 
-| busy threads              | the same work takes |
-|---------------------------|--------------------:|
-| Windows, 14 on 16 threads |           1.1 times |
-| Windows, 16 on 16         |           2.1 times |
-| Windows, 20 on 16         |           6.3 times |
-| Linux, 4 on 4 threads     |           1.5 times |
-| Linux, 8 on 4             |           2.1 times |
+For memory, lagbox looks at whether programs have to stand still until something has come
+back from the disk. The amount of free memory alone can mislead: on a computer with 8 GB, a
+program that needed 10 GB brought everything to a halt while Windows still reported 13% of
+the memory as free.
 
-Below 1.8 it says that the difference is hardly noticeable.
-
-Memory works the same way. Nearly full is a warning. It is called the reason only when
-programs stand still because something has to come back from the disk first. And free is not
-the same as fine: on a rented computer with 8 GB, a program that wanted 10 brought everything
-to a halt while Windows still called 13% of the memory free. lagbox missed that at first, too.
+[docs/causes.md](docs/causes.md) lists every cause, how lagbox recognises it, and whether
+that has been tested.
 
 ## How well it works
 
-A computer is made slow on purpose, in random order, and lagbox has to name the cause and
-the program without being told. Some of the tests are traps: half of the cores at work,
-which is not a problem; a program that moves gigabytes through memory while another one
-fills the disk; two things going wrong at once.
+For a test, a script slows a computer down in random order, and lagbox has to name the cause
+and the program without being told. Some tests are traps. For example, half of the cores are
+at work, which is no problem, or one program moves gigabytes through memory while another one
+fills the disk.
 
-| | |
+| Computer | Right answers |
 |---|---|
-| Windows, a desktop computer in daily use | 9 of 9 |
-| Windows, a rented computer with 2 processors and 8 GB, with full memory | 6 of 6 |
-| Linux, 2 processors and a disk as slow as an old hard drive | 10 of 10 |
-| Linux, 4 processors and a cheap SSD | 10 of 10 |
-| Linux, no swap space | 10 of 10 |
-| macOS, a rented Mac with 14 GB, with full memory | 7 of 7 |
+| Windows 11 desktop computer in daily use | 9 of 9 |
+| Windows Server, 2 processors, 8 GB, including full memory | 6 of 6 |
+| Linux, 2 processors, a disk as slow as an old hard disk | 10 of 10 |
+| Linux, 4 processors, a cheap SSD | 10 of 10 |
+| Linux without swap space | 10 of 10 |
+| macOS, including full memory | 7 of 7 |
 
-The Linux ones are small virtual machines (`test/vm`), so that the memory can be filled until
-it really spills onto the disk. On Windows and macOS that happens on rented machines that are
-thrown away afterwards.
+These slowdowns were caused on purpose and are clear cases. Real ones can be less clear.
+Heat, power limits and weak chargers have only been tested with invented numbers so far,
+because that takes a hot laptop. The first versions of lagbox got 4 of 8 and 3 of 6 right,
+and every wrong answer has become a test.
 
-All other tests, also those of the window, have passed on Windows 11, on Windows 11 for ARM,
-on Windows Server 2022 and 2025, on Ubuntu and on macOS 26.
-
-The first versions got 4 of 8 and 3 of 6, and every wrong answer became a test. These are
-clear cases, though, made on purpose. Heat, weak batteries and real games are still to come.
-[docs/causes.md](docs/causes.md) says for each cause how lagbox recognises it and whether it
-has been tested.
+[GitHub runs the tests](https://github.com/alzmqp00/lagbox/actions/workflows/test.yml) on
+Windows, Ubuntu and macOS after every change, with the full output. The Linux machines come
+from `test/vm`, and `bash test/induce/run.sh` runs the tests on your own computer. It leaves
+out the one that fills the memory unless you name it.
 
 ## What it will not do
 
 - **Use the network.** It imports no networking package, and a test fails if somebody adds
   one.
-- **Change anything.** It closes nothing and deletes nothing except its own record. It does
-  not add itself to the startup programs either; it prints the commands instead.
+- **Change anything.** It closes no program and deletes nothing except its own record. It
+  does not add itself to the startup programs. It only explains how you can do that.
 - **Ask for administrator rights.**
-- **Remember private things.** The record holds program names and numbers. No command lines,
-  window titles or file names. It stays on your computer, and `lagbox forget` removes it.
+- **Remember private things.** The record holds program names and numbers, but no command
+  lines, window titles or file names. It stays on your computer.
 
-It is written in Go with the standard library only, so there is no other code to trust.
-[SECURITY.md](SECURITY.md) names the test or the code behind each of these points, and the
-limits.
+lagbox is written in Go and uses only its standard library, so there is no other code that
+you would have to trust. [SECURITY.md](SECURITY.md) names the code or the test behind each of
+these points.
 
-## What it cannot see
+## Questions
 
-- a slow website or a slow line, except when data gets lost
-- a program that is slow by itself while the computer is idle
-- dropped frames in a game
-- on Linux and macOS, a window that does not respond
-- on macOS, which program of the system is busy; it only sees that one is
-- on macOS, power limits; and heat only as far as the system reports it, which nobody has
-  tested on a hot Mac yet
+**Does it have to run all the time?** No. `lagbox` checks the computer in four seconds. Only
+to look back does it have to have been running at that time.
 
-It says so instead of guessing.
+**What happens when the computer sleeps or restarts?** The record continues in the same
+file. When you ask about a time that was not recorded, lagbox says so.
 
-## Install
+**Which versions does it run on?** Go 1.27 needs
+[Windows 10 or later, or macOS 13 or later](https://go.dev/wiki/MinimumRequirements).
+lagbox has been tried on Windows 11, also on ARM, on Windows Server 2022 and 2025, on Ubuntu,
+Debian 13 and macOS 26. Nobody has tried it on Windows 10 yet.
 
-Take the file for your system from the [releases](https://github.com/alzmqp00/lagbox/releases)
-and start it. In a terminal on Linux or macOS, for example on a Mac with an Apple processor:
+**How does it differ from other tools?** Task Manager, Resource Monitor, Process Explorer,
+htop and btop show what a computer is doing at this moment, in far more detail. atop and
+sysstat also keep a record. All of them expect you to know which number matters. lagbox is for
+people who do not know that, or who were not looking when it happened.
 
-    curl -LO https://github.com/alzmqp00/lagbox/releases/latest/download/lagbox-darwin-arm64
-    chmod +x lagbox-darwin-arm64
-    ./lagbox-darwin-arm64
+**It blames the wrong program.** Please
+[report it](https://github.com/alzmqp00/lagbox/issues/new?template=wrong-answer.yml). The form
+asks for the numbers that are needed to turn it into a test.
 
-[docs/verify.md](docs/verify.md) explains how to check a download. The files are not signed,
-so Windows may warn you the first time, and so may macOS when a browser downloaded the file.
+[CONTRIBUTING.md](CONTRIBUTING.md) explains the tests and how to add a cause.
 
-Or build it, which needs nothing but Go:
+## License
 
-    go install github.com/alzmqp00/lagbox/cmd/lagbox@latest
-
-If it blames the wrong program, please
-[tell me](https://github.com/alzmqp00/lagbox/issues/new?template=wrong-answer.yml). Those
-reports are the most useful thing you can send. [CONTRIBUTING.md](CONTRIBUTING.md) explains
-the tests and how to add a cause.
+[MIT](LICENSE)

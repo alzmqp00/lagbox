@@ -24,6 +24,22 @@ but nobody has caused it for a test yet: that would take a hot laptop or a dying
 | A device or its driver interrupts all the time | time for interrupts on the worst core | from the system |
 | The host of a virtual machine is busy | "steal" time (Linux) | from the system |
 
+### How much longer other work takes
+
+A computer that compiles something is busy, and its owner may not notice that at all. So
+while the processor is full, lagbox does a piece of work of 10 ms twice a second and compares
+how long it takes with an idle computer:
+
+| Busy threads | The same work takes |
+|---|--:|
+| Windows, 14 on a processor with 16 threads | 1.1 times as long |
+| Windows, 16 on 16 | 2.1 times |
+| Windows, 20 on 16 | 6.3 times |
+| Linux, 4 on 4 | 1.5 times |
+| Linux, 8 on 4 | 2.1 times |
+
+Below 1.8, lagbox says that the difference is hardly noticeable.
+
 ### Programs that nobody sees
 
 A compiler, an installer or a script starts programs that live for less than a second. Most
@@ -32,7 +48,8 @@ the list explains only half of it. lagbox knows how much time is missing, and ea
 finds some programs that have just begun and misses some that were there before. The missing
 time goes to those names, in proportion to how hard they worked.
 
-Windows can keep exact books for a group of programs, which was used to check this. While
+Windows can count the processor time of a group of programs exactly (a job object). That was
+used to check the estimate. While
 Go's standard library was compiled, about 60 programs per second, the group used 66.9
 seconds of processor time, and lagbox had written down 66.9. A first attempt, which looked
 only at the programs that had just begun, found 33 of 66.
@@ -100,6 +117,12 @@ but not used, nothing was slow at all: programs only fail when they ask for more
 | It is failing, worn out or read-only | its own health report (Windows) | from the system |
 | It is full | free space on the disk with the system | from the system |
 | A network drive is gone | a program that has not moved at all (Linux) | from the system |
+
+## Containers
+
+Inside a container, Linux still shows the processor and the memory of the whole computer. So
+lagbox reads the limits of the container (cgroup v2) and judges by those: a container that may
+use two of 64 cores is full when it uses two. This was tested with Docker.
 
 ## Graphics
 

@@ -13,6 +13,8 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with: { go-version-file: go.mod, cache: false }
       - run: bash check.sh
+      - run: CGO_ENABLED=1 go test -race ./cmd/... ./internal/... # two goroutines that touch the same thing
+        if: matrix.os == 'ubuntu-latest'
       - run: go run ./cmd/lagbox
       - if: runner.os == 'Linux'
         run: bash test/induce/loss.sh

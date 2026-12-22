@@ -273,8 +273,8 @@ func (l *live) rows(width int) (rows []row, chosen int, empty string) {
 		var all []diagnose.Episode
 		l.watcher.See(func(s *watch.State) { all = s.History.Episodes })
 		const when, lasting = 11, 9 // the record is a day long, so nobody needs the year
-		impact, program := 12, min(max(width/6, 12), 24)
-		event := width - 2 - when - lasting - program - impact - 8
+		impact, program := 12, min(max(width/5-2, 12), 24)
+		event := width - 2 - when - lasting - program - impact - 6
 		// What went wrong matters most. How bad it was can be seen by the colour of the sign,
 		// and the answer above the graph names the program.
 		const readable = 34

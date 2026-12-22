@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"sync"
 	"unicode"
 	"unicode/utf8"
 
@@ -37,8 +38,8 @@ type Language struct {
 }
 
 type rule struct {
-	english *regexp.Regexp
-	other   string // with $1 and so on; *1 is a name with its article, and @1 is a list of names
+	english func() *regexp.Regexp // made when it is needed: all languages together take 12 MB
+	other   string                // with $1 and so on; *1 is a name with its article, and @1 is a list of names
 }
 
 // languages are the translations. Every file of a language adds its own.
@@ -199,8 +200,9 @@ func (l Language) Words(english string) string {
 }
 
 func (r rule) apply(text string, l Language) string {
-	return r.english.ReplaceAllStringFunc(text, func(found string) string {
-		parts := r.english.FindStringSubmatch(found)
+	english := r.english()
+	return english.ReplaceAllStringFunc(text, func(found string) string {
+		parts := english.FindStringSubmatch(found)
 		out := r.other
 		for i := len(parts) - 1; i > 0; i-- {
 			out = strings.ReplaceAll(out, fmt.Sprintf("@%d", i), l.list(parts[i]))
@@ -242,7 +244,7 @@ func (l Language) list(text string) string {
 func rules(pairs ...string) []rule {
 	var out []rule
 	for i := 0; i < len(pairs); i += 2 {
-		out = append(out, rule{regexp.MustCompile(pairs[i]), pairs[i+1]})
+		out = append(out, rule{sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(pairs[i]) }), pairs[i+1]})
 	}
 	return out
 }
