@@ -7,6 +7,7 @@ import (
 
 	"github.com/alzmqp00/lagbox/internal/speak"
 	"github.com/alzmqp00/lagbox/internal/view"
+	"github.com/alzmqp00/lagbox/internal/watch"
 )
 
 func (a *app) control(class, caption string, style, extended uintptr, id int) uintptr {
@@ -185,9 +186,7 @@ func (a *app) name() {
 func (a *app) spanIndex() int {
 	chosen := a.settings.Minutes
 	if !slices.Contains(view.Spans, chosen) {
-		a.mu.Lock()
-		chosen = a.history.Span()
-		a.mu.Unlock()
+		a.watcher.See(func(s *watch.State) { chosen = s.History.Span() })
 	}
 	return slices.Index(view.Spans, chosen)
 }

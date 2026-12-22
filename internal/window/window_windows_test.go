@@ -15,6 +15,7 @@ import (
 
 	"github.com/alzmqp00/lagbox/internal/settings"
 	"github.com/alzmqp00/lagbox/internal/speak"
+	"github.com/alzmqp00/lagbox/internal/watch"
 )
 
 // ask is like call, but for the thread of the test.
@@ -49,9 +50,11 @@ func TestTheWindow(t *testing.T) {
 		if the == nil || the.window == 0 {
 			return false
 		}
-		the.mu.Lock()
-		defer the.mu.Unlock()
-		return len(the.history.Episodes) > 0
+		found := false
+		if w := the.watcher; w != nil {
+			w.See(func(s *watch.State) { found = len(s.History.Episodes) > 0 })
+		}
+		return found
 	}
 	for !ready() {
 		if time.Now().After(deadline) {

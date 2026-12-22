@@ -12,11 +12,11 @@ import (
 	"github.com/alzmqp00/lagbox/internal/diagnose"
 	"github.com/alzmqp00/lagbox/internal/look"
 	"github.com/alzmqp00/lagbox/internal/notes"
-	"github.com/alzmqp00/lagbox/internal/recorder"
 	"github.com/alzmqp00/lagbox/internal/sample"
 	"github.com/alzmqp00/lagbox/internal/settings"
 	"github.com/alzmqp00/lagbox/internal/speak"
 	"github.com/alzmqp00/lagbox/internal/view"
+	"github.com/alzmqp00/lagbox/internal/watch"
 )
 
 var className = "lagbox" // the tests use another one, because lagbox may be running
@@ -84,20 +84,18 @@ type app struct {
 	checked   time.Time
 	selection *diagnose.Episode // an episode of the past instead of the current state
 
-	mu       sync.Mutex // guards what follows; it comes from other goroutines
-	history  view.History
-	last     sample.Snapshot
-	notes    []notes.Note
-	news     news
-	recorded string // who records: "", "here" or "elsewhere"
+	watcher *watch.Watcher // measures and records all the time
 
-	clear chan chan error // asks the one who records to delete everything
+	mu    sync.Mutex // guards what follows; it comes from other goroutines
+	notes []notes.Note
+	news  news
 }
 
 // news is what has arrived since the window was painted.
 type news struct {
 	history, notes bool
 	verdicts       []diagnose.Verdict
+	last           sample.Snapshot // that belongs to the verdicts
 	failed         error
 }
 
@@ -115,7 +113,7 @@ func Run(folder, version string, hidden bool) error {
 		return nil
 	}
 
-	a := &app{folder: folder, version: version, settings: settings.Load(folder), hover: -1, clear: make(chan chan error)}
+	a := &app{folder: folder, version: version, settings: settings.Load(folder), hover: -1}
 	the = a
 	a.speak()
 	controls := struct{ size, which uint32 }{8, 1 | 4 | 8} // lists, status bars, tabs
@@ -141,6 +139,12 @@ func Run(folder, version string, hidden bool) error {
 	}
 	a.dpi = max(int(user("GetDpiForWindow", a.window)), 96)
 	user("SetWindowPos", a.window, 0, 0, 0, a.px(860), a.px(620), 0x2|0x4|0x10)
+	a.watcher = watch.Start(folder, func() {
+		a.mu.Lock()
+		a.news.history = true
+		a.mu.Unlock()
+		a.tell()
+	})
 	a.dress()
 	a.colour()
 	a.build()
@@ -154,9 +158,6 @@ func Run(folder, version string, hidden bool) error {
 		user("ShowWindow", a.window, show)
 	}
 
-	stop := make(chan struct{})
-	done := make(chan struct{})
-	go func() { a.watch(stop); close(done) }()
 	go a.readNotes()
 	a.startCheck()
 
@@ -170,8 +171,7 @@ func Run(folder, version string, hidden bool) error {
 			user("DispatchMessageW", ptr(&m))
 		}
 	}
-	close(stop)
-	<-done // the record has to be closed properly
+	a.watcher.Stop()
 	return nil
 }
 
@@ -186,84 +186,6 @@ func (a *app) speak() {
 }
 
 func (a *app) tr(english string) string { return a.text.Words(english) }
-
-const every = 5 * time.Second
-
-// watch measures all the time, and writes the record unless another lagbox does.
-func (a *app) watch(stop <-chan struct{}) {
-	var box *recorder.Writer
-	who := "elsewhere"
-	open := func() {
-		if b, err := recorder.Open(a.folder); err == nil {
-			// A full disk must not end the recording, it is a moment to remember.
-			box, who = b.InBackground(func(error) {}), "here"
-		} else if !errors.Is(err, recorder.ErrRecording) {
-			who = ""
-		}
-	}
-	open()
-	defer func() {
-		if box != nil {
-			box.Close()
-		}
-	}()
-	record, _ := recorder.Between(a.folder, time.Now().Add(-view.Kept), time.Now())
-	a.mu.Lock()
-	a.history.Load(record)
-	a.recorded, a.news.history = who, true
-	a.mu.Unlock()
-	record = nil
-	a.tell()
-
-	sample.StayInMemory()
-	r, err := sample.Open()
-	if err != nil {
-		a.mu.Lock()
-		a.news.failed = err
-		a.mu.Unlock()
-		a.tell()
-		return
-	}
-	defer r.Close()
-	tick := time.NewTicker(every)
-	defer tick.Stop()
-	for i := 1; ; i++ {
-		select {
-		case <-stop:
-			return
-		case answer := <-a.clear:
-			err := recorder.ErrRecording // by another one, which would go on writing
-			if box != nil {
-				err = box.Clear()
-			}
-			if err == nil {
-				a.mu.Lock()
-				a.history = view.History{}
-				a.mu.Unlock()
-			}
-			answer <- err
-			continue
-		case <-tick.C:
-		}
-		s, err := r.Read()
-		if err != nil {
-			continue
-		}
-		if box != nil {
-			box.Add(s)
-		} else if i%12 == 0 {
-			open()
-		}
-		a.mu.Lock()
-		a.history.Add(s)
-		if i%4 == 0 {
-			a.history.Examine()
-		}
-		a.last, a.recorded, a.news.history = s, who, true
-		a.mu.Unlock()
-		a.tell()
-	}
-}
 
 func (a *app) readNotes() {
 	found, _ := notes.Since(time.Now().Add(-90 * 24 * time.Hour))
@@ -285,7 +207,7 @@ func (a *app) startCheck() {
 		verdicts, last, err := look.Now(a.folder, 3)
 		a.mu.Lock()
 		if err == nil {
-			a.news.verdicts, a.last = verdicts, last
+			a.news.verdicts, a.news.last = verdicts, last
 		}
 		a.news.failed = err
 		a.mu.Unlock()
@@ -309,6 +231,7 @@ func (a *app) arrived() {
 		user("EnableWindow", a.check, 1)
 		if n.verdicts != nil {
 			a.current, a.checked = n.verdicts, time.Now()
+			a.watcher.See(func(s *watch.State) { s.Last = n.last })
 		}
 		a.layout()
 	}
@@ -421,13 +344,14 @@ func (a *app) say(s string, kind uintptr) uintptr {
 
 func (a *app) copy() {
 	when, v, _ := a.shown()
-	a.mu.Lock()
-	last := a.last
-	if a.selection != nil {
-		last = sample.Snapshot{}
-	}
-	s := a.text.Report(v, when, last, a.history.Episodes, a.version)
-	a.mu.Unlock()
+	var s string
+	a.watcher.See(func(now *watch.State) {
+		last := now.Last
+		if a.selection != nil {
+			last = sample.Snapshot{}
+		}
+		s = a.text.Report(v, when, last, now.History.Episodes, a.version)
+	})
 	u, err := syscall.UTF16FromString(s)
 	if err != nil || user("OpenClipboard", a.window) == 0 {
 		return
@@ -452,13 +376,7 @@ func (a *app) forget() {
 	if a.say(a.tr("Delete everything that has been recorded so far? This cannot be undone."), question) != yes {
 		return
 	}
-	answer := make(chan error, 1)
-	select {
-	case a.clear <- answer:
-	case <-time.After(3 * time.Second): // it has not started yet, or could not
-		return
-	}
-	if err := <-answer; err != nil {
+	if err := a.watcher.Clear(); err != nil {
 		a.say(a.tr("The record is in use by another lagbox. Close that one first."), 0x30)
 		return
 	}
@@ -473,14 +391,15 @@ func (a *app) pointed(x int32) *diagnose.Episode {
 	span := time.Duration(view.Spans[a.spanIndex()]) * time.Minute
 	at := to.Add(-span + time.Duration(float64(span)*float64(x-a.graph.left)/float64(max(a.graph.w(), 1))))
 	near := span / time.Duration(max(a.graph.w(), 1)) * time.Duration(a.px(4))
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	for i := range a.history.Episodes {
-		if e := a.history.Episodes[i]; !at.Before(e.From.Add(-near)) && !at.After(e.To.Add(near)) {
-			return &e
+	var found *diagnose.Episode
+	a.watcher.See(func(s *watch.State) {
+		for _, e := range s.History.Episodes {
+			if found == nil && !at.Before(e.From.Add(-near)) && !at.After(e.To.Add(near)) {
+				found = &e
+			}
 		}
-	}
-	return nil
+	})
+	return found
 }
 
 func inside(r rect, x, y int32) bool {

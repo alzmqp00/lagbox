@@ -8,6 +8,7 @@ import (
 
 	"github.com/alzmqp00/lagbox/internal/diagnose"
 	"github.com/alzmqp00/lagbox/internal/view"
+	"github.com/alzmqp00/lagbox/internal/watch"
 )
 
 const (
@@ -66,22 +67,23 @@ func (a *app) paintGraph(dc uintptr) {
 	g := a.graph
 	to := time.Now()
 	from := to.Add(-time.Duration(view.Spans[a.spanIndex()]) * time.Minute)
-	a.mu.Lock()
-	cols := view.Columns(a.history.Points, from, to, g.w())
-	episodes := a.history.Episodes
-	reading := view.Column{CPU: -1, Memory: -1, Disk: -1}
-	switch {
-	case a.hover >= 0 && a.hover < len(cols):
-		reading = cols[a.hover]
-	case a.selection != nil:
-		reading = a.history.Mean(a.selection.From, a.selection.To)
-	case len(a.history.Points) > 0:
-		if p := a.history.Points[len(a.history.Points)-1]; to.Sub(p.At) <= view.Hole {
-			reading = view.Column{CPU: p.CPU, Memory: p.Memory, Disk: p.Disk, Known: true}
+	var cols []view.Column
+	var episodes []diagnose.Episode
+	reading, young := view.Column{CPU: -1, Memory: -1, Disk: -1}, false
+	a.watcher.See(func(s *watch.State) {
+		h := &s.History
+		cols = view.Columns(h.Points, from, to, g.w())
+		episodes = h.Episodes
+		young = len(h.Points) < 12
+		switch {
+		case a.hover >= 0 && a.hover < len(cols):
+			reading = cols[a.hover]
+		case a.selection != nil:
+			reading = h.Mean(a.selection.From, a.selection.To)
+		default:
+			reading = h.Now(to)
 		}
-	}
-	young := len(a.history.Points) < 12
-	a.mu.Unlock()
+	})
 	place := func(t time.Time) int32 {
 		return g.left + int32(float64(g.w())*float64(t.Sub(from))/float64(to.Sub(from)))
 	}
@@ -298,18 +300,17 @@ func (a *app) layout() {
 }
 
 func (a *app) statusLine() {
-	a.mu.Lock()
-	who, points := a.recorded, a.history.Points
-	since := time.Time{}
-	if len(points) > 0 {
-		since = points[0].At
-	}
-	a.mu.Unlock()
+	who, since := watch.Nobody, time.Time{}
+	a.watcher.See(func(s *watch.State) {
+		if who = s.Who; len(s.History.Points) > 0 {
+			since = s.History.Points[0].At
+		}
+	})
 	left := a.tr("Not recording")
 	switch who {
-	case "here":
+	case watch.Here:
 		left = a.tr("Recording every 5 seconds. All data stays on this computer.")
-	case "elsewhere":
+	case watch.Elsewhere:
 		left = a.tr("Another lagbox is recording. All data stays on this computer.")
 	}
 	right := ""

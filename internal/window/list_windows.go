@@ -3,6 +3,7 @@ package window
 import (
 	"github.com/alzmqp00/lagbox/internal/diagnose"
 	"github.com/alzmqp00/lagbox/internal/view"
+	"github.com/alzmqp00/lagbox/internal/watch"
 )
 
 func (a *app) columns() {
@@ -56,10 +57,9 @@ func (a *app) fill() {
 		signs bool
 	}
 	var rows []row
-	a.mu.Lock()
 	switch a.page {
 	case pageEpisodes:
-		a.rows = append([]diagnose.Episode(nil), a.history.Episodes...)
+		a.watcher.See(func(s *watch.State) { a.rows = append([]diagnose.Episode(nil), s.History.Episodes...) })
 		for _, e := range a.rows {
 			rows = append(rows, row{a.text.Episode(e), view.DegreeOf(e.Verdict), true})
 		}
@@ -67,13 +67,18 @@ func (a *app) fill() {
 		var values [][]string
 		if a.selection != nil {
 			values = a.text.Facts(a.selection.Verdict)
-		} else if !a.last.Time.IsZero() {
-			values = a.text.Values(a.last)
+		} else {
+			a.watcher.See(func(s *watch.State) {
+				if !s.Last.Time.IsZero() {
+					values = a.text.Values(s.Last)
+				}
+			})
 		}
 		for _, v := range values {
 			rows = append(rows, row{cells: v})
 		}
 	case pageEvents:
+		a.mu.Lock()
 		for _, n := range a.notes {
 			sign := view.Noticeable
 			if n.Serious {
@@ -81,8 +86,8 @@ func (a *app) fill() {
 			}
 			rows = append(rows, row{a.text.Note(n), sign, true})
 		}
+		a.mu.Unlock()
 	}
-	a.mu.Unlock()
 
 	a.filling = true
 	defer func() { a.filling = false }()

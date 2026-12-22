@@ -176,6 +176,15 @@ func (h *History) Span() int {
 	return Spans[0]
 }
 
+// Now is the newest measurement, if it is not too old.
+func (h *History) Now(at time.Time) Column {
+	if n := len(h.Points); n > 0 && at.Sub(h.Points[n-1].At) <= Hole {
+		p := h.Points[n-1]
+		return Column{p.CPU, p.Memory, p.Disk, true}
+	}
+	return Column{CPU: -1, Memory: -1, Disk: -1}
+}
+
 // Mean is what was recorded between two moments.
 func (h *History) Mean(from, to time.Time) Column {
 	first := sort.Search(len(h.Points), func(i int) bool { return !h.Points[i].At.Before(from) })
