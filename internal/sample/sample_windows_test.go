@@ -54,7 +54,8 @@ func TestThreadsAreMeasuredOneByOne(t *testing.T) {
 	}
 	for _, p := range s.Programs {
 		if p.Name == display(filepath.Base(os.Args[0])) {
-			if p.CPU < 1.5 || p.Peak < 0.5 || p.Peak > 1.1 || p.Full < 2 || p.Full > 3 { // on a loaded computer one may get less
+			roomy := runtime.NumCPU() >= 4 // with fewer cores the three have to share them
+			if p.CPU < 1 || p.Peak < 0.3 || p.Peak > 1.1 || p.Full > 3 || roomy && p.Full < 2 {
 				t.Errorf("three busy threads were measured as %+v", p)
 			}
 			return

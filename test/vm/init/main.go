@@ -78,6 +78,9 @@ func main() {
 		}
 	}
 	fmt.Printf("%d of %d right\n", right, len(causes))
+	if right == len(causes) {
+		fmt.Println("all right")
+	}
 	time.Sleep(200 * time.Millisecond) // let the last line reach the screen
 }
 

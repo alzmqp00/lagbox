@@ -46,4 +46,5 @@ else
 fi
 docker run --rm --name lagbox-vm --network none --device /dev/kvm --cap-drop ALL --security-opt no-new-privileges \
   --memory $((memory + 700))m --memory-swap $((memory + 700))m --cpus "$processors" --pids-limit 200 \
-  -v "$here/$out:/in:ro" $image "$memory" "$processors" "$swap" "$operations" "$show $*" | clean | only
+  -v "$here/$out:/in:ro" $image "$memory" "$processors" "$swap" "$operations" "$show $*" | clean | only | tee $out/result.txt
+case "$1" in demo | *:*) ;; *) grep -q '^all right$' $out/result.txt ;; esac # a wrong answer is a failure
