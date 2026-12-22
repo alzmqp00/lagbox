@@ -9,6 +9,9 @@ import (
 	"github.com/alzmqp00/lagbox/internal/sample"
 )
 
+// Mean combines snapshots into the one that a verdict is about.
+func Mean(s []sample.Snapshot) sample.Snapshot { return average(s) }
+
 // average combines snapshots. Values that the system did not report stay unknown.
 func average(s []sample.Snapshot) sample.Snapshot {
 	out := s[len(s)-1]
@@ -36,7 +39,14 @@ func average(s []sample.Snapshot) sample.Snapshot {
 	out.DiskRead = mean(func(x sample.Snapshot) float64 { return x.DiskRead })
 	out.DiskWrite = mean(func(x sample.Snapshot) float64 { return x.DiskWrite })
 	out.DiskBusy = mean(func(x sample.Snapshot) float64 { return x.DiskBusy })
-	out.DiskDelay = time.Duration(mean(func(x sample.Snapshot) float64 { return float64(x.DiskDelay) }))
+	if out.DiskDelay = time.Duration(mean(func(x sample.Snapshot) float64 {
+		if x.DiskDelay == 0 { // nobody asked for anything, so nobody was served quickly either
+			return -1
+		}
+		return float64(x.DiskDelay)
+	})); out.DiskDelay < 0 && out.DiskBusy >= 0 {
+		out.DiskDelay = 0
+	}
 	out.Late = time.Duration(max(mean(func(x sample.Snapshot) float64 {
 		if x.Late == 0 {
 			return -1

@@ -39,8 +39,8 @@ Eight threads that moved data around in memory. The task manager showed a proces
 A large build. Each compiler ran for less than a second, so the task manager hardly showed
 any of them. lagbox works out how much time they used together:
 
-> **Go is using your whole processor.** It keeps 10 of 16 cores busy, and other programs
-> wait only briefly, so you may hardly notice it.
+> **Your processor is fully used, mostly by Go.** It keeps 10 of 16 cores busy, and other
+> programs wait only briefly, so you may hardly notice it.
 
 A computer that was not the problem:
 
@@ -79,7 +79,7 @@ enough. With Go 1.27 or later you can also build it yourself:
 
 [docs/verify.md](docs/verify.md) explains how to check that a download was built from this
 source. To remove lagbox, delete the file and the folder that `lagbox help` names in its
-last line.
+last line. If you have set it up to start at login, `lagbox startup` also says how to undo that.
 
 ## After the slowdown
 
@@ -92,7 +92,7 @@ lagbox shows one notification, which you can turn off. "Start at login" in the F
 explains how to run it every day.
 
 Recording takes less than 1% of one processor core and about 20 MB of memory, or 30 MB with
-the window. The record never grows beyond 20 MB.
+the window. A day of the record takes about 3 MB, and it never grows beyond 20 MB.
 
 ## In a terminal
 

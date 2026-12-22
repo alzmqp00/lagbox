@@ -38,6 +38,9 @@ func display(file string) string {
 	if known, ok := friendly[strings.ToLower(name)]; ok {
 		return known
 	}
+	if Antivirus(name) || PartOfSystem(name) { // it only calls itself like that
+		return `"` + name + `"`
+	}
 	if letters := []rune(name); len(letters) > longest {
 		return string(letters[:longest-1]) + "…"
 	}

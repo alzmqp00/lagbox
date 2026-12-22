@@ -72,6 +72,7 @@ func inPast(v Verdict) Verdict {
 		"battery is still draining", "battery was still draining",
 		"supply cannot deliver", "supply could not deliver",
 		"t slows down to protect", "t slowed down to protect",
+		"It is a hard disk", "It is a hard disk", // which it still is
 		"It is ", "It was ",
 		"A power-saving setting is limiting", "A power-saving setting was limiting",
 		"battery saver is on", "battery saver was on",
@@ -94,7 +95,7 @@ func inPast(v Verdict) Verdict {
 		"No program is the cause", "No program was the cause",
 		"Programs cannot save", "Programs could not save",
 		"the system cannot use", "the system could not use",
-		"web pages and videos are slow although this computer itself is fine", "web pages and videos were slow although this computer itself was fine",
+		"web pages and videos can be slow although this computer itself is fine", "web pages and videos could be slow although this computer itself was fine",
 		"It has made no progress", "It had made no progress",
 		"cannot even", "could not even",
 		" drivers hold ", " drivers held ",
@@ -110,6 +111,10 @@ func inPast(v Verdict) Verdict {
 		"a program that opens a file has to wait until its check is complete", "a program that opened a file had to wait until its check was complete",
 	)
 	v.Headline, v.Because = r.Replace(v.Headline), r.Replace(v.Because)
+	const waiting, close = "If you are waiting for ", ", let it finish. Otherwise, close it."
+	if name, ok := strings.CutPrefix(v.Advice, waiting); ok && strings.HasSuffix(name, close) { // it has finished
+		v.Advice = "If it happens again and you are not waiting for " + strings.TrimSuffix(name, close) + ", close it."
+	}
 	if !strings.HasPrefix(v.Advice, "If ") && !strings.HasPrefix(v.Advice, "No ") && !strings.HasPrefix(v.Advice, "Once ") {
 		v.Advice = "If it happens again, " + strings.ToLower(v.Advice[:1]) + v.Advice[1:]
 	}

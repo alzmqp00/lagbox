@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"io"
 	"os"
 	"regexp"
@@ -12,6 +13,7 @@ import (
 	"github.com/alzmqp00/lagbox/internal/recorder"
 	"github.com/alzmqp00/lagbox/internal/sample"
 	"github.com/alzmqp00/lagbox/internal/settings"
+	"github.com/alzmqp00/lagbox/internal/speak"
 )
 
 // The tests read English answers, on every computer.
@@ -145,7 +147,7 @@ func TestTimeSpans(t *testing.T) {
 func TestWhatWasNotRecorded(t *testing.T) {
 	now := time.Now()
 	at := func(ago time.Duration) sample.Snapshot { return sample.Snapshot{Time: now.Add(-ago)} }
-	if got := notRecorded([]sample.Snapshot{at(10 * time.Minute), at(9 * time.Minute), at(8 * time.Minute)}, now.Add(-11*time.Minute), now.Add(-7*time.Minute)); got != "" {
+	if got := notRecorded([]sample.Snapshot{at(10 * time.Minute), at(9 * time.Minute), at(8 * time.Minute)}, now.Add(-11*time.Minute), now.Add(-7*time.Minute)); len(got) != 0 {
 		t.Error(got)
 	}
 	var night []sample.Snapshot
@@ -155,7 +157,7 @@ func TestWhatWasNotRecorded(t *testing.T) {
 	for i := range 60 {
 		night = append(night, at(5*time.Minute-time.Duration(i)*5*time.Second))
 	}
-	got := notRecorded(night, now.Add(-9*time.Hour), now)
+	got := holes(notRecorded(night, now.Add(-9*time.Hour), now))
 	if want := hour(now.Add(-9*time.Hour + 295*time.Second)); !strings.HasPrefix(got, "Not recorded: "+want+"–") || strings.Contains(got, ",") {
 		t.Errorf("%q, want one hole from %s", got, want)
 	}
@@ -163,7 +165,124 @@ func TestWhatWasNotRecorded(t *testing.T) {
 	for i := range 9 {
 		scattered = append(scattered, at(time.Duration(9-i)*time.Hour))
 	}
-	if got := notRecorded(scattered, now.Add(-9*time.Hour), now); strings.Count(got, "–") != 5 || !strings.Contains(got, "…") {
+	if got := holes(notRecorded(scattered, now.Add(-9*time.Hour), now)); strings.Count(got, "–") != 5 || !strings.Contains(got, "…") {
 		t.Errorf("too long: %q", got)
+	}
+}
+
+// story writes a record that ends now, with a snapshot every five seconds.
+func story(t *testing.T, lasts time.Duration, change func(ago time.Duration, s *sample.Snapshot)) func(args ...string) string {
+	t.Helper()
+	folder := t.TempDir()
+	box, err := recorder.Open(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	for ago := lasts; ago >= 0; ago -= 5 * time.Second {
+		s := sample.Snapshot{Time: now.Add(-ago), Cores: 8, CPU: 0.1, Speed: 1, MemTotal: 16 << 30, MemFree: 8 << 30, DiskBusy: 0.01, DiskDelay: time.Millisecond, GPU: 0.01,
+			Late: time.Millisecond / 2, Worst: time.Millisecond, Programs: []sample.Program{{Name: "Editor", CPU: 0.5, Memory: 1 << 30}}}
+		change(ago, &s)
+		if err := box.Add(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	box.Close()
+	language, _ = speak.Choose("en")
+	return func(args ...string) string {
+		var out strings.Builder
+		span, _ := timeSpan(args[0])
+		if err := past(&out, folder, now.Add(-span), now, len(args) > 1); err != nil {
+			t.Fatal(err)
+		}
+		return out.String()
+	}
+}
+
+func full(s *sample.Snapshot, program string) {
+	s.CPU, s.Slower, s.Programs[0] = 1, 3, sample.Program{Name: program, CPU: 7.8, Peak: 1}
+}
+
+func TestASlowdownIsAsLongAsItWas(t *testing.T) {
+	back := story(t, 3*time.Hour, func(ago time.Duration, s *sample.Snapshot) {
+		if ago <= 2*time.Hour {
+			full(s, "Blender")
+		}
+	})
+	if got := back("10m"); !regexp.MustCompile(`Since .*\d\d:\d\d, for 2 hours so far`).MatchString(got) || !strings.Contains(got, "Blender is using your whole processor.") || !strings.Contains(got, "If you are waiting for Blender") {
+		t.Errorf("%s", got)
+	}
+}
+
+func TestLongAgoAndOver(t *testing.T) {
+	back := story(t, time.Hour, func(ago time.Duration, s *sample.Snapshot) {
+		if ago > 20*time.Minute && ago <= 25*time.Minute {
+			full(s, "Blender")
+		}
+	})
+	if got := back("22m"); !strings.Contains(got, ", for 5 minutes\n") || !strings.Contains(got, "Blender was using") || !strings.Contains(got, "If it happens again and you are not waiting for Blender, close it.") {
+		t.Errorf("%s", got)
+	}
+	if got := back("10m"); !strings.Contains(got, "Nothing was overloaded") {
+		t.Errorf("%s", got)
+	}
+}
+
+func TestTheOrderOfEvents(t *testing.T) {
+	back := story(t, 3*time.Hour, func(ago time.Duration, s *sample.Snapshot) {
+		switch minutes := int(ago.Minutes()); {
+		case minutes >= 60 && minutes < 150:
+			full(s, "Blender")
+		case minutes < 48 && minutes%4 == 0:
+			full(s, "FFmpeg")
+		}
+	})
+	got := back("3h")
+	lines := regexp.MustCompile(`(?m)^  ((?:\S+ )?\d\d:\d\d)   +(.+?)   (FFmpeg .+)$`).FindAllStringSubmatch(got, -1)
+	if !strings.Contains(got, ", for 1.5 hours\n") || !strings.Contains(got, "Blender was using") || len(lines) != 10 || !strings.Contains(got, "and 2 more") {
+		t.Errorf("%d lines in\n%s", len(lines), got)
+	}
+	for i := 1; i < len(lines); i++ {
+		if day := lines[i][1]; day < lines[i-1][1] && !strings.Contains(day, "00:") {
+			t.Errorf("not in the order of time:\n%s", got)
+		}
+	}
+}
+
+func TestADyingDiskIsNeverForgotten(t *testing.T) {
+	back := story(t, 10*time.Minute, func(_ time.Duration, s *sample.Snapshot) { s.Drive = &sample.Drive{Failing: "read-only"} })
+	if got := back("10m"); !strings.Contains(got, "Your disk reports") || !strings.Contains(got, "Back up") {
+		t.Errorf("%s", got)
+	}
+}
+
+func TestSecondsAreJudgedToo(t *testing.T) {
+	back := story(t, 5*time.Second, func(_ time.Duration, s *sample.Snapshot) { s.DiskBusy, s.DiskDelay = 1, 300*time.Millisecond })
+	if got := back("10s"); !strings.Contains(got, "Your disk is overloaded.") {
+		t.Errorf("%s", got)
+	}
+}
+
+func TestAnswersForOtherPrograms(t *testing.T) {
+	back := story(t, 10*time.Minute, func(ago time.Duration, s *sample.Snapshot) {
+		if ago < 5*time.Minute {
+			full(s, "Blender")
+		}
+	})
+	var got struct {
+		System      string
+		NotRecorded []struct{ From, To time.Time }
+		Episodes    []struct {
+			From     time.Time
+			Ongoing  bool
+			Verdict  struct{ Cause, Culprit string }
+			Measured struct{ CPU float64 }
+		}
+	}
+	if err := json.Unmarshal([]byte(back("1h", "json")), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.System != sample.System || len(got.NotRecorded) != 1 || len(got.Episodes) != 1 || !got.Episodes[0].Ongoing || got.Episodes[0].Verdict.Culprit != "Blender" || got.Episodes[0].Measured.CPU != 1 {
+		t.Errorf("%+v", got)
 	}
 }

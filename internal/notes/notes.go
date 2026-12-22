@@ -516,15 +516,15 @@ func device(e event) string {
 	return fmt.Sprintf("%04X:%04X", vendor, model)
 }
 
+var ending = regexp.MustCompile(`(?i)\.exe(_.*)?$`)
+
 // program keeps only the name of a program or driver, whatever the log has.
 func program(file string) string {
 	if i := strings.LastIndexAny(file, `\/`); i >= 0 {
 		file = file[i+1:]
 	}
 	// Windows writes "svchost.exe_name" for a service.
-	if i := strings.Index(strings.ToLower(file), ".exe"); i >= 0 {
-		file = file[:i]
-	}
+	file = ending.ReplaceAllString(file, "")
 	name := []rune(strings.TrimSpace(sample.Printable(file)))
 	return string(name[:min(len(name), longest)])
 }

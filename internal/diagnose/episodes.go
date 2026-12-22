@@ -1,6 +1,7 @@
 package diagnose
 
 import (
+	"math"
 	"slices"
 	"sort"
 	"time"
@@ -8,79 +9,160 @@ import (
 	"github.com/alzmqp00/lagbox/internal/sample"
 )
 
-// Episode is a stretch of time in which one thing was wrong.
+// Episode is a stretch of time in which one thing was wrong. Several can overlap.
 type Episode struct {
-	From    time.Time `json:"from"`
-	To      time.Time `json:"to"`
-	Verdict Verdict   `json:"verdict"`
+	From     time.Time        `json:"from"`
+	To       time.Time        `json:"to"`
+	Ongoing  bool             `json:"ongoing,omitempty"` // it had not ended when the record did
+	Verdict  Verdict          `json:"verdict"`           // in the past tense
+	Measured *sample.Snapshot `json:"measured"`          // the numbers of its worst moment
+
+	present Verdict       // the same while it goes on
+	turns   bool          // several programs took turns, so the verdict is about the whole
+	longest time.Duration // of those turns
+	worst   [2]int        // the snapshots of its worst moment
 }
+
+// Present is the verdict for somebody who asks while it is still going on.
+func (e Episode) Present() Verdict { return e.present }
+
+// Is tells whether two episodes are the same one, also when it has gone on meanwhile. Two
+// different ones can begin at the same moment.
+func (e Episode) Is(other *Episode) bool {
+	return other != nil && e.From.Equal(other.From) && e.present.family() == other.present.family()
+}
+
+func (e Episode) lasts() time.Duration { return e.To.Sub(e.From) }
 
 const (
 	window = 20 * time.Second // shorter hiccups are not worth a sentence
 	gap    = 30 * time.Second // the computer slept or nobody was recording
+	turn   = 3 * time.Minute  // programs that are the busiest for less than this may be taking turns
 )
 
-// Episodes looks through a record and returns what went wrong, the worst first.
+// Episodes looks through a record and returns what went wrong, the most important first.
 func Episodes(s []sample.Snapshot, system string) []Episode {
-	var out []Episode
+	hole := func(i int) bool { return i == 0 || s[i].Time.Sub(s[i-1].Time) > gap } // before i
+	var all []Episode
 	start := 0
 	for i := range s {
-		if i > 0 && s[i].Time.Sub(s[i-1].Time) > gap {
+		if hole(i) {
 			start = i
 		}
 		for s[i].Time.Sub(s[start].Time) > window {
 			start++
 		}
-		if s[i].Time.Sub(s[start].Time) < window/2 {
+		if s[i].Time.Sub(s[start].Time) < window/2 { // the first seconds alone say little
 			continue
 		}
-		v, ok := felt(Explain(s[start:i+1], system))
-		if !ok {
-			continue
-		}
-		if n := len(out) - 1; n >= 0 && out[n].Verdict.Cause == v.Cause && out[n].Verdict.Culprit == v.Culprit && s[start].Time.Sub(out[n].To) <= gap {
-			out[n].To = s[i].Time
-			if v.Weight > out[n].Verdict.Weight {
-				out[n].Verdict = v
+		for n, v := range serious(Explain(s[start:i+1], system)) {
+			if n > 0 && v.Mild {
+				continue // next to something worse, nobody notices this
 			}
-			continue
+			all = append(all, Episode{From: s[start].Time, To: s[i].Time, present: v, worst: [2]int{start, i + 1}})
 		}
-		out = append(out, Episode{s[start].Time, s[i].Time, v})
 	}
-	for i := range out {
-		tighten(&out[i], s, system)
+	all = Join(all)
+	for i := range all {
+		all[i].tighten(s, system)
+		all[i].Ongoing = s[len(s)-1].Time.Sub(all[i].To) < window/2
 	}
 	for i := range s {
 		// A moment has no neighbours to compare with, so look at each interval alone.
 		// The one after a sleep is left out: waking up takes a while.
-		if i == 0 || s[i].Time.Sub(s[i-1].Time) > gap {
+		if hole(i) {
 			continue
 		}
-		if v := stutter(average(s[i:i+1]), system); v != nil {
+		if m := average(s[i : i+1]); m.Worst >= standstill {
+			v := stutter(m, system)
+			if v == nil {
+				continue
+			}
 			v.Weight = weighMoment
-			out = append(out, Episode{s[i-1].Time, s[i].Time, *v})
+			all = append(all, Episode{From: s[i].Time.Add(-m.Worst), To: s[i].Time, present: *v, worst: [2]int{i, i + 1}})
 		}
 	}
-	for i := range out {
-		out[i].Verdict = inPast(out[i].Verdict)
+	for i := range all {
+		measured := average(s[all[i].worst[0]:all[i].worst[1]])
+		all[i].Verdict, all[i].Measured = inPast(all[i].present), &measured
 	}
-	sort.SliceStable(out, func(i, j int) bool {
-		if a, b := out[i].Verdict.Weight, out[j].Verdict.Weight; a != b {
-			return a > b
+	Rank(all)
+	return withoutEdges(all)
+}
+
+// serious leaves out what is only a hint.
+func serious(all []Verdict) []Verdict {
+	return slices.DeleteFunc(slices.Clone(all), func(v Verdict) bool { return v.hint() })
+}
+
+// family is what two verdicts have in common when only the program differs. One program that
+// fills the processor and many that do it together are the same trouble.
+func (v Verdict) family() Cause {
+	if v.Cause == Crowd {
+		return Program
+	}
+	return v.Cause
+}
+
+// Join puts episodes in the order of time, and makes one of those that belong together: the
+// same trouble with the same program, or programs that take turns. In a build, the compiler
+// and the linker are the busiest one after the other, but it is one hour of a full processor.
+func Join(all []Episode) []Episode {
+	// The same program first, because how long it kept going decides whether it took turns.
+	return join(join(all, false), true)
+}
+
+func join(all []Episode, turns bool) []Episode {
+	sort.SliceStable(all, func(i, j int) bool { return all[i].From.Before(all[j].From) })
+	var out []Episode
+next:
+	for _, e := range all {
+		for i := len(out) - 1; i >= 0; i-- {
+			o := &out[i]
+			if e.From.Sub(o.To) > gap || o.present.family() != e.present.family() {
+				continue
+			}
+			same := o.present.Cause == e.present.Cause && o.present.Culprit == e.present.Culprit
+			if !same && (!turns || min(o.part(), e.part()) >= turn) {
+				continue
+			}
+			if o.turns = o.turns || e.turns || !same; o.turns {
+				o.longest = max(o.part(), e.part())
+			}
+			if e.To.After(o.To) {
+				o.To = e.To
+			}
+			o.Ongoing = o.Ongoing || e.Ongoing
+			if e.present.Weight > o.present.Weight {
+				o.present, o.worst, o.Verdict, o.Measured = e.present, e.worst, e.Verdict, e.Measured
+			}
+			continue next
 		}
-		return out[i].To.Sub(out[i].From) > out[j].To.Sub(out[j].From) // the short one is the edge of the long one
-	})
-	return withoutEdges(out)
+		out = append(out, e)
+	}
+	return out
+}
+
+// part is how long the longest turn of an episode was, or all of it when there were none.
+func (e Episode) part() time.Duration {
+	if e.turns {
+		return e.longest
+	}
+	return e.lasts()
 }
 
 // tighten takes the good moments off both ends of an episode. It was found by looking at
 // twenty seconds at a time, so it begins too early and ends too late.
-func tighten(e *Episode, s []sample.Snapshot, system string) {
-	first, _ := slices.BinarySearchFunc(s, e.From, func(x sample.Snapshot, t time.Time) int { return x.Time.Compare(t) })
-	last, _ := slices.BinarySearchFunc(s, e.To, func(x sample.Snapshot, t time.Time) int { return x.Time.Compare(t) })
-	bad := func(i int) bool {
-		return slices.ContainsFunc(Explain(s[i:i+1], system), func(v Verdict) bool { return v.Cause == e.Verdict.Cause })
+func (e *Episode) tighten(s []sample.Snapshot, system string) {
+	place := func(at time.Time) int {
+		i, _ := slices.BinarySearchFunc(s, at, func(x sample.Snapshot, t time.Time) int { return x.Time.Compare(t) })
+		return i
 	}
+	first, last := place(e.From), place(e.To)
+	about := func(all []Verdict) int {
+		return slices.IndexFunc(all, func(v Verdict) bool { return v.family() == e.present.family() })
+	}
+	bad := func(i int) bool { return about(Explain(s[i:i+1], system)) >= 0 }
 	from, to := first, last
 	for from <= last && !bad(from) {
 		from++
@@ -95,6 +177,25 @@ func tighten(e *Episode, s []sample.Snapshot, system string) {
 	if from > 0 && s[from].Time.Sub(s[from-1].Time) <= gap { // what a snapshot says is about the time since the one before
 		e.From = s[from-1].Time
 	}
+	if e.turns { // the worst moment was that of one program, but the whole was not
+		all := Explain(s[from:to+1], system)
+		if i := about(all); i >= 0 {
+			all[i].Weight = max(all[i].Weight, e.present.Weight)
+			e.present, e.worst = all[i], [2]int{from, to + 1}
+		}
+	}
+}
+
+// matter is how much an episode matters. Something that lasts sixteen times as long counts
+// twice, so two hours of a full processor come before half a minute of a worse one, but not
+// before a minute in which nothing moved at all.
+func (e Episode) matter() float64 {
+	return e.present.Weight * (1 + math.Log2(max(e.lasts().Seconds()/30, 1))/4)
+}
+
+// Rank puts the most important episode first.
+func Rank(all []Episode) {
+	sort.SliceStable(all, func(i, j int) bool { return all[i].matter() > all[j].matter() })
 }
 
 // withoutEdges removes what is only the beginning or the end of something worse:
@@ -102,15 +203,10 @@ func tighten(e *Episode, s []sample.Snapshot, system string) {
 func withoutEdges(sorted []Episode) []Episode {
 	var out []Episode
 	for _, e := range sorted {
-		edge := false
-		for _, worse := range out {
-			if worse.Verdict.Cause == Frozen {
-				continue // a window that hangs does not explain anything else
-			}
-			if e.From.Before(worse.To.Add(window)) && e.To.After(worse.From.Add(-window)) && e.To.Sub(e.From) <= 2*window {
-				edge = true
-			}
-		}
+		edge := slices.ContainsFunc(out, func(worse Episode) bool {
+			return worse.present.Cause != Frozen && // a window that hangs does not explain anything else
+				e.From.Before(worse.To.Add(window)) && e.To.After(worse.From.Add(-window)) && e.lasts() <= 2*window
+		})
 		if !edge {
 			out = append(out, e)
 		}

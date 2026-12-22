@@ -109,6 +109,9 @@ func run(args []string, w io.Writer) error {
 		}
 		return mistake
 	}
+	if *asJSON { // for other programs, which expect the same words everywhere
+		language, _ = speak.Choose("en")
+	}
 	if help || len(words) > 0 && words[0] == "help" {
 		fmt.Fprintf(w, language.Usage(), folder)
 		return nil
@@ -132,7 +135,7 @@ func run(args []string, w io.Writer) error {
 	case "":
 		return now(w, folder, *seconds, *asJSON)
 	case "events":
-		return events(w, *asJSON)
+		return logged(w, *asJSON)
 	case "record":
 		stop := make(chan os.Signal, 1)
 		signal.Notify(stop, os.Interrupt)
@@ -156,7 +159,8 @@ func run(args []string, w io.Writer) error {
 	case "forget":
 		n, err := recorder.Forget(folder)
 		if err == recorder.ErrRecording {
-			return errors.New(language.Words("the recorder is running; stop it with Ctrl+C or close its window, then try again"))
+			how := map[string]string{"Linux": " (systemctl --user stop lagbox)", "macOS": " (launchctl bootout gui/$(id -u)/lagbox)"}[sample.System]
+			return errors.New(language.Words("the recorder is running; stop it with Ctrl+C or close its window, then try again") + how)
 		}
 		if err == nil && n == 0 {
 			fmt.Fprintln(w, language.Words("There was nothing to delete."))
@@ -285,89 +289,150 @@ func record(w io.Writer, folder string, stop <-chan os.Signal) error {
 	}
 }
 
+// report is what -json prints. Measured are the numbers that the verdicts are about, so that
+// somebody else can see what lagbox has seen.
+type report struct {
+	Version  string             `json:"version"`
+	System   string             `json:"system"`
+	Verdicts []diagnose.Verdict `json:"verdicts"`
+	Measured sample.Snapshot    `json:"measured"`
+}
+
+type pastReport struct {
+	Version     string             `json:"version"`
+	System      string             `json:"system"`
+	From        time.Time          `json:"from"`
+	To          time.Time          `json:"to"`
+	NotRecorded []span             `json:"notRecorded"` // of that nobody knows whether anything was slow
+	Episodes    []diagnose.Episode `json:"episodes"`
+}
+
+type span struct {
+	From time.Time `json:"from"`
+	To   time.Time `json:"to"`
+}
+
 func past(w io.Writer, folder string, from, to time.Time, asJSON bool) error {
-	seen, err := recorder.Between(folder, from, to)
+	now := time.Now()
+	if to.After(now) {
+		to = now
+	}
+	// A slowdown may have begun earlier and gone on after that time, so look at all of it.
+	all, err := recorder.Between(folder, now.Add(-2*view.Kept), now)
 	if err != nil {
 		return err
 	}
-	found := diagnose.Episodes(seen, sample.System)
+	seen := slices.DeleteFunc(slices.Clone(all), func(s sample.Snapshot) bool { return s.Time.Before(from) || s.Time.After(to) })
+	found := []diagnose.Episode{}
+	for _, e := range diagnose.Episodes(all, sample.System) {
+		if e.From.After(to) || !e.To.After(from) {
+			continue
+		}
+		if e.Ongoing = e.Ongoing && now.Sub(e.To) < 3*every; e.Ongoing {
+			e.Verdict = e.Present()
+		}
+		found = append(found, e)
+	}
 	missing := notRecorded(seen, from, to)
 	if asJSON {
-		if found == nil {
-			found = []diagnose.Episode{}
-		}
-		if missing != "" { // an empty list must not look like good news
-			fmt.Fprintln(os.Stderr, "lagbox:", missing)
-		}
-		return encode(w, found)
+		return encode(w, pastReport{version, sample.System, from, to, missing, found})
 	}
-	if missing != "" && len(seen) > 0 {
-		defer func() {
-			for _, line := range term.Wrap(missing, wide()) {
-				fmt.Fprintf(w, "  %s\n", faint(line))
-			}
-			fmt.Fprintln(w)
-		}()
-	}
-	if len(seen) == 0 {
+	if len(seen) == 0 && len(found) == 0 {
 		fmt.Fprint(w, language.Words("\n  There is no record of that time.\n\n  Keep `lagbox record` running to capture the next slowdown.\n\n"))
 		return nil
 	}
-	if len(found) == 0 {
-		hidden := language.Words("If something felt slow, the cause may have been the network, the graphics card or the program itself. These cannot be checked here.")
-		if seen[len(seen)-1].GPU > 0 {
-			hidden = language.Words("If something felt slow, the cause may have been the network or the program itself. These cannot be checked here.")
-		}
+	const little = 10 * time.Second
+	switch {
+	case len(found) > 0:
+		events(w, found)
+	case seen[len(seen)-1].Time.Sub(seen[0].Time) < little: // too short for an episode
+		print(w, diagnose.Explain(seen, sample.System))
+	default:
 		fmt.Fprintf(w, language.Words("\n  Nothing was overloaded between %s and %s.\n\n"), hour(seen[0].Time), hour(seen[len(seen)-1].Time))
-		for _, line := range term.Wrap(hidden, wide()) {
-			fmt.Fprintf(w, "  %s\n", line)
+		hidden := "If something felt slow, the cause may have been the network, the graphics card or the program itself. These cannot be checked here."
+		if seen[len(seen)-1].GPU > 0 {
+			hidden = "If something felt slow, the cause may have been the network or the program itself. These cannot be checked here."
 		}
-		fmt.Fprintln(w)
-		return nil
+		paragraph(w, language.Words(hidden))
 	}
-	worst := found[0]
-	fmt.Fprintf(w, language.Words("\n  %s, for %s\n"), hour(worst.From), lasting(worst.To.Sub(worst.From)))
-	print(w, []diagnose.Verdict{worst.Verdict})
-	others := found[1:min(len(found), 5)]
-	when := hour
-	if slices.ContainsFunc(others, func(e diagnose.Episode) bool { return !today(e.From) }) {
-		when = day // all of them, so that they stand in columns
+	if n := len(seen); n > 0 {
+		lasting := diagnose.Explain(seen[max(n-4, 0):], sample.System)
+		for _, v := range lasting { // nobody feels these, so they are no event, but they are worse than most
+			if v.Cause == diagnose.Failing || v.Cause == diagnose.NoRoom && v.Mild {
+				paragraph(w, language.Sentence(v.Headline)+" "+language.Sentence(v.Advice))
+			}
+		}
 	}
-	for _, e := range others {
-		fmt.Fprintf(w, "  %s   %s\n", when(e.From), language.Sentence(e.Verdict.Headline))
-	}
-	if len(found) > 1 {
-		fmt.Fprintln(w)
+	if len(missing) > 0 {
+		paragraph(w, faint(holes(missing)))
 	}
 	return nil
 }
 
-// notRecorded names the times of which nobody knows anything, because lagbox was not running
+// events prints the most important one in full, and the others in the order of time.
+func events(w io.Writer, found []diagnose.Episode) {
+	worst := found[0]
+	head := "\n  %s, for %s\n"
+	if worst.Ongoing {
+		head = "\n  Since %s, for %s so far\n"
+	}
+	fmt.Fprintf(w, language.Words(head), hour(worst.From), lasting(worst.To.Sub(worst.From)))
+	print(w, []diagnose.Verdict{worst.Verdict})
+	const most = 10
+	others := slices.Clone(found[1:min(len(found), 1+most)])
+	if len(others) == 0 {
+		return
+	}
+	slices.SortFunc(others, func(a, b diagnose.Episode) int { return a.From.Compare(b.From) })
+	when, wide := hour, 0
+	for _, e := range others {
+		if !today(e.From) {
+			when = day // all of them, so that they stand in columns
+		}
+		wide = max(wide, term.Width(lasting(e.To.Sub(e.From))))
+	}
+	for _, e := range others {
+		fmt.Fprintf(w, "  %s   %s   %s\n", when(e.From), term.PadLeft(lasting(e.To.Sub(e.From)), wide), language.Sentence(e.Verdict.Headline))
+	}
+	if more := len(found) - 1 - most; more > 0 {
+		fmt.Fprintf(w, "  "+language.Words("and %d more; lagbox live shows all of them")+"\n", more)
+	}
+	fmt.Fprintln(w)
+}
+
+func paragraph(w io.Writer, text string) {
+	for _, line := range term.Wrap(text, wide()) {
+		fmt.Fprintf(w, "  %s\n", line)
+	}
+	fmt.Fprintln(w)
+}
+
+// notRecorded returns the times of which nobody knows anything, because lagbox was not running
 // or the computer slept. Without them, "nothing was overloaded" would promise too much.
-func notRecorded(seen []sample.Snapshot, from, to time.Time) string {
+func notRecorded(seen []sample.Snapshot, from, to time.Time) []span {
 	const short = 2 * time.Minute // a restart is not worth a line
-	type hole struct{ from, to time.Time }
-	var holes []hole
+	missing := []span{}
 	last := from
 	for _, s := range append(slices.Clone(seen), sample.Snapshot{Time: to}) {
 		if s.Time.Sub(last) > short {
-			holes = append(holes, hole{last, s.Time})
+			missing = append(missing, span{last, s.Time})
 		}
 		last = s.Time
 	}
-	if len(holes) == 0 {
-		return ""
-	}
+	return missing
+}
+
+func holes(missing []span) string {
 	const most = 5
 	var texts []string
-	for _, h := range holes[max(len(holes)-most, 0):] {
-		end := hour(h.to)
-		if h.from.Local().Format(time.DateOnly) == h.to.Local().Format(time.DateOnly) {
-			end = h.to.Local().Format("15:04")
+	for _, h := range missing[max(len(missing)-most, 0):] {
+		end := hour(h.To)
+		if h.From.Local().Format(time.DateOnly) == h.To.Local().Format(time.DateOnly) {
+			end = h.To.Local().Format("15:04")
 		}
-		texts = append(texts, hour(h.from)+"–"+end)
+		texts = append(texts, hour(h.From)+"–"+end)
 	}
-	if len(holes) > most {
+	if len(missing) > most {
 		texts = append([]string{"…"}, texts...)
 	}
 	return fmt.Sprintf(language.Words("Not recorded: %s"), strings.Join(texts, ", "))
@@ -398,12 +463,14 @@ func wide() int {
 
 func lasting(d time.Duration) string {
 	switch {
+	case d < time.Second:
+		return fmt.Sprintf("%d ms", d.Milliseconds())
 	case d < 90*time.Second:
 		return fmt.Sprintf(language.Words("%.0f seconds"), d.Round(5*time.Second).Seconds())
 	case d < 90*time.Minute:
 		return fmt.Sprintf(language.Words("%.0f minutes"), d.Minutes())
 	default:
-		return fmt.Sprintf(language.Words("%.0f hours"), d.Hours())
+		return language.Numbers(strings.Replace(fmt.Sprintf(language.Words("%.1f hours"), d.Hours()), ".0", "", 1))
 	}
 }
 
@@ -415,17 +482,20 @@ func encode(w io.Writer, v any) error {
 
 const month = 30 * 24 * time.Hour
 
-// events tells what Windows wrote down about the health of this computer.
-func events(w io.Writer, asJSON bool) error {
+// logged tells what Windows wrote down about the health of this computer.
+func logged(w io.Writer, asJSON bool) error {
 	found, err := notes.Since(time.Now().Add(-3 * month))
-	if err != nil {
+	if err != nil && len(found) == 0 {
 		return err
+	}
+	if err != nil && !asJSON {
+		defer paragraph(w, faint(language.Words(view.NoNotes(true, true))))
 	}
 	if asJSON {
 		if found == nil {
 			found = []notes.Note{}
 		}
-		return encode(w, found)
+		return errors.Join(encode(w, found), err)
 	}
 	if len(found) == 0 {
 		fmt.Fprint(w, language.Words("\n  Windows has recorded no overheating, crashes or disk errors in the last three months.\n\n"))
@@ -476,7 +546,7 @@ func now(w io.Writer, folder string, seconds int, asJSON bool) error {
 	if styled && !asJSON {
 		fmt.Fprint(w, faint(fmt.Sprintf(language.Words("\n  Checking this computer for %d seconds"), seconds)))
 	}
-	verdicts, _, err := look.Now(folder, seconds)
+	verdicts, seen, err := look.Now(folder, seconds)
 	if err != nil {
 		return err
 	}
@@ -484,7 +554,7 @@ func now(w io.Writer, folder string, seconds int, asJSON bool) error {
 		fmt.Fprint(w, "\r\x1b[2K\x1b[1A") // the answer takes the place of that line
 	}
 	if asJSON {
-		return encode(w, verdicts)
+		return encode(w, report{version, sample.System, verdicts, diagnose.Mean(seen)})
 	}
 	print(w, verdicts)
 	select {

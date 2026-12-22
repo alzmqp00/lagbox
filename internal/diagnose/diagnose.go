@@ -119,6 +119,9 @@ func Explain(s []sample.Snapshot, system string) []Verdict {
 		}
 	}
 	for i := range out {
+		if rest, ok := strings.CutPrefix(out[i].Headline, "Your computer is working normally, but "); ok && i > 0 {
+			out[i].Headline = strings.ToUpper(rest[:1]) + rest[1:] // below something worse, it is not
+		}
 		whoStarted(&out[i], m)
 		if out[i].Facts == nil {
 			out[i].Facts = []Fact{} // an empty list in JSON, not null
@@ -453,6 +456,7 @@ func graphics(m sample.Snapshot, _ string) *Verdict {
 		Headline: "Your graphics card is fully used.",
 		Because:  "Everything on the screen has to pass through it. No single program could be identified as using most of it.",
 		Advice:   "Close windows that play video or show 3D content.",
+		Mild:     true,
 		Weight:   weighCard,
 		Facts:    []Fact{{"graphics card load", Percent(m.GPU), "under 90%"}},
 	}
@@ -472,6 +476,7 @@ func graphics(m sample.Snapshot, _ string) *Verdict {
 		}
 	}
 	if c := m.Card; c != nil && c.TooHot > 0 && c.Heat >= c.TooHot-2 {
+		v.Mild, v.Weight = false, weighHotCard
 		v.Headline = "Your graphics card is too hot and slows itself down."
 		v.Advice = "Clear the air vents and remove the dust."
 		v.Facts = append(v.Facts, Fact{"graphics card temperature", celsius(c.Heat), "under " + celsius(c.TooHot)})
@@ -541,6 +546,10 @@ func most(programs []sample.Program, by func(sample.Program) float64) *sample.Pr
 }
 
 func list(names []string) string {
+	names = slices.Clone(names)
+	for i, n := range names { // a translation takes the list apart again
+		names[i] = strings.ReplaceAll(strings.ReplaceAll(n, " and ", " & "), ", ", " ")
+	}
 	if len(names) < 2 {
 		return strings.Join(names, "")
 	}

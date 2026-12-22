@@ -118,6 +118,24 @@ func TestChoosingAnEvent(t *testing.T) {
 }
 
 // Found by a reviewer: in a terminal of the usual size the list said "Your computer was out...".
+func TestTheSmallestTerminal(t *testing.T) {
+	folder := t.TempDir()
+	if err := example.WriteDay(folder); err != nil {
+		t.Fatal(err)
+	}
+	l := start(t, folder)
+	l.press("down")
+	l.press("down")
+	l.press("down")
+	for _, tag := range speak.Languages() {
+		language, _ := speak.Choose(tag.Tag)
+		l.text = view.Text{Language: language}
+		if screen := l.frame(leastColumns, leastLines, time.Now()); strings.Count(strings.Join(screen, "\n"), "●") < 2 {
+			t.Errorf("%s:\n%s", tag.Tag, strings.Join(screen, "\n"))
+		}
+	}
+}
+
 func TestTheListCanBeReadInASmallTerminal(t *testing.T) {
 	folder := t.TempDir()
 	if err := example.WriteDay(folder); err != nil {

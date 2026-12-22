@@ -28,6 +28,14 @@ func cells(r rune) int {
 
 func wide(r rune) bool { return r >= 0x2e80 && r <= 0xffef || r >= 0x20000 }
 
+// breaks tells whether a line may end next to this letter, inside of a word. Korean has words
+// with spaces between them, although its letters are as wide.
+func breaks(r rune) bool { return wide(r) && !unicode.Is(unicode.Hangul, r) }
+
+// blank is a space at which a line may end. A no-break space is none, and French and German
+// have one in front of a colon or a percent sign.
+func blank(r rune) bool { return r == ' ' || r == '\t' || r == '\n' }
+
 // Wrap breaks a text into lines, between words or between Chinese characters.
 func Wrap(text string, limit int) []string {
 	var lines []string
@@ -50,10 +58,10 @@ func Wrap(text string, limit int) []string {
 		}
 		line, used = line+word, used+Width(word)
 	}
-	for _, word := range strings.Fields(text) {
+	for _, word := range strings.FieldsFunc(text, blank) {
 		space, narrow := true, ""
 		for _, r := range word {
-			if !wide(r) {
+			if !breaks(r) {
 				narrow += string(r)
 				continue
 			}

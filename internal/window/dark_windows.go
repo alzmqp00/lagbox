@@ -16,6 +16,7 @@ type colours struct {
 	lanes                         [3]lane
 	bands                         [4]uintptr // behind the lines, by degree
 	hot                           uintptr    // a menu below the mouse
+	hatched                       bool       // patterns instead of colours
 }
 
 type lane struct{ line, below uintptr }
@@ -51,7 +52,7 @@ func dark() colours {
 // that they have picked.
 func contrast() colours {
 	back, words, grey := user("GetSysColor", 5), user("GetSysColor", 8), user("GetSysColor", 17)
-	c := colours{back: back, words: words, grey: words, head: words, line: words, paper: back, empty: back, grid: grey, frame: words, hover: words, edge: words}
+	c := colours{back: back, words: words, grey: words, head: words, line: words, paper: back, empty: back, grid: grey, frame: words, hover: words, edge: words, hatched: true}
 	for i := range c.lanes {
 		c.lanes[i] = lane{words, back}
 	}

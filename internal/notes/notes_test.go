@@ -182,3 +182,13 @@ func TestNothingPrivateGetsOut(t *testing.T) {
 		t.Error("half a record was accepted")
 	}
 }
+
+func TestNamesOfPrograms(t *testing.T) {
+	for file, want := range map[string]string{
+		`C:\Windows\System32\svchost.exe_wuauserv`: "svchost", "ȺȺȺȺȺ.exe": "ȺȺȺȺȺ", "my.exercise.EXE": "my.exercise", "nvlddmkm": "nvlddmkm", ".exe": "", "": "",
+	} {
+		if got := program(file); got != want {
+			t.Errorf("%q: %q", file, got)
+		}
+	}
+}

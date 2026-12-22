@@ -8,6 +8,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"os"
@@ -212,12 +213,16 @@ func try(name string, show bool) bool {
 		c.Process.Kill()
 		c.Wait()
 	}
-	var verdicts []struct {
-		Cause, Culprit, Headline, Because string
-		Mild                              bool
-		Facts                             []struct{ Name, Value string }
+	var answer struct {
+		Verdicts []struct {
+			Cause, Culprit, Headline, Because string
+			Mild                              bool
+			Facts                             []struct{ Name, Value string }
+		}
 	}
-	if err != nil || json.Unmarshal(out, &verdicts) != nil || len(verdicts) == 0 {
+	err = errors.Join(err, json.Unmarshal(out, &answer))
+	verdicts := answer.Verdicts
+	if err != nil || len(verdicts) == 0 {
 		fmt.Printf("%-6s %-10s -> no answer: %v\n", "WRONG", name, err)
 		return false
 	}

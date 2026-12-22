@@ -26,3 +26,14 @@ func TestDisplay(t *testing.T) {
 		}
 	}
 }
+
+func TestNobodyIsTakenForWindows(t *testing.T) {
+	for file, want := range map[string]string{"Windows antivirus.exe": `"Windows antivirus"`, "Norton.exe": `"Norton"`, "Linux desktop": `"Linux desktop"`, "MsMpEng.exe": "Windows antivirus", "norton viewer.exe": "norton viewer"} {
+		if got := display(file); got != want {
+			t.Errorf("%s: %s", file, got)
+		}
+	}
+	if Antivirus(display("Windows antivirus.exe")) {
+		t.Error("protected because of its name")
+	}
+}

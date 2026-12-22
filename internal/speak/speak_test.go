@@ -308,3 +308,17 @@ func TestNamesWithAnArticle(t *testing.T) {
 		}
 	}
 }
+
+// Names that look like a part of a sentence. All of these came out wrong once.
+func TestStrangeNames(t *testing.T) {
+	german, _ := Choose("de")
+	for english, want := range map[string]string{
+		"a$1 is using a full processor core.":                                 "a$1 lastet einen Prozessorkern vollständig aus.",
+		"b*1@1 is using a full processor core.":                               "b*1@1 lastet einen Prozessorkern vollständig aus.",
+		"No single program is the cause. The largest user is Bang & Olufsen.": "Bang & Olufsen",
+	} {
+		if got := german.Sentence(english); !strings.Contains(got, want) {
+			t.Errorf("%q: %q", english, got)
+		}
+	}
+}

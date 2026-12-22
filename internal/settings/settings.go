@@ -29,6 +29,19 @@ func Load(folder string) Settings {
 	return s
 }
 
+// Change makes one choice and saves it. The rest is read again before, because another
+// lagbox may have made a choice meanwhile. Known is what holds when there is no file.
+func Change(folder string, known Settings, choice func(s *Settings)) (Settings, error) {
+	if b, err := os.ReadFile(filepath.Join(folder, name)); err == nil {
+		var s Settings
+		if json.Unmarshal(b, &s) == nil {
+			known = s
+		}
+	}
+	choice(&known)
+	return known, Save(folder, known)
+}
+
 // Save writes a new file before it replaces the old one, so that a full disk cannot
 // leave half a file.
 func Save(folder string, s Settings) error {

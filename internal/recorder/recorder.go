@@ -4,6 +4,7 @@ package recorder
 
 import (
 	"bufio"
+	"compress/gzip"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -20,10 +22,13 @@ import (
 )
 
 const (
-	partSize = 1 << 20 // one file; a new one is started when it is full
-	maxParts = 20      // so the whole record stays below about 20 MB
+	partSize = 1 << 20       // one file; when it is full, it is packed and a new one is started
+	maxSize  = 20 * partSize // of all files together. Packed, a day takes 2 to 4 MB
 	maxAge   = 24 * time.Hour
 	prefix   = "box-"
+	plain    = ".jsonl"
+	packed   = plain + ".gz"
+	halfway  = ".new" // at the end of a name while the file is being written
 	lockName = "lock"
 )
 
@@ -95,7 +100,7 @@ func (b *Box) resume(now time.Time) {
 	}
 	newest := parts[len(parts)-1]
 	from := started(newest)
-	if from.After(now) || now.Sub(from) > maxAge {
+	if from.After(now) || now.Sub(from) > maxAge || strings.HasSuffix(newest, packed) {
 		return
 	}
 	f, err := os.OpenFile(newest, os.O_RDWR|os.O_APPEND, 0o600)
@@ -122,7 +127,7 @@ func (b *Box) next(now time.Time) error {
 	if err := os.MkdirAll(b.dir, 0o700); err != nil { // somebody may have tidied up
 		return err
 	}
-	name := fmt.Sprintf("%s%020d.jsonl", prefix, now.UnixNano())
+	name := fmt.Sprintf("%s%020d%s", prefix, now.UnixNano(), plain)
 	f, err := os.OpenFile(filepath.Join(b.dir, name), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
 		return err
@@ -132,30 +137,76 @@ func (b *Box) next(now time.Time) error {
 	if err != nil {
 		return err
 	}
-	for _, p := range tooMuch(parts, f.Name(), now) {
+	for i, p := range parts {
+		if p != f.Name() && strings.HasSuffix(p, plain) && pack(p) == nil {
+			parts[i] = p + ".gz"
+		}
+	}
+	size := func(path string) int64 {
+		if info, err := os.Stat(path); err == nil {
+			return info.Size()
+		}
+		return 0
+	}
+	for _, p := range tooMuch(parts, size, f.Name(), now) {
 		os.Remove(p)
 	}
 	return nil
 }
 
+// pack makes a full file about ten times smaller. The old one is removed only when the new
+// one is complete, so a power failure leaves one of them, or both.
+func pack(path string) error {
+	text, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	fresh := path + ".gz" + halfway
+	f, err := os.OpenFile(fresh, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	z := gzip.NewWriter(f)
+	_, err = z.Write(text)
+	if err = errors.Join(err, z.Close(), f.Sync(), f.Close()); err == nil {
+		err = os.Rename(fresh, path+".gz")
+	}
+	if err != nil {
+		os.Remove(fresh)
+		return err
+	}
+	return os.Remove(path)
+}
+
 // tooMuch chooses the files that have to go, but never the one that is written to: when
 // the clock was set back, that one looks like the oldest. What comes from the future goes
 // first, because the clock was wrong when it was written.
-func tooMuch(parts []string, own string, now time.Time) []string {
+func tooMuch(parts []string, size func(path string) int64, own string, now time.Time) []string {
 	var out, future, past []string
+	total := int64(partSize) // what the open file will take
 	for i, p := range parts {
+		if p != own {
+			total += size(p)
+		}
 		switch {
 		case p == own:
 		case i+1 < len(parts) && now.Sub(started(parts[i+1])) > maxAge:
 			out = append(out, p)
+			total -= size(p)
 		case started(p).After(now):
 			future = append(future, p)
 		default:
 			past = append(past, p)
 		}
 	}
-	rest := append(future, past...)
-	return append(out, rest[:max(len(rest)+1-maxParts, 0)]...)
+	for _, p := range append(future, past...) {
+		if total <= maxSize {
+			break
+		}
+		out = append(out, p)
+		total -= size(p)
+	}
+	return out
 }
 
 // Clear deletes everything recorded so far and goes on with an empty record.
@@ -163,7 +214,7 @@ func (b *Box) Clear() error {
 	err := b.closeFile()
 	parts, failed := list(b.dir)
 	err = errors.Join(err, failed)
-	for _, p := range parts {
+	for _, p := range append(leftovers(b.dir), parts...) {
 		err = errors.Join(err, os.Remove(p))
 	}
 	return err
@@ -248,7 +299,14 @@ func Between(dir string, from, to time.Time) ([]sample.Snapshot, error) {
 		if err != nil {
 			return nil, err
 		}
-		lines := bufio.NewScanner(f)
+		var text io.Reader = f
+		if strings.HasSuffix(p, packed) {
+			if text, err = gzip.NewReader(f); err != nil { // damaged; the others are still good
+				f.Close()
+				continue
+			}
+		}
+		lines := bufio.NewScanner(text)
 		lines.Buffer(nil, partSize)
 		for lines.Scan() {
 			var s sample.Snapshot
@@ -299,7 +357,7 @@ func Forget(dir string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	for _, p := range parts {
+	for _, p := range append(leftovers(dir), parts...) {
 		if err := os.Remove(p); err != nil {
 			return 0, err
 		}
@@ -324,13 +382,25 @@ func list(dir string) ([]string, error) {
 		return nil, err
 	}
 	var parts []string
-	for _, e := range entries {
-		if e.Type().IsRegular() && strings.HasPrefix(e.Name(), prefix) && strings.HasSuffix(e.Name(), ".jsonl") {
-			parts = append(parts, filepath.Join(dir, e.Name()))
+	for _, e := range entries { // in the order of their names, so the plain one comes before the packed one
+		if name := e.Name(); e.Type().IsRegular() && strings.HasPrefix(name, prefix) && (strings.HasSuffix(name, plain) || strings.HasSuffix(name, packed)) {
+			path := filepath.Join(dir, name)
+			if n := len(parts); n > 0 && path == parts[n-1]+".gz" {
+				continue // the same again, because the power failed between two steps
+			}
+			parts = append(parts, path)
 		}
 	}
-	sort.Strings(parts)
 	return parts, nil
+}
+
+// leftovers are files that were never finished, and packed ones that exist twice.
+func leftovers(dir string) []string {
+	found, _ := filepath.Glob(filepath.Join(dir, prefix+"*"+plain+"*"))
+	parts, _ := list(dir)
+	return slices.DeleteFunc(found, func(p string) bool {
+		return slices.Contains(parts, p) || !strings.HasSuffix(p, packed) && !strings.HasSuffix(p, packed+halfway)
+	})
 }
 
 // Writer writes the record in the background. While memory is full, the disk is full of
@@ -355,10 +425,18 @@ func (b *Box) InBackground(report func(error)) *Writer {
 }
 
 func (w *Writer) run() {
+	// What the system keeps in memory is gone when somebody holds the power button, and that
+	// is just what people do when a computer does not respond any more.
+	const safe = 30 * time.Second
+	var synced time.Time
 	for {
 		select {
 		case s := <-w.queue:
-			w.report(w.box.Add(s))
+			err := w.box.Add(s)
+			if now := time.Now(); err == nil && now.Sub(synced) >= safe {
+				err, synced = w.box.file.Sync(), now
+			}
+			w.report(err)
 		case answer := <-w.clear:
 			for len(w.queue) > 0 { // these belong to what is to be forgotten
 				<-w.queue

@@ -67,6 +67,8 @@ func compareDisks(before, after map[int]diskCounters, s *Snapshot) int {
 		if requests := reads + writes; requests > 0 {
 			waited := (now.readTime - old.readTime) + (now.writeTime - old.writeTime)
 			s.DiskDelay = time.Duration(waited*100) / time.Duration(requests)
+		} else { // whoever waits has waited at least that long, and nothing has come back yet
+			s.DiskDelay = time.Duration(busy * passed * 100)
 		}
 		if writes > 0 {
 			s.WriteSize = float64(now.written-old.written) / float64(writes)

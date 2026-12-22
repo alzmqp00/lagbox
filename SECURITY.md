@@ -60,6 +60,8 @@ Only the record and the settings, both in one folder:
 | file | contents |
 |------|----------|
 | `box-*.jsonl` | the record: one line about every five seconds while lagbox records |
+| `box-*.jsonl.gz` | the older parts of the record, packed; `gunzip` makes them readable |
+| `box-*.jsonl.gz.new` | exists for a moment while a part is being packed |
 | `lock` | empty; it keeps a second recorder out |
 | `settings.json` | language, light or dark, and how the window behaves |
 | `settings.json.new` | exists for a moment while the settings are saved |
@@ -67,8 +69,9 @@ Only the record and the settings, both in one folder:
 The window and `lagbox live` record while they are open, and `lagbox record` does nothing
 else. A single `lagbox` check writes nothing to the record.
 
-**Size.** The record has at most 20 files of 1 MiB each (`maxParts` and `partSize` in
-`internal/recorder/recorder.go`, `TestNeverGrowsPastItsLimit`).
+**Size.** All files of the record together stay below 20 MiB (`maxSize` in
+`internal/recorder/recorder.go`, `TestNeverGrowsPastItsLimit`). A whole day usually takes 2 to
+4 MB.
 
 **Age.** A file is removed when everything in it is more than 24 hours old, but only at
 the moment a new file is started. So the oldest entries can be somewhat older than a
@@ -80,7 +83,7 @@ application data folder, which normally means you, the system account and
 administrators.
 
 **Deleting.** `lagbox forget`, or "Delete the record" in the window, removes the record.
-It removes only the files of a record, `box-*.jsonl` and `lock`
+It removes only the files of a record, `box-*.jsonl*` and `lock`
 (`TestForgetDeletesOnlyItsOwnFiles`), and leaves `settings.json`. Delete the folder to remove everything.
 
 Outside this folder, "Copy report" in the window puts a text on the clipboard. Windows

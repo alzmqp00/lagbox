@@ -58,7 +58,7 @@ func TestNeverGrowsPastItsLimit(t *testing.T) {
 		info, _ := os.Stat(p)
 		total += info.Size()
 	}
-	if len(parts) > maxParts || total > maxParts*partSize {
+	if total > maxSize {
 		t.Fatalf("%d files, %d bytes", len(parts), total)
 	}
 	last := at(79999).Time
@@ -358,25 +358,93 @@ func TestNothingFromAFileReachesTheTerminal(t *testing.T) {
 // A new battery on the mainboard, and the clock is two days early or two days late.
 func TestTheOpenFileIsNeverDeleted(t *testing.T) {
 	now := noon
-	name := func(at time.Time) string { return fmt.Sprintf("%s%020d.jsonl", prefix, at.UnixNano()) }
+	name := func(at time.Time) string { return fmt.Sprintf("%s%020d%s", prefix, at.UnixNano(), packed) }
+	size := func(string) int64 { return partSize }
 	var parts []string
 	own := name(now)
 	parts = append(parts, own)
-	for i := range maxParts + 3 { // all of them from the future
+	for i := range 23 { // all of them from the future
 		parts = append(parts, name(now.Add(48*time.Hour+time.Duration(i)*time.Hour)))
 	}
-	gone := tooMuch(parts, own, now)
+	gone := tooMuch(parts, size, own, now)
 	if len(gone) != 4 || slices.Contains(gone, own) || gone[0] != parts[1] {
 		t.Errorf("%q", gone)
 	}
 	recent := name(now.Add(-time.Hour))
 	parts = append([]string{recent}, parts...)
-	if gone := tooMuch(parts, own, now); len(gone) != 5 || slices.Contains(gone, recent) {
+	if gone := tooMuch(parts, size, own, now); len(gone) != 5 || slices.Contains(gone, recent) {
 		t.Errorf("deleted what was recorded an hour ago: %q", gone)
 	}
 	old, older := name(now.Add(-30*time.Hour)), name(now.Add(-40*time.Hour))
-	if gone := tooMuch([]string{older, old, recent, own}, own, now); len(gone) != 1 || gone[0] != older {
+	if gone := tooMuch([]string{older, old, recent, own}, size, own, now); len(gone) != 1 || gone[0] != older {
 		t.Errorf("%q", gone) // the end of old may be younger than a day
+	}
+}
+
+// Found by a reviewer: with many busy programs, only 16 hours were left of the 24.
+func TestADayOfABusyComputerFits(t *testing.T) {
+	dir := t.TempDir()
+	b, _ := Open(dir)
+	const day = 24 * 60 * 60 / 5
+	for i := range day + 500 {
+		s := at(i)
+		s.Programs = nil
+		for n := range 12 {
+			s.Programs = append(s.Programs, sample.Program{Name: fmt.Sprint("busy program ", n), Processes: 3 + i%5, CPU: 0.3 + float64((i*7+n*13)%100)/50, Peak: 0.5, Memory: 1<<30 + uint64(i%977)<<20, Read: float64((i*31+n)%9000) * 1e4, Requests: float64(1000 + i*17%5000), By: "Shell"})
+		}
+		if err := b.Add(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b.Close()
+	last := at(day + 499).Time
+	got, err := Between(dir, last.Add(-24*time.Hour), last)
+	parts, _ := list(dir)
+	total := int64(0)
+	for _, p := range parts {
+		info, _ := os.Stat(p)
+		total += info.Size()
+	}
+	if err != nil || len(got) != day+1 || total > maxSize {
+		t.Errorf("%d of %d snapshots, %d bytes in %d files, %v", len(got), day+1, total, len(parts), err)
+	}
+	t.Logf("%d KB in %d files", total>>10, len(parts))
+}
+
+// The power can fail between any two steps of packing.
+func TestPackingIsInterrupted(t *testing.T) {
+	dir := t.TempDir()
+	b, _ := Open(dir)
+	for i := range 40 {
+		b.Add(at(i))
+	}
+	b.Close()
+	parts, _ := list(dir)
+	text, _ := os.ReadFile(parts[0])
+	if err := pack(parts[0]); err != nil {
+		t.Fatal(err)
+	}
+	all := func(what string) {
+		t.Helper()
+		if got, err := Between(dir, noon.Add(-time.Hour), noon.Add(time.Hour)); err != nil || len(got) != 40 {
+			t.Errorf("%s: %d snapshots, %v", what, len(got), err)
+		}
+	}
+	all("packed")
+	os.WriteFile(parts[0], text, 0o600) // the old one was not removed yet
+	all("both")
+	os.WriteFile(parts[0]+".gz"+halfway, text[:50], 0o600) // and another one was never finished
+	all("both, and a half one")
+	os.WriteFile(parts[0]+".gz", []byte("damaged"), 0o600)
+	os.Remove(parts[0])
+	if got, err := Between(dir, noon.Add(-time.Hour), noon.Add(time.Hour)); err != nil || len(got) != 0 {
+		t.Errorf("damaged: %d snapshots, %v", len(got), err)
+	}
+	if n, err := Forget(dir); err != nil || n != 1 {
+		t.Error(n, err)
+	}
+	if left, _ := os.ReadDir(dir); len(left) != 0 {
+		t.Errorf("%d files are left", len(left))
 	}
 }
 

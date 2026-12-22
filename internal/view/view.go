@@ -4,6 +4,7 @@ package view
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -72,17 +73,12 @@ func (h *History) Examine() {
 	if n := len(h.tail); n > 0 && h.tail[n-1].Time.Sub(h.tail[0].Time) > 2*recent {
 		edge := h.tail[n-1].Time.Add(-recent)
 		i := sort.Search(n, func(i int) bool { return h.tail[i].Time.After(edge) })
-		h.settled = join(h.settled, diagnose.Episodes(h.tail[:i], sample.System))
+		h.settled = lately(diagnose.Join(append(h.settled, diagnose.Episodes(h.tail[:i], sample.System)...)), h.tail[n-1].Time)
 		h.tail = append([]sample.Snapshot(nil), h.tail[i:]...)
 	}
-	all := join(h.settled, diagnose.Episodes(h.tail, sample.System))
+	all := diagnose.Join(append(slices.Clone(h.settled), diagnose.Episodes(h.tail, sample.System)...))
 	if n := len(h.Points); n > 0 {
-		oldest := h.Points[n-1].At.Add(-Kept)
-		i := 0
-		for i < len(all) && all[i].To.Before(oldest) {
-			i++
-		}
-		all = all[i:]
+		all = lately(all, h.Points[n-1].At)
 	}
 	h.Episodes = h.Episodes[:0:0]
 	for i := len(all) - 1; i >= 0; i-- {
@@ -90,25 +86,20 @@ func (h *History) Examine() {
 	}
 }
 
-// join puts episodes in the order of time and makes one of two halves that were cut
-// apart by the edge of the tail.
-func join(a, b []diagnose.Episode) []diagnose.Episode {
-	all := append(append([]diagnose.Episode(nil), a...), b...)
-	sort.SliceStable(all, func(i, j int) bool { return all[i].From.Before(all[j].From) })
-	var out []diagnose.Episode
-	for _, e := range all {
-		if n := len(out) - 1; n >= 0 && out[n].Verdict.Cause == e.Verdict.Cause && out[n].Verdict.Culprit == e.Verdict.Culprit && e.From.Sub(out[n].To) <= Hole {
-			if e.To.After(out[n].To) {
-				out[n].To = e.To
-			}
-			if e.Verdict.Weight > out[n].Verdict.Weight {
-				out[n].Verdict = e.Verdict
-			}
-			continue
-		}
-		out = append(out, e)
+// lately leaves out what is older than the record.
+func lately(all []diagnose.Episode, now time.Time) []diagnose.Episode {
+	return slices.DeleteFunc(all, func(e diagnose.Episode) bool { return now.Sub(e.To) > Kept })
+}
+
+// NoNotes says why no records of the system are shown.
+func NoNotes(read, failed bool) string {
+	switch {
+	case !read:
+		return "Reading the event log of Windows..."
+	case failed:
+		return "The event log of Windows could not be read completely."
 	}
-	return out
+	return "Windows has recorded no overheating, crashes or disk errors in the last three months."
 }
 
 // Column is one vertical line of the graph: the mean of what was recorded in it.
@@ -233,8 +224,6 @@ func DegreeOf(v diagnose.Verdict) Degree {
 	switch v.Cause {
 	case diagnose.NoReason, diagnose.OneCore:
 		return Fine
-	case diagnose.Graphics: // a game that uses the whole card is healthy
-		return Slight
 	case diagnose.Memory, diagnose.Promised, diagnose.NoRoom, diagnose.Failing: // programs fail, or data is in danger
 		if !v.Mild {
 			return Severe

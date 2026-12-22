@@ -94,9 +94,11 @@ type app struct {
 
 	watcher *watch.Watcher // measures and records all the time
 
-	mu    sync.Mutex // guards what follows; it comes from other goroutines
-	notes []notes.Note
-	news  news
+	mu          sync.Mutex // guards what follows; it comes from other goroutines
+	notes       []notes.Note
+	notesRead   time.Time
+	notesFailed bool
+	news        news
 }
 
 // news is what has arrived since the window was painted.
@@ -118,6 +120,9 @@ func Run(folder, version string, hidden bool) error {
 	user("SetProcessDpiAwarenessContext", perMonitor)
 	if other := user("FindWindowW", ptr(wide(className)), 0); other != 0 {
 		if !hidden { // a start at login must not open a window
+			var process uint32
+			user("GetWindowThreadProcessId", other, ptr(&process))
+			user("AllowSetForegroundWindow", uintptr(process)) // otherwise it may open behind the others
 			user("PostMessageW", other, msgShow, 0, 0)
 		}
 		return nil
@@ -149,7 +154,7 @@ func Run(folder, version string, hidden bool) error {
 		return errors.New("Windows did not open the window")
 	}
 	a.dpi = max(int(user("GetDpiForWindow", a.window)), 96)
-	user("SetWindowPos", a.window, 0, 0, 0, a.px(860), a.px(620), 0x2|0x4|0x10)
+	a.place()
 	a.watcher = watch.Start(folder, func() {
 		a.mu.Lock()
 		a.news.history = true
@@ -159,7 +164,9 @@ func Run(folder, version string, hidden bool) error {
 	a.dress()
 	a.colour()
 	a.build()
-	a.tray(true)
+	if !a.tray(true) { // the taskbar may still be starting, just as we do
+		user("SetTimer", a.window, trayTimer, 3000, 0)
+	}
 	a.hidden = hidden && !a.settings.TaskbarOnly
 	if !a.hidden {
 		show := uintptr(1)
@@ -188,6 +195,31 @@ func Run(folder, version string, hidden bool) error {
 
 func (a *app) px(n int) int { return n * a.dpi / 96 }
 
+// room is the part of the screen that the taskbar leaves free.
+func (a *app) room() rect {
+	screen := struct {
+		size      uint32
+		all, free rect
+		flags     uint32
+	}{size: 40}
+	const nearest = 2
+	if user("GetMonitorInfoW", user("MonitorFromWindow", a.window, nearest), ptr(&screen)) == 0 {
+		return rect{0, 0, 1 << 14, 1 << 14}
+	}
+	return screen.free
+}
+
+// place gives the window its size, which a small screen with large letters may not have.
+func (a *app) place() {
+	room := a.room()
+	var r rect
+	user("GetWindowRect", a.window, ptr(&r))
+	w, h := min(int32(a.px(860)), int32(room.w())), min(int32(a.px(620)), int32(room.h()))
+	x, y := max(min(r.left, room.right-w), room.left), max(min(r.top, room.bottom-h), room.top)
+	const keepOrder, quietly = 0x4, 0x10
+	user("SetWindowPos", a.window, 0, uintptr(x), uintptr(y), uintptr(w), uintptr(h), keepOrder|quietly)
+}
+
 func (a *app) speak() {
 	l, err := speak.Choose(a.settings.Language)
 	if err != nil {
@@ -199,9 +231,9 @@ func (a *app) speak() {
 func (a *app) tr(english string) string { return a.text.Words(english) }
 
 func (a *app) readNotes() {
-	found, _ := notes.Since(time.Now().Add(-90 * 24 * time.Hour))
+	found, err := notes.Since(time.Now().Add(-90 * 24 * time.Hour))
 	a.mu.Lock()
-	a.notes, a.news.notes = found, true
+	a.notes, a.notesRead, a.notesFailed, a.news.notes = found, time.Now(), err != nil, true
 	a.mu.Unlock()
 	a.tell()
 }
@@ -211,11 +243,18 @@ func (a *app) startCheck() {
 		return
 	}
 	a.checking, a.selection = true, nil
+	if focus := user("GetFocus"); focus == a.check || focus == a.back {
+		user("SetFocus", a.list) // the first one is disabled, and the other one disappears
+	}
 	user("EnableWindow", a.check, 0)
 	a.fill()
 	a.layout()
 	go func() {
-		verdicts, last, err := look.Now(a.folder, 3)
+		verdicts, seen, err := look.Now(a.folder, 3)
+		var last sample.Snapshot
+		if err == nil {
+			last = seen[len(seen)-1]
+		}
 		a.mu.Lock()
 		if err == nil {
 			a.news.verdicts, a.news.last = verdicts, last
@@ -266,7 +305,7 @@ func (a *app) choose(e *diagnose.Episode) {
 		return
 	}
 	if e == nil && user("GetFocus") == a.back {
-		user("SetFocus", a.check) // the other button disappears
+		user("SetFocus", a.list) // the button disappears
 	}
 	a.selection = e
 	a.layout()
@@ -281,8 +320,10 @@ func (a *app) choose(e *diagnose.Episode) {
 }
 
 func (a *app) key(k uintptr) bool {
-	const f5, letterC, control, escape = 0x74, 0x43, 0x11, 0x1B
+	const f5, letterC, control, escape, droppedDown = 0x74, 0x43, 0x11, 0x1B, 0x157
 	switch {
+	case k == escape && user("SendMessageW", a.span, droppedDown, 0, 0) != 0:
+		return false // it closes the list first
 	case k == escape:
 		a.choose(nil)
 	case k == f5:
@@ -306,13 +347,9 @@ func (a *app) command(id int) {
 	case cmdExit:
 		user("DestroyWindow", a.window)
 	case cmdTray:
-		a.settings.TaskbarOnly = !a.settings.TaskbarOnly
-		a.save()
-		a.name()
+		a.change(func(s *settings.Settings) { s.TaskbarOnly = !a.settings.TaskbarOnly })
 	case cmdNotify:
-		a.settings.Quiet = !a.settings.Quiet
-		a.save()
-		a.name()
+		a.change(func(s *settings.Settings) { s.Quiet = !a.settings.Quiet })
 	case cmdLogin:
 		a.explainLogin()
 	case cmdSystemLanguage:
@@ -324,10 +361,8 @@ func (a *app) command(id int) {
 	case cmdBack:
 		a.choose(nil)
 	case cmdLookSystem, cmdLookLight, cmdLookDark:
-		a.settings.Look = map[int]string{cmdLookLight: "light", cmdLookDark: "dark"}[id]
-		a.save()
+		a.change(func(s *settings.Settings) { s.Look = map[int]string{cmdLookLight: "light", cmdLookDark: "dark"}[id] })
 		a.recolour()
-		a.name()
 	default:
 		if i := id - cmdSpan; i >= 0 && i < len(view.Spans) {
 			a.setSpan(i)
@@ -339,22 +374,24 @@ func (a *app) command(id int) {
 }
 
 func (a *app) setSpan(i int) {
-	a.settings.Minutes = view.Spans[i]
-	a.save()
-	a.name()
+	a.change(func(s *settings.Settings) { s.Minutes = view.Spans[i] })
 	a.repaint()
 }
 
 func (a *app) setLanguage(tag string) {
-	a.settings.Language = tag
-	a.save()
-	a.speak()
-	a.name()
-	a.layout()
+	a.change(func(s *settings.Settings) { s.Language = tag })
 }
 
-func (a *app) save() {
-	if err := settings.Save(a.folder, a.settings); err != nil {
+// change makes one choice, and shows the ones that were made elsewhere meanwhile as well.
+func (a *app) change(choice func(s *settings.Settings)) {
+	before := a.settings
+	var err error
+	if a.settings, err = settings.Change(a.folder, a.settings, choice); a.settings.Language != before.Language {
+		a.speak()
+		defer a.layout()
+	}
+	a.name()
+	if err != nil {
 		a.say(err.Error(), 0x30)
 	}
 }
@@ -421,7 +458,10 @@ func (a *app) pointed(x int32) *diagnose.Episode {
 	var found *diagnose.Episode
 	a.watcher.See(func(s *watch.State) {
 		for _, e := range s.History.Episodes {
-			if found == nil && !at.Before(e.From.Add(-near)) && !at.After(e.To.Add(near)) {
+			if at.Before(e.From.Add(-near)) || at.After(e.To.Add(near)) {
+				continue
+			}
+			if found == nil || e.Verdict.Weight > found.Verdict.Weight { // several can overlap
 				found = &e
 			}
 		}
@@ -455,6 +495,10 @@ func procedure(window uintptr, number uint32, w, l uintptr) uintptr {
 		if w != 1 { // not when it is minimised
 			a.layout()
 		}
+	case msgTimer:
+		if w == trayTimer && a.tray(true) {
+			user("KillTimer", window, trayTimer)
+		}
 	case msgActivate:
 		if focus := user("GetFocus"); w&0xFFFF == 0 && user("IsChild", window, focus) != 0 {
 			a.focus = focus // for the time when somebody comes back
@@ -467,7 +511,8 @@ func procedure(window uintptr, number uint32, w, l uintptr) uintptr {
 		user("SetFocus", a.focus)
 	case msgMinMax:
 		sizes := (*[5]position)(*(*unsafe.Pointer)(unsafe.Pointer(&l)))
-		sizes[3] = position{int32(a.px(640)), int32(a.px(520))}
+		room := a.room()
+		sizes[3] = position{min(int32(a.px(640)), int32(room.w())), min(int32(a.px(520)), int32(room.h()))}
 	case msgNewDPI:
 		a.dpi = int(w & 0xFFFF)
 		r := *(*rect)(*(*unsafe.Pointer)(unsafe.Pointer(&l)))
@@ -520,7 +565,9 @@ func procedure(window uintptr, number uint32, w, l uintptr) uintptr {
 			e := (*emptyList)(*(*unsafe.Pointer)(unsafe.Pointer(&l)))
 			s := a.tr("No slowdown has been recorded. Minimise the window to keep recording, and return after the next slowdown.")
 			if a.page == pageEvents {
-				s = a.tr("Windows has recorded no overheating, crashes or disk errors in the last three months.")
+				a.mu.Lock()
+				s = a.tr(view.NoNotes(!a.notesRead.IsZero(), a.notesFailed))
+				a.mu.Unlock()
 			}
 			u, _ := syscall.UTF16FromString(s)
 			copy(e.markup[:len(e.markup)-1], u)
@@ -528,6 +575,14 @@ func procedure(window uintptr, number uint32, w, l uintptr) uintptr {
 			return 1
 		case h.from == a.tabs && h.code == tabChanged:
 			a.page = int(user("SendMessageW", a.tabs, 0x130B, 0, 0))
+			if a.page == pageEvents {
+				a.mu.Lock()
+				old := !a.notesRead.IsZero() && time.Since(a.notesRead) > time.Minute
+				a.mu.Unlock()
+				if old { // something may have been added since
+					go a.readNotes()
+				}
+			}
 			a.filling = true
 			user("SendMessageW", a.list, 0x1009, 0, 0)
 			a.columns()

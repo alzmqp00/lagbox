@@ -69,22 +69,19 @@ func Since(from time.Time) ([]Note, error) {
 	end := time.Now().Add(patience)
 	var events []event
 	var failed error
-	read := 0
 	for _, q := range queries {
 		xpath := fmt.Sprintf("*[System[(%s) and TimeCreated[timediff(@SystemTime) <= %d]]]", q.which, age)
 		found, err := query(q.log, xpath, end)
 		if err != nil {
 			failed = err
-			continue
 		}
-		read++
 		events = append(events, found...)
 	}
-	// One log that cannot be read should not hide what the others say.
-	if read == 0 {
-		return nil, fmt.Errorf("reading the event log: %w", failed)
+	// One log that cannot be read should not hide what the others say, but it has to be told.
+	if failed != nil {
+		failed = fmt.Errorf("reading the event log: %w", failed)
 	}
-	return summarize(events), nil
+	return summarize(events), failed
 }
 
 // query reads the records that match, newest first. It only reads.
@@ -107,7 +104,10 @@ func query(log, xpath string, end time.Time) ([]event, error) {
 	var events []event
 	var handles [64]uintptr
 	buffer := make([]uint16, 8192)
-	for seen := 0; seen < most && time.Now().Before(end); {
+	for seen := 0; seen < most; {
+		if !time.Now().Before(end) {
+			return events, errors.New("it takes too long")
+		}
 		var n uint32
 		ok, _, err := evtNext.Call(results, uintptr(len(handles)), uintptr(unsafe.Pointer(&handles[0])), 1000, 0, uintptr(unsafe.Pointer(&n)))
 		if ok == 0 {

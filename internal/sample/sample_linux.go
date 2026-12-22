@@ -459,6 +459,8 @@ func busiestDisk(before, after map[string]diskTimes, elapsed float64) (string, f
 			disk, busy, delay = name, share, 0
 			if n := now.requests - old.requests; n > 0 {
 				delay = time.Duration(float64(now.waited-old.waited) / float64(n) * float64(time.Millisecond))
+			} else { // whoever waits has waited at least that long, and nothing has come back yet
+				delay = time.Duration(share * elapsed * float64(time.Second))
 			}
 		}
 	}

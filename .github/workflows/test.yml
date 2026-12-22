@@ -21,7 +21,10 @@ jobs:
       - if: runner.os == 'macOS' # Spotlight reads everything that a build writes, and takes most of the processor for it
         run: sudo mdutil -a -i off > /dev/null; bash test/induce/run.sh 1 cpu brief onecore disk half none memory
       - if: runner.os == 'Windows'
-        run: bash test/induce/run.sh 1 cpu brief onecore hang ports memory promise # its disk is busy by itself
+        run: | # its disk is busy by itself, and an update in the background takes one of its two processors
+          for name in wuauserv UsoSvc WSearch; do sc.exe config $name start= disabled; sc.exe stop $name; done > /dev/null || true
+          taskkill.exe //F //IM TiWorker.exe > /dev/null 2>&1 || true
+          bash test/induce/run.sh 1 cpu brief onecore hang ports memory promise
   blind:
     runs-on: ubuntu-latest
     timeout-minutes: 15

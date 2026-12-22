@@ -27,3 +27,19 @@ func TestSettings(t *testing.T) {
 		t.Errorf("a damaged file: %+v", got)
 	}
 }
+
+// Somebody chooses German in the terminal while the window is open.
+func TestTwoAtOnce(t *testing.T) {
+	folder := t.TempDir()
+	window := Settings{Minutes: 60}
+	if err := Save(folder, Settings{Minutes: 60, Language: "de"}); err != nil {
+		t.Fatal(err)
+	}
+	window, err := Change(folder, window, func(s *Settings) { s.Quiet = true })
+	if err != nil || window != (Settings{Minutes: 60, Language: "de", Quiet: true}) || Load(folder) != window {
+		t.Errorf("%+v, %v", window, err)
+	}
+	if got, _ := Change(t.TempDir(), window, func(s *Settings) { s.Minutes = 10 }); got.Language != "de" || got.Minutes != 10 {
+		t.Errorf("without a file: %+v", got)
+	}
+}

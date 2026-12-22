@@ -85,6 +85,10 @@ func (l *live) frame(columns, lines int, now time.Time) []string {
 			add("  " + line)
 		}
 	}
+	// The list has to stay visible: at least its title and three lines, below the smallest graph.
+	if most := lines - 2 - heightOf(1) - 1 - 4; len(out) > most {
+		out = append(out[:most-1], left+"  \u2026")
+	}
 	for len(out) < 6 { // so that the rest does not jump
 		out = append(out, "")
 	}
@@ -171,7 +175,7 @@ func (l *live) graph(width, high int, now time.Time) []string {
 		e := episodes[i]
 		for x := max(place(e.From), 0); x <= min(place(e.To), across-1); x++ {
 			marks[x] = max(view.DegreeOf(e.Verdict), view.Slight)
-			chosen[x] = l.chosen != nil && e.From.Equal(l.chosen.From)
+			chosen[x] = e.Is(l.chosen)
 		}
 	}
 	line := strings.Repeat(" ", labels)
@@ -286,7 +290,7 @@ func (l *live) rows(width int) (rows []row, chosen int, empty string) {
 		}
 		for i, e := range all {
 			c := l.text.Episode(e)
-			if l.chosen != nil && e.From.Equal(l.chosen.From) {
+			if e.Is(l.chosen) {
 				chosen = i
 			}
 			text := sign + " " + c[0][5:5+when] + term.PadLeft(c[1], lasting) + "  " + term.Pad(term.Cut(c[2], event), event)
@@ -330,7 +334,7 @@ func (l *live) rows(width int) (rows []row, chosen int, empty string) {
 				}
 			}
 		}
-		empty = l.text.Words("Windows has recorded no overheating, crashes or disk errors in the last three months.")
+		empty = l.text.Words(view.NoNotes(!l.notesRead.IsZero(), l.notesFailed))
 	}
 	return rows, chosen, empty
 }

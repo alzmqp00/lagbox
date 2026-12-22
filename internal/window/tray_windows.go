@@ -8,6 +8,8 @@ import (
 	"github.com/alzmqp00/lagbox/internal/view"
 )
 
+const trayTimer = 1
+
 func (a *app) show() {
 	a.hidden = false
 	user("ShowWindow", a.window, 9)
@@ -15,7 +17,7 @@ func (a *app) show() {
 }
 
 // tray puts the icon next to the clock, or brings it up to date.
-func (a *app) tray(add bool) {
+func (a *app) tray(add bool) bool {
 	n := notifyIcon{window: a.window, id: 1, flags: 1 | 2 | 4, reply: msgTray}
 	n.size = uint32(unsafe.Sizeof(n))
 	call(comctl32, "LoadIconWithScaleDown", call(kernel32, "GetModuleHandleW", 0), 1, a.px(16), a.px(16), ptr(&n.icon))
@@ -28,7 +30,7 @@ func (a *app) tray(add bool) {
 	if add {
 		what = 0
 	}
-	call(shell32, "Shell_NotifyIconW", what, ptr(&n))
+	return call(shell32, "Shell_NotifyIconW", what, ptr(&n)) != 0
 }
 
 // tellAboutTray says once where the window has gone.
@@ -36,8 +38,7 @@ func (a *app) tellAboutTray() {
 	if a.settings.KnowsTray {
 		return
 	}
-	a.settings.KnowsTray = true
-	settings.Save(a.folder, a.settings) // not worth a message when it fails
+	a.settings, _ = settings.Change(a.folder, a.settings, func(s *settings.Settings) { s.KnowsTray = true }) // not worth a message when it fails
 	a.balloon(a.tr("lagbox is still recording"), a.tr("Click this icon to open the window again."), balloonInfo)
 }
 

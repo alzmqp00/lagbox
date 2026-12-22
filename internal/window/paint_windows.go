@@ -39,6 +39,23 @@ func fillRect(dc uintptr, r rect, colour uintptr) {
 	gdi("DeleteObject", brush)
 }
 
+// fillBand marks a slow moment. People who need a high contrast have only one colour for it,
+// so there the pattern says how bad it was.
+func (a *app) fillBand(dc uintptr, r rect, d view.Degree) {
+	if style, ok := map[view.Degree]uintptr{view.Noticeable: 5, view.Slight: 3}[d]; ok && a.colours.hatched { // crossed, or in one direction
+		hatch(dc, r, style, a.colours.bands[d], a.colours.paper)
+		return
+	}
+	fillRect(dc, r, a.colours.bands[d])
+}
+
+func hatch(dc uintptr, r rect, style, colour, below uintptr) {
+	brush := gdi("CreateHatchBrush", style, colour)
+	gdi("SetBkColor", dc, below)
+	user("FillRect", dc, ptr(&r), brush)
+	gdi("DeleteObject", brush)
+}
+
 func outline(dc uintptr, r rect, colour uintptr) {
 	brush := gdi("CreateSolidBrush", colour)
 	user("FrameRect", dc, ptr(&r), brush)
@@ -103,6 +120,9 @@ func (a *app) paintGraph(dc uintptr) {
 		lane := a.colours.lanes[i]
 		r := rect{g.left, g.top + int32(i)*(high+gap), g.right, g.top + int32(i)*(high+gap) + high}
 		fillRect(dc, r, a.colours.empty) // where nobody recorded
+		if a.colours.hatched {
+			hatch(dc, r, 2, a.colours.grid, a.colours.empty)
+		}
 		value := func(c view.Column) float32 { return []float32{c.CPU, c.Memory, c.Disk}[i] }
 		top := func(v float32) int32 { return r.bottom - 1 - int32(math.Round(float64(v)*float64(high-2))) }
 		start := -1
@@ -128,7 +148,7 @@ func (a *app) paintGraph(dc uintptr) {
 			if band.right <= g.left {
 				continue
 			}
-			fillRect(dc, band, a.colours.bands[max(view.DegreeOf(e.Verdict), view.Slight)])
+			a.fillBand(dc, band, max(view.DegreeOf(e.Verdict), view.Slight))
 		}
 		drop = pen(a.colours.grid)
 		line(g.left, r.top+high/2, g.right, r.top+high/2)
@@ -224,7 +244,7 @@ func (a *app) paintLegend(dc uintptr) {
 		x -= w + int32(a.px(5)) + box
 		middleOf := (row.top + row.bottom - box) / 2
 		square := rect{x, middleOf, x + box, middleOf + box}
-		fillRect(dc, square, a.colours.bands[d])
+		a.fillBand(dc, square, d)
 		edge := gdi("CreateSolidBrush", a.colours.edge)
 		user("FrameRect", dc, ptr(&square), edge)
 		gdi("DeleteObject", edge)

@@ -49,16 +49,31 @@ func Run(folder string, text view.Text, colour bool) error {
 		}
 		l.checking, l.chosen = true, nil
 		go func() {
-			verdicts, last, err := look.Now(folder, 3)
+			verdicts, seen, err := look.Now(folder, 3)
+			var last sample.Snapshot
+			if err == nil {
+				last = seen[len(seen)-1]
+			}
 			checked <- result{verdicts, last, err}
 		}()
 	}
 	check()
-	noted := make(chan []notes.Note, 1)
-	go func() {
-		found, _ := notes.Since(time.Now().Add(-90 * 24 * time.Hour))
-		noted <- found
-	}()
+	type log struct {
+		notes  []notes.Note
+		failed bool
+	}
+	noted, asked := make(chan log, 1), false
+	ask := func() {
+		if asked || time.Since(l.notesRead) < time.Minute {
+			return
+		}
+		asked = true
+		go func() {
+			found, err := notes.Since(time.Now().Add(-90 * 24 * time.Hour))
+			noted <- log{found, err != nil}
+		}()
+	}
+	ask()
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(stop)
@@ -79,6 +94,9 @@ func Run(folder string, text view.Text, colour bool) error {
 			case examine:
 				check()
 			}
+			if l.page == windowsEvents {
+				ask() // something may have been added since
+			}
 		case <-news:
 		case r := <-checked:
 			l.checking, l.failed = false, r.failed
@@ -86,7 +104,8 @@ func Run(folder string, text view.Text, colour bool) error {
 				l.current, l.checked = r.verdicts, time.Now()
 				l.watcher.See(func(s *watch.State) { s.Last = r.last })
 			}
-		case l.notes = <-noted:
+		case n := <-noted:
+			asked, l.notes, l.notesRead, l.notesFailed = false, n.notes, time.Now(), n.failed
 		case <-size.C:
 			if c, n := screen.Size(); c != columns || n != lines {
 				columns, lines = c, n
@@ -111,16 +130,18 @@ type live struct {
 	watcher        *watch.Watcher
 	colour, blocks bool
 
-	page     int
-	period   int               // index of view.Spans, plus one; 0 lets it choose
-	chosen   *diagnose.Episode // an event of the past instead of the current state
-	first    int               // the first line of the page that is shown
-	room     int               // how many lines of the page were shown last time
-	current  []diagnose.Verdict
-	checked  time.Time
-	checking bool
-	failed   error // why there is no answer yet
-	notes    []notes.Note
+	page        int
+	period      int               // index of view.Spans, plus one; 0 lets it choose
+	chosen      *diagnose.Episode // an event of the past instead of the current state
+	first       int               // the first line of the page that is shown
+	room        int               // how many lines of the page were shown last time
+	current     []diagnose.Verdict
+	checked     time.Time
+	checking    bool
+	failed      error // why there is no answer yet
+	notes       []notes.Note
+	notesRead   time.Time
+	notesFailed bool
 }
 
 // what a key asks for beyond a change of the picture.
@@ -181,7 +202,7 @@ func (l *live) move(by int) {
 		}
 		at := -1
 		for i := range all {
-			if l.chosen != nil && all[i].From.Equal(l.chosen.From) {
+			if all[i].Is(l.chosen) {
 				at = i
 			}
 		}

@@ -56,3 +56,15 @@ func TestKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestWhereALineMayEnd(t *testing.T) {
+	for _, line := range Wrap("Le processeur tourne à 97\u00a0% de sa vitesse\u00a0: fermez le programme", 13) {
+		if strings.HasPrefix(line, "%") || strings.HasPrefix(line, ":") || strings.ContainsRune(line, '\u00a0') != (strings.Contains(line, "97") || strings.Contains(line, "vitesse")) {
+			t.Errorf("%q", line)
+		}
+	}
+	korean := "이 컴퓨터의 메모리가 부족합니다. 프로그램을 닫으세요."
+	if got := strings.Join(Wrap(korean, 14), " "); got != korean {
+		t.Errorf("a word was split: %q", got)
+	}
+}

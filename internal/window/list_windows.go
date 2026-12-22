@@ -124,7 +124,7 @@ func (a *app) mark() {
 	const selected = 2 | 1
 	for i, e := range a.rows {
 		on := uint32(0)
-		if a.selection != nil && e.From.Equal(a.selection.From) {
+		if e.Is(a.selection) {
 			on = selected
 		}
 		item := listItem{stateMask: selected, state: on}

@@ -203,12 +203,11 @@ func (r rule) apply(text string, l Language) string {
 	english := r.english()
 	return english.ReplaceAllStringFunc(text, func(found string) string {
 		parts := english.FindStringSubmatch(found)
-		out := r.other
+		var put []string // all in one go, because a name can contain a dollar sign as well
 		for i := len(parts) - 1; i > 0; i-- {
-			out = strings.ReplaceAll(out, fmt.Sprintf("@%d", i), l.list(parts[i]))
-			out = strings.ReplaceAll(out, fmt.Sprintf("*%d", i), l.called(parts[i]))
-			out = strings.ReplaceAll(out, fmt.Sprintf("$%d", i), l.Name(parts[i]))
+			put = append(put, fmt.Sprintf("@%d", i), l.list(parts[i]), fmt.Sprintf("*%d", i), l.called(parts[i]), fmt.Sprintf("$%d", i), l.Name(parts[i]))
 		}
+		out := strings.NewReplacer(put...).Replace(r.other)
 		if strings.HasPrefix(r.other, "*") && l.called(parts[1]) != l.Name(parts[1]) { // it begins with an article
 			first, size := utf8.DecodeRuneInString(out)
 			out = string(unicode.ToUpper(first)) + out[size:]

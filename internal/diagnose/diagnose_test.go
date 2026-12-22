@@ -187,7 +187,7 @@ func slow(p sample.Power) func(*sample.Snapshot) {
 
 func TestThePastIsToldInThePast(t *testing.T) {
 	present := regexp.MustCompile(`\b(is|are|holds|wants|has|keeps|gets|get|need|needs|takes|looks|appears|have|waits|cannot|can|runs|answers|responds|limits)\b`)
-	allowed := strings.NewReplacer("which is many times slower", "", "A computer does this to protect itself from heat or to save its battery", "", "you may hardly have noticed", "", "many computers save energy then", "", "This happens with network drives that are disconnected and with disks that are failing", "", "That is typical of an SSD whose fast part is full", "", "a hard disk with moving parts, which manages", "", "which the card reaches many times slower", "", "that this virtual machine runs on", "")
+	allowed := strings.NewReplacer("It is a hard disk with moving parts, which manages", "", "which is many times slower", "", "A computer does this to protect itself from heat or to save its battery", "", "you may hardly have noticed", "", "many computers save energy then", "", "This happens with network drives that are disconnected and with disks that are failing", "", "That is typical of an SSD whose fast part is full", "", "a hard disk with moving parts, which manages", "", "which the card reaches many times slower", "", "that this virtual machine runs on", "")
 	for _, change := range []func(*sample.Snapshot){
 		func(s *sample.Snapshot) { s.MemFree, s.PageIns, s.Programs[0].Memory = gb/4, 2500, 10*gb },
 		func(s *sample.Snapshot) { s.MemFree, s.PageIns, s.Programs = gb/4, 2500, nil },
@@ -714,5 +714,100 @@ func TestEpisodesBeginAndEndWhereTheyDo(t *testing.T) {
 	got := Episodes(s, "Windows")
 	if len(got) != 1 || !got[0].From.Equal(s[19].Time) || !got[0].To.Equal(s[28].Time) {
 		t.Errorf("%+v", got)
+	}
+}
+
+// These came from a reviewer who tried to make the record say something false.
+func TestTwoThingsAtOnce(t *testing.T) {
+	s := record(5, func(_ int, s *sample.Snapshot) {
+		s.CPU, s.Programs[0].CPU, s.Slower = 1, 0.9*float64(s.Cores), 3
+		s.Sent, s.Resent = 200, 0.3
+	})
+	got := Episodes(s, "Windows")
+	if len(got) != 2 || got[0].Verdict.Cause != Program || got[1].Verdict.Cause != Network {
+		t.Errorf("%+v", got)
+	}
+}
+
+func TestOneBuildIsOneEvent(t *testing.T) {
+	s := record(60, func(m int, s *sample.Snapshot) {
+		s.CPU, s.Slower = 1, 3
+		s.Programs[0].Name, s.Programs[0].CPU, s.Programs[1].Name, s.Programs[1].CPU = "MSVC", 0.9*float64(s.Cores), "MSBuild", 0.05*float64(s.Cores)
+		if m%2 == 1 {
+			s.Programs[0].CPU, s.Programs[1].CPU = s.Programs[1].CPU, s.Programs[0].CPU
+		}
+	})
+	got := Episodes(s, "Windows")
+	if len(got) != 1 || got[0].Verdict.Cause != Crowd || got[0].lasts() < 59*time.Minute || !strings.Contains(got[0].Verdict.Because, "MSBuild") || !strings.Contains(got[0].Verdict.Because, "MSVC") {
+		t.Errorf("%+v", got)
+	}
+}
+
+func TestOneProgramAfterTheOther(t *testing.T) {
+	s := record(40, func(m int, s *sample.Snapshot) {
+		s.CPU, s.Slower, s.Programs[0].CPU = 1, 3, 0.9*float64(s.Cores)
+		if s.Programs[0].Name = "Blender"; m >= 20 {
+			s.Programs[0].Name = "FFmpeg"
+		}
+	})
+	if got := Episodes(s, "Windows"); len(got) != 2 || got[0].Verdict.Culprit == got[1].Verdict.Culprit || got[0].Verdict.Culprit == "" {
+		t.Errorf("%+v", got)
+	}
+}
+
+func TestHoursComeBeforeSeconds(t *testing.T) {
+	s := record(130, func(m int, s *sample.Snapshot) {
+		if m < 120 {
+			s.CPU, s.Slower, s.Programs[0].CPU, s.Programs[1].CPU = 1, 2, 0.4*float64(s.Cores), 0.4*float64(s.Cores)
+		} else if m == 125 {
+			s.CPU, s.Slower, s.Programs[0].CPU = 1, 2, float64(s.Cores)
+		}
+	})
+	if got := Episodes(s, "Windows"); len(got) != 2 || got[0].Verdict.Cause != Crowd || got[1].Verdict.Cause != Program || got[1].Ongoing {
+		t.Errorf("%+v", got)
+	}
+}
+
+func TestStillGoingOn(t *testing.T) {
+	s := record(10, func(m int, s *sample.Snapshot) {
+		if m >= 5 {
+			s.DiskBusy, s.DiskDelay = 1, 80*time.Millisecond
+		}
+	})
+	got := Episodes(s, "Windows")
+	if len(got) != 1 || !got[0].Ongoing || got[0].Present().Headline != "Your disk is overloaded." || got[0].Verdict.Headline != "Your disk was overloaded." || got[0].Measured == nil || got[0].Measured.DiskBusy != 1 {
+		t.Errorf("%+v", got)
+	}
+}
+
+func TestAHotCardIsNotAHint(t *testing.T) {
+	hot := func(s *sample.Snapshot) { s.GPU, s.Card = 0.99, &sample.Card{Heat: 95, TooHot: 95} }
+	if got := Episodes(record(3, func(_ int, s *sample.Snapshot) { hot(s) }), "Windows"); len(got) != 1 || !strings.Contains(got[0].Verdict.Headline, "too hot") {
+		t.Errorf("%+v", got)
+	}
+}
+
+func TestADiskThatDoesNotAnswer(t *testing.T) {
+	s := with(func(s *sample.Snapshot) { s.DiskBusy, s.DiskDelay = 0.95, 0 })
+	for i := range s[1:] {
+		s[i+1].DiskDelay = 5 * time.Second
+	}
+	if v := Explain(s, "Windows")[0]; v.Cause != Disk || v.Mild {
+		t.Errorf("%+v", v)
+	}
+}
+
+func TestBelowSomethingWorseItIsNotNormal(t *testing.T) {
+	all := Explain(with(func(s *sample.Snapshot) {
+		s.DiskBusy, s.DiskDelay, s.Programs[1].Peak, s.Programs[1].CPU = 1, 800*time.Millisecond, 1, 1
+	}), "Windows")
+	if len(all) != 2 || all[1].Headline != "Code is using a full processor core." {
+		t.Errorf("%+v", all)
+	}
+}
+
+func TestNamesInAList(t *testing.T) {
+	if got := list([]string{"Command and Conquer", "a, b", "Edge"}); got != "Command & Conquer, a b and Edge" {
+		t.Error(got)
 	}
 }

@@ -20,6 +20,7 @@ const (
 	weighDisk      = 1.0 // to 2, by the time that a request takes
 	weighFrozen    = 1.0
 	weighTraffic   = 0.95
+	weighHotCard   = 0.92
 	weighCardSpace = 0.9
 	weighMoment    = 0.8 // a standstill in the record, where nothing else is said about it
 	weighCard      = 0.7 // a game that uses the whole card is healthy

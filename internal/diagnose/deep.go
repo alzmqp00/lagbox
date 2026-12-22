@@ -2,7 +2,6 @@ package diagnose
 
 import (
 	"fmt"
-	"slices"
 
 	"github.com/alzmqp00/lagbox/internal/sample"
 )
@@ -40,6 +39,7 @@ const (
 	stolen         = 0.1
 	muchStolen     = 0.25
 	lostPackets    = 0.05
+	fewPackets     = 50    // per second; one bad connection among a few says nothing about the network
 	manyPorts      = 0.8   // Docker and virtual machines keep some for themselves, so not all of them can be used
 	muchTraffic    = 10000 // packets per second; a remote desktop with moving pictures sent as many
 )
@@ -47,9 +47,9 @@ const (
 // hints are true, but nobody feels them as a lag, or they are not about one moment.
 func (v Verdict) hint() bool {
 	switch v.Cause {
-	case NoReason, OneCore, Graphics, Stutter, Failing:
+	case NoReason, OneCore, Stutter, Failing:
 		return true
-	case Memory, Promised, NoRoom, Scanning:
+	case Memory, Promised, NoRoom, Scanning, Graphics:
 		return v.Mild
 	}
 	return false
@@ -352,13 +352,13 @@ func ports(m sample.Snapshot, _ string) *Verdict {
 }
 
 func network(m sample.Snapshot, _ string) *Verdict {
-	if m.Sent < 20 || m.Resent < lostPackets {
+	if m.Sent < fewPackets || m.Resent < lostPackets {
 		return nil
 	}
 	return &Verdict{
 		Cause:    Network,
 		Headline: "Your network is losing data.",
-		Because:  fmt.Sprintf("%.0f of 100 packets had to be sent again, so web pages and videos are slow although this computer itself is fine.", 100*m.Resent),
+		Because:  fmt.Sprintf("%.0f of 100 packets had to be sent again, so web pages and videos can be slow although this computer itself is fine.", 100*m.Resent),
 		Advice:   "Move closer to the router or use a network cable. If that does not help, restart the router.",
 		Weight:   weighNetwork,
 		Facts:    []Fact{{"data sent again", Percent(m.Resent), "under 1%"}},
@@ -407,15 +407,7 @@ func whyTheDisk(v *Verdict, m sample.Snapshot) {
 	}
 }
 
-// felt returns the first verdict that is more than a hint.
-func felt(all []Verdict) (Verdict, bool) {
-	i := slices.IndexFunc(all, func(v Verdict) bool { return !v.hint() })
-	if i < 0 {
-		return Verdict{}, false
-	}
-	return all[i], true
-}
-
+// Remember looks at what was recorded before, to know what is usual on this computer.
 func Remember(past []sample.Snapshot, now []sample.Snapshot) {
 	var u sample.Usual
 	for _, s := range past {
