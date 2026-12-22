@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"math"
 	"os"
@@ -23,10 +24,15 @@ const (
 	maxParts = 20      // so the whole record stays below about 20 MB
 	maxAge   = 24 * time.Hour
 	prefix   = "box-"
+	lockName = "lock"
 )
+
+// ErrRecording means that another lagbox is writing the record.
+var ErrRecording = errors.New("lagbox is already recording in another window")
 
 type Box struct {
 	dir  string
+	lock io.Closer
 	file *os.File
 	size int64
 }
@@ -44,7 +50,11 @@ func Open(dir string) (*Box, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	return &Box{dir: dir}, nil
+	held, err := lock(filepath.Join(dir, lockName))
+	if err != nil {
+		return nil, err
+	}
+	return &Box{dir: dir, lock: held}, nil
 }
 
 // Add appends one snapshot. A line that is cut off by a power failure is
@@ -65,7 +75,7 @@ func (b *Box) Add(s sample.Snapshot) error {
 }
 
 func (b *Box) next(now time.Time) error {
-	b.Close()
+	b.closeFile()
 	name := fmt.Sprintf("%s%020d.jsonl", prefix, now.UnixNano())
 	f, err := os.OpenFile(filepath.Join(b.dir, name), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
@@ -85,6 +95,10 @@ func (b *Box) next(now time.Time) error {
 }
 
 func (b *Box) Close() error {
+	return errors.Join(b.closeFile(), b.lock.Close())
+}
+
+func (b *Box) closeFile() error {
 	if b.file == nil {
 		return nil
 	}
@@ -145,7 +159,20 @@ func Between(dir string, from, to time.Time) ([]sample.Snapshot, error) {
 }
 
 // Forget deletes the record and nothing else, even if somebody put other files there.
+// It refuses while a recorder is running, which would go on writing.
 func Forget(dir string) (int, error) {
+	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
+		return 0, nil
+	}
+	held, err := lock(filepath.Join(dir, lockName))
+	if err != nil {
+		return 0, err
+	}
+	defer func() {
+		held.Close()
+		os.Remove(filepath.Join(dir, lockName))
+		os.Remove(dir) // succeeds only when the folder is empty
+	}()
 	parts, err := list(dir)
 	if err != nil {
 		return 0, err
@@ -155,7 +182,6 @@ func Forget(dir string) (int, error) {
 			return 0, err
 		}
 	}
-	os.Remove(dir) // succeeds only when the folder is empty
 	return len(parts), nil
 }
 

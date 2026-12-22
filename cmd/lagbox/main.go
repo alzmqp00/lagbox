@@ -24,6 +24,7 @@ const usage = `lagbox says why your computer is slow.
   lagbox back 10m     what went wrong in the last ten minutes?
   lagbox at 14:32     what went wrong around that time?
   lagbox forget       delete the record
+  lagbox startup      how to start recording whenever you log in
 
   -json               print the answer for programs
   -version            print the version
@@ -99,12 +100,22 @@ func run(args []string, w io.Writer) error {
 		return look(w, folder, moment.Add(-90*time.Second), moment.Add(150*time.Second), *asJSON)
 	case "forget":
 		n, err := recorder.Forget(folder)
+		if err == recorder.ErrRecording {
+			return errors.New("the recorder is running; stop it with Ctrl+C or close its window, then try again")
+		}
 		if err == nil && n == 0 {
 			fmt.Fprintln(w, "There was nothing to delete.")
 		} else if err == nil {
 			fmt.Fprintln(w, "The record is deleted.")
 		}
 		return err
+	case "startup":
+		path, err := os.Executable()
+		if err != nil {
+			return err
+		}
+		fmt.Fprint(w, startup(sample.System, path))
+		return nil
 	case "help":
 		flags.Usage()
 		return nil
@@ -128,19 +139,16 @@ func clock(text string, now time.Time) (time.Time, error) {
 const every = 5 * time.Second
 
 func record(w io.Writer, folder string) error {
-	if last, err := recorder.Between(folder, time.Now().Add(-3*every), time.Now()); err == nil && len(last) > 0 {
-		return errors.New("something is already recording")
-	}
-	r, err := sample.New()
-	if err != nil {
-		return err
-	}
-	defer r.Close()
 	box, err := recorder.Open(folder)
 	if err != nil {
 		return err
 	}
 	defer box.Close()
+	r, err := sample.New()
+	if err != nil {
+		return err
+	}
+	defer r.Close()
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt)
 	fmt.Fprintln(w, "Recording. When something lags, open another window and run: lagbox back 10m")

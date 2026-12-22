@@ -29,7 +29,8 @@ $ lagbox back 10m
 ```
 
 For the second one, leave `lagbox record` running. It works like the black box
-in a plane: it keeps the last day and throws away the rest.
+in a plane: it keeps the last day and throws away the rest. `lagbox startup` shows
+how to start it whenever you log in, and how to undo that.
 
 ## Why
 
@@ -55,6 +56,8 @@ none, and every answer shows the numbers behind it.
 - **Use the network.** There is no networking code in the program. A test fails if
   somebody adds it.
 - **Change anything.** It closes nothing and deletes nothing except its own record.
+  It does not even add itself to the startup programs; it prints the commands, and
+  you decide.
 - **Ask for administrator rights.**
 - **Remember private things.** The record holds program names and numbers. No
   command lines, window titles or file names. It stays below 20 MB on your
@@ -78,6 +81,9 @@ machine yet. On macOS, lagbox cannot see the disk or the total processor load, a
 it tells you so.
 
     go build ./cmd/lagbox
+
+`release.sh` builds the files of a release. The same source and the same Go version
+give the same bytes, so you can check that a download was made from this code.
 
 If it blames the wrong program, please open an issue with the output of
 `lagbox -json`. Those reports are the most useful thing you can send.

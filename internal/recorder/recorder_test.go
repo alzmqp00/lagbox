@@ -108,3 +108,25 @@ func TestADayFits(t *testing.T) {
 		t.Fatalf("the first minute of the day is gone: %d snapshots", len(got))
 	}
 }
+
+func TestOnlyOneRecorder(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "lagbox")
+	b, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Add(at(0))
+	if _, err := Open(dir); err != ErrRecording {
+		t.Errorf("a second recorder: %v", err)
+	}
+	if n, err := Forget(dir); n != 0 || err != ErrRecording {
+		t.Errorf("deleted while recording: %d, %v", n, err)
+	}
+	b.Close()
+	if n, err := Forget(dir); n != 1 || err != nil {
+		t.Errorf("after it stopped: %d, %v", n, err)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Errorf("something is left: %v", err)
+	}
+}
