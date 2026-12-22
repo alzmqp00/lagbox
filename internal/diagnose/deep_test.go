@@ -158,3 +158,18 @@ func TestAServerIsNotABrokenDevice(t *testing.T) {
 		t.Errorf("%+v", v)
 	}
 }
+
+// This happened on a computer of GitHub: 11 % of the time went to others, and the disk was
+// what everybody waited for.
+func TestABusyHostIsNotAlwaysTheReason(t *testing.T) {
+	slow := func(s *sample.Snapshot) { s.Stolen, s.DiskBusy, s.DiskDelay = 0.11, 1, 8*time.Millisecond }
+	if v := Explain(with(slow), "Linux")[0]; v.Cause != Disk {
+		t.Errorf("%+v", v)
+	}
+	if v := Explain(with(slow, func(s *sample.Snapshot) { s.DiskDelay = 40 * time.Millisecond }), "Linux")[0]; v.Cause != Disk {
+		t.Errorf("%+v", v)
+	}
+	if v := Explain(with(func(s *sample.Snapshot) { s.Stolen, s.CPU = 0.15, 0.95 }), "Linux")[0]; v.Cause != Host || v.Mild {
+		t.Errorf("%+v", v)
+	}
+}

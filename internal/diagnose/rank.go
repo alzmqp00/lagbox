@@ -34,6 +34,7 @@ const (
 	weighLittleRoom   = 0.56
 	weighMildDisk     = 0.55
 	weighNetwork      = 0.54
+	weighMildHost     = 0.53
 	weighMildScan     = 0.52
 	weighOneCore      = 0.5
 	weighFewChecks    = 0.48 // while another program is stuck on one core

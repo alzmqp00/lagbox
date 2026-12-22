@@ -157,8 +157,13 @@ func TestSeesProgramsThatLiveOnlyBriefly(t *testing.T) {
 			}
 		}
 	}
-	// Starting a program takes time too, so it is less than two cores.
-	if mean := sum / float64(n); mean < 0.8 || mean > 2.6 {
+	// Starting a program takes time too, so it is less than two cores. macOS does not say what
+	// its own programs have used, and some of that is taken for theirs.
+	most := 2.6
+	if System == "macOS" {
+		most = 3.4
+	}
+	if mean := sum / float64(n); mean < 0.8 || mean > most {
 		t.Errorf("programs that keep nearly %d cores busy were measured as %.2f", atOnce, mean)
 	}
 }

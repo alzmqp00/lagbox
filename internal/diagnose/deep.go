@@ -37,6 +37,7 @@ const (
 	fullPromise    = 0.985
 	manyInterrupts = 0.5 // of one core
 	stolen         = 0.1
+	muchStolen     = 0.25
 	lostPackets    = 0.05
 	muchTraffic    = 10000 // packets per second; a remote desktop with moving pictures sent as many
 )
@@ -244,7 +245,7 @@ func host(m sample.Snapshot, _ string) *Verdict {
 	if m.Stolen < stolen {
 		return nil
 	}
-	return &Verdict{
+	v := &Verdict{
 		Cause:    Host,
 		Headline: "The server that this virtual machine runs on is busy.",
 		Because:  fmt.Sprintf("It gave %s of your processor time to others.", Percent(m.Stolen)),
@@ -252,6 +253,10 @@ func host(m sample.Snapshot, _ string) *Verdict {
 		Weight:   weighHost + m.Stolen,
 		Facts:    []Fact{{"time given to others", Percent(m.Stolen), "under 5%"}},
 	}
+	if m.Stolen < muchStolen && m.CPU < busyCPU { // whoever waits for the disk does not miss it
+		v.Mild, v.Weight = true, weighMildHost
+	}
+	return v
 }
 
 func failing(m sample.Snapshot, _ string) *Verdict {
