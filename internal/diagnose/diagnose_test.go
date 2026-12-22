@@ -284,3 +284,16 @@ func TestDoesNotBlameIdlePrograms(t *testing.T) {
 		t.Errorf("%+v", v)
 	}
 }
+
+// Found in a real record: a large model was loaded, then a browser was opened.
+func TestLoadingAProgramIsNotAMemoryProblem(t *testing.T) {
+	loading := record(3, func(m int, s *sample.Snapshot) {
+		s.MemFree, s.Commit, s.PageIns, s.DiskBusy, s.Late = 27*gb/10, 0.96, 21812, 0.06, 400*time.Microsecond
+	})
+	if got := Episodes(loading, "Windows"); len(got) != 0 {
+		t.Errorf("%+v", got)
+	}
+	if v := Explain(loading, "Windows")[0]; v.Cause != NoReason {
+		t.Errorf("%+v", v)
+	}
+}

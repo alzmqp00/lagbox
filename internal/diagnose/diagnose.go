@@ -102,9 +102,10 @@ func memory(m sample.Snapshot, system string) *Verdict {
 		return nil
 	}
 	free := float64(m.MemFree) / float64(m.MemTotal)
-	full := free < fullMemory
 	spilling := m.PageIns > paging
-	if !(full && spilling) && !(m.Commit > fullCommit && (full || spilling)) {
+	// Pages read from disk prove nothing while memory is free: that is also how
+	// every large program is loaded.
+	if free >= fullMemory || !(spilling || m.Commit > fullCommit) {
 		return nil
 	}
 	v := &Verdict{
@@ -344,7 +345,7 @@ func nothing(m sample.Snapshot) Verdict {
 		v.Facts = append(v.Facts, Fact{"disk busy", Percent(m.DiskBusy), "under 50 %"})
 	}
 	// Nearly full is not slow yet, but saying that there is room to spare would be wrong.
-	if free := float64(m.MemFree) / float64(max(m.MemTotal, 1)); m.MemTotal > 0 && (free < 1.5*fullMemory || m.Commit > 0.9) {
+	if free := float64(m.MemFree) / float64(max(m.MemTotal, 1)); m.MemTotal > 0 && (free < 1.5*fullMemory || m.Commit > fullCommit) {
 		v.Headline = "Nothing is slow yet, but memory is running out."
 		v.Because = fmt.Sprintf("Only %s of %s is free.", Bytes(m.MemFree), Bytes(m.MemTotal))
 		v.Advice = "It is fine as long as you do not open much more."
