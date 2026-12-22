@@ -87,6 +87,7 @@ func New() (Reader, error) {
 		"idle":  `\PhysicalDisk(*)\% Idle Time`,
 		"delay": `\PhysicalDisk(*)\Avg. Disk sec/Transfer`,
 		"speed": `\Processor Information(_Total)\% Processor Performance`,
+		"gpu":   `\GPU Engine(*)\Utilization Percentage`,
 	} {
 		p, err := syscall.UTF16PtrFromString(path)
 		if err != nil {
@@ -116,7 +117,11 @@ func (r *windowsReader) Read() (Snapshot, error) {
 	if err != nil {
 		return Snapshot{}, err
 	}
-	s := Snapshot{Time: r.at, Cores: runtime.NumCPU(), CPU: r.busy(), Programs: merge(all, 6)}
+	s := Snapshot{Time: r.at, Cores: runtime.NumCPU(), CPU: r.busy(), GPU: -1}
+	if use := r.values("gpu"); len(use) > 0 {
+		s.GPU = graphics(use, all)
+	}
+	s.Programs = merge(all, 6)
 	s.PageIns = first(r.values("pages"), 1)
 	s.Speed = first(r.values("speed"), 100)
 	s.DiskBusy, s.DiskDelay = -1, -1
@@ -183,7 +188,7 @@ func (r *windowsReader) processes() ([]process, error) {
 		t := times{created: p.created, cpu: p.user + p.kernel, io: p.bytesRead + p.bytesWritten}
 		if p.id != 0 { // number 0 stands for the time that nobody uses
 			seen[p.id] = t
-			q := process{name: display(text(p.name, int(p.nameLength)/2)), memory: uint64(p.workingSetPrivate)}
+			q := process{id: uint64(p.id), name: display(text(p.name, int(p.nameLength)/2)), memory: uint64(p.workingSetPrivate)}
 			// The number of a finished process is used again, so compare the start time too.
 			if old, ok := r.last[p.id]; ok && old.created == t.created && elapsed > 0 {
 				q.cpu = float64(t.cpu-old.cpu) / 1e7 / elapsed

@@ -45,6 +45,7 @@ several commands and knowing what "commit charge" means. That should be one word
 - one program takes the whole processor
 - many programs share it
 - the processor is full, but nothing has to wait for it
+- the graphics card is full (Windows)
 - the processor was slowed down by heat or power saving
 - the computer is fine, but one program is stuck on a single core
 - nothing is overloaded
@@ -69,7 +70,7 @@ It blames the processor only when programs wait 4 ms or longer.
 
 ## What it cannot see yet
 
-- the graphics card
+- the graphics card on Linux and macOS
 - a window that does not respond although the computer is fine
 - the network
 

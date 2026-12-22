@@ -112,7 +112,8 @@ func (b *Box) closeFile() error {
 func small(s sample.Snapshot) sample.Snapshot {
 	var keep []sample.Program
 	for _, p := range s.Programs {
-		if p.CPU >= 0.25 || p.IO >= 2<<20 || float64(p.Memory) >= 0.05*float64(s.MemTotal) {
+		if p.CPU >= 0.25 || p.GPU >= 0.25 || p.IO >= 2<<20 || float64(p.Memory) >= 0.05*float64(s.MemTotal) {
+			p.GPU = short(p.GPU)
 			p.CPU, p.Peak, p.IO, p.Memory = short(p.CPU), short(p.Peak), math.Round(p.IO/1e5)*1e5, p.Memory>>20<<20
 			keep = append(keep, p)
 		}
@@ -120,6 +121,7 @@ func small(s sample.Snapshot) sample.Snapshot {
 	s.Programs = keep
 	s.Time = s.Time.Round(time.Millisecond)
 	s.Late, s.Worst = s.Late.Round(10*time.Microsecond), s.Worst.Round(10*time.Microsecond)
+	s.GPU = short(s.GPU)
 	s.CPU, s.Speed, s.Commit, s.DiskBusy, s.PageIns = short(s.CPU), short(s.Speed), short(s.Commit), short(s.DiskBusy), math.Round(s.PageIns)
 	return s
 }

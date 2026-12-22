@@ -306,3 +306,17 @@ func TestLoadingAProgramIsNotAMemoryProblem(t *testing.T) {
 		t.Errorf("%+v", v)
 	}
 }
+
+func TestGraphicsCard(t *testing.T) {
+	v := Explain(with(func(s *sample.Snapshot) { s.GPU, s.Programs[0].GPU = 0.98, 0.9 }), "Windows")[0]
+	if v.Cause != Graphics || v.Culprit != "Chrome" {
+		t.Errorf("%+v", v)
+	}
+	if v := Explain(with(func(s *sample.Snapshot) { s.GPU = -1 }), "Linux")[0]; !strings.Contains(v.Advice, "graphics card") {
+		t.Errorf("does not admit that it cannot see the card: %+v", v)
+	}
+	playing := record(3, func(m int, s *sample.Snapshot) { s.GPU, s.Programs[0].GPU = 0.99, 0.95 })
+	if got := Episodes(playing, "Windows"); len(got) != 0 {
+		t.Errorf("an evening of games is not a lag: %+v", got)
+	}
+}

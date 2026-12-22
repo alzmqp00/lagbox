@@ -71,7 +71,7 @@ func (r *linuxReader) Read() (Snapshot, error) {
 	if !ok {
 		return Snapshot{}, fmt.Errorf("cannot understand /proc/stat")
 	}
-	s := Snapshot{Time: now, Cores: cpu.cores, CPU: -1, Speed: speed(), PageIns: -1}
+	s := Snapshot{Time: now, Cores: cpu.cores, CPU: -1, Speed: speed(), PageIns: -1, GPU: -1}
 	if cpu.total > r.cpu.total && cpu.busy >= r.cpu.busy {
 		s.CPU = min(float64(cpu.busy-r.cpu.busy)/float64(cpu.total-r.cpu.total), 1)
 	}

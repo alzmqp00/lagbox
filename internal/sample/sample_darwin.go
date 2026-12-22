@@ -52,7 +52,7 @@ func (r *darwinReader) Close() error { return nil }
 // we can see is not the total, because those of other users and of the system
 // are missing from it.
 func (r *darwinReader) Read() (Snapshot, error) {
-	s := Snapshot{Cores: runtime.NumCPU(), CPU: -1, Speed: -1, Commit: -1, PageIns: -1, DiskBusy: -1, DiskDelay: -1}
+	s := Snapshot{Cores: runtime.NumCPU(), CPU: -1, Speed: -1, Commit: -1, PageIns: -1, GPU: -1, DiskBusy: -1, DiskDelay: -1}
 
 	// The kernel's own figure for available memory, in percent. Free pages alone
 	// would be far too low, so without it memory stays unknown.

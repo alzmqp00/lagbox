@@ -19,6 +19,7 @@ type Program struct {
 	Peak      float64 `json:"peak"`   // the busiest single process, in cores
 	Memory    uint64  `json:"memory"` // bytes that nobody else can use
 	IO        float64 `json:"io"`     // bytes per second, read and written
+	GPU       float64 `json:"gpu"`    // 0 to 1, its part of the busiest engine of the graphics card
 }
 
 // Snapshot is the state of the computer over the interval since the last one.
@@ -34,6 +35,7 @@ type Snapshot struct {
 	PageIns   float64       `json:"pageIns"`  // pages per second that had to come back from disk
 	DiskBusy  float64       `json:"diskBusy"` // 0 to 1, the busiest disk
 	DiskDelay time.Duration `json:"diskDelay"`
+	GPU       float64       `json:"gpu"`   // 0 to 1, the busiest engine of all graphics cards
 	Late      time.Duration `json:"late"`  // how long a program waits for its turn; 0 is unknown
 	Worst     time.Duration `json:"worst"` // the longest single wait, which a mean would hide
 	Programs  []Program     `json:"programs"`
@@ -47,10 +49,12 @@ type Reader interface {
 
 // process is one entry of the process table, before merging.
 type process struct {
+	id     uint64 // only where something else has to be matched to it
 	name   string
 	cpu    float64
 	memory uint64
 	io     float64
+	gpu    float64
 }
 
 // merge combines processes by name and keeps the ones that matter: the largest
@@ -68,6 +72,7 @@ func merge(all []process, keep int) []Program {
 		m.Peak = max(m.Peak, p.cpu)
 		m.Memory += p.memory
 		m.IO += p.io
+		m.GPU += p.gpu
 	}
 	programs := make([]Program, 0, len(byName))
 	for _, p := range byName {
@@ -78,6 +83,7 @@ func merge(all []process, keep int) []Program {
 		func(p Program) float64 { return p.CPU },
 		func(p Program) float64 { return float64(p.Memory) },
 		func(p Program) float64 { return p.IO },
+		func(p Program) float64 { return p.GPU },
 	} {
 		sort.Slice(programs, func(i, j int) bool {
 			if a, b := by(programs[i]), by(programs[j]); a != b {

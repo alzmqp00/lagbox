@@ -23,6 +23,7 @@ const (
 	Crowd    Cause = "crowd"    // many programs share the processor
 	Slowed   Cause = "slowed"   // the processor runs below its normal speed
 	OneCore  Cause = "one-core" // one program is limited by a single core
+	Graphics Cause = "graphics" // the graphics card is full
 	Busy     Cause = "busy"     // the processor is full, but nobody has to wait
 	Unclear  Cause = "unclear"  // programs have to wait, and the numbers do not say why
 	NoReason Cause = "none"     // nothing is overloaded
@@ -56,6 +57,7 @@ const (
 	lowSpeed    = 0.65                  // of the nominal clock
 	mostOfIt    = 0.5                   // one program's share, to be called the culprit
 	oneCoreFull = 0.92
+	fullCard    = 0.90
 
 	// How long a program waits for its turn. Measured on a desktop computer with 16 threads:
 	// 0.3 ms at rest, 0.7 ms while compiling, 1.3 ms when it is nearly full, and
@@ -71,7 +73,7 @@ func Explain(s []sample.Snapshot, system string) []Verdict {
 	}
 	m := average(s)
 	var out []Verdict
-	for _, rule := range []func(sample.Snapshot, string) *Verdict{memory, disk, slowed, processor, oneCore} {
+	for _, rule := range []func(sample.Snapshot, string) *Verdict{memory, disk, slowed, processor, graphics, oneCore} {
 		if v := rule(m, system); v != nil {
 			out = append(out, *v)
 		}
@@ -311,12 +313,41 @@ func oneCore(m sample.Snapshot, _ string) *Verdict {
 	}
 }
 
+// graphics is a hint as well: a game that uses the whole card is healthy, and only
+// the person in front of it knows whether it stutters.
+func graphics(m sample.Snapshot, _ string) *Verdict {
+	if m.GPU < fullCard {
+		return nil
+	}
+	v := &Verdict{
+		Cause:    Graphics,
+		Headline: "Your graphics card is full.",
+		Because:  "Everything on the screen has to go through it, and I cannot see one program that takes most of it.",
+		Advice:   "Close windows that play videos or show 3D.",
+		Weight:   0.7,
+		Facts:    []Fact{{"graphics card busy", Percent(m.GPU), "under 90 %"}},
+	}
+	top := most(m.Programs, func(p sample.Program) float64 { return p.GPU })
+	if top != nil && top.GPU > mostOfIt*m.GPU {
+		v.Culprit = top.Name
+		v.Headline = fmt.Sprintf("%s is using your whole graphics card.", top.Name)
+		v.Because = "Everything on the screen has to go through that card, so the rest gets what is left."
+		v.Advice = closeIt(top.Name, fmt.Sprintf("If %s is a game that stutters, lower the resolution or the details. If it is not a game, close the window that causes this.", top.Name))
+		v.Facts = append(v.Facts, Fact{top.Name, Percent(top.GPU), ""})
+	}
+	return v
+}
+
 func nothing(m sample.Snapshot) Verdict {
 	v := Verdict{
 		Cause:    NoReason,
 		Headline: "Nothing on this computer is overloaded.",
 		Because:  "Processor, memory and disk all have room to spare.",
 		Advice:   "If it still feels slow, it may be the network, the graphics card or the program itself. I cannot see those.",
+	}
+	if m.GPU >= 0 {
+		v.Because = "Processor, memory, disk and graphics card all have room to spare."
+		v.Advice = "If it still feels slow, it may be the network or the program itself. I cannot see those."
 	}
 	var hidden []string
 	if m.CPU < 0 {
@@ -344,6 +375,9 @@ func nothing(m sample.Snapshot) Verdict {
 	}
 	if m.DiskBusy >= 0 {
 		v.Facts = append(v.Facts, Fact{"disk busy", Percent(m.DiskBusy), "under 50 %"})
+	}
+	if m.GPU >= 0 {
+		v.Facts = append(v.Facts, Fact{"graphics card busy", Percent(m.GPU), "under 90 %"})
 	}
 	// Nearly full is not slow yet, but saying that there is room to spare would be wrong.
 	if free := float64(m.MemFree) / float64(max(m.MemTotal, 1)); m.MemTotal > 0 && (free < 1.5*fullMemory || m.Commit > fullCommit) {
@@ -386,6 +420,7 @@ func average(s []sample.Snapshot) sample.Snapshot {
 	out.Speed = mean(func(x sample.Snapshot) float64 { return x.Speed })
 	out.Commit = mean(func(x sample.Snapshot) float64 { return x.Commit })
 	out.PageIns = mean(func(x sample.Snapshot) float64 { return x.PageIns })
+	out.GPU = mean(func(x sample.Snapshot) float64 { return x.GPU })
 	out.DiskBusy = mean(func(x sample.Snapshot) float64 { return x.DiskBusy })
 	out.DiskDelay = time.Duration(mean(func(x sample.Snapshot) float64 { return float64(x.DiskDelay) }))
 	out.Late = time.Duration(max(mean(func(x sample.Snapshot) float64 {
@@ -406,6 +441,7 @@ func average(s []sample.Snapshot) sample.Snapshot {
 			}
 			t.CPU += p.CPU
 			t.Peak += p.Peak
+			t.GPU += p.GPU
 			t.IO += p.IO
 			t.Memory = max(t.Memory, p.Memory)
 			t.Processes = max(t.Processes, p.Processes)
@@ -414,7 +450,7 @@ func average(s []sample.Snapshot) sample.Snapshot {
 	out.Programs = nil
 	n := float64(len(s)) // a program that was only there for a moment counts less
 	for _, p := range sums {
-		p.CPU, p.Peak, p.IO = p.CPU/n, p.Peak/n, p.IO/n
+		p.CPU, p.Peak, p.IO, p.GPU = p.CPU/n, p.Peak/n, p.IO/n, p.GPU/n
 		out.Programs = append(out.Programs, *p)
 	}
 	sort.Slice(out.Programs, func(i, j int) bool { return out.Programs[i].Name < out.Programs[j].Name })
@@ -521,7 +557,7 @@ func Episodes(s []sample.Snapshot, system string) []Episode {
 			continue
 		}
 		v := Explain(s[start:i+1], system)[0]
-		if v.Cause == NoReason || v.Cause == OneCore || v.Cause == Busy {
+		if v.Cause == NoReason || v.Cause == OneCore || v.Cause == Busy || v.Cause == Graphics {
 			continue
 		}
 		if n := len(out) - 1; n >= 0 && out[n].Verdict.Cause == v.Cause && out[n].Verdict.Culprit == v.Culprit && s[start].Time.Sub(out[n].To) <= gap {
