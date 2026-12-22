@@ -27,6 +27,7 @@ type diskTimes struct {
 	busy     uint64 // milliseconds with at least one request under way
 	read     uint64 // bytes
 	written  uint64
+	writes   uint64 // finished writes
 }
 
 type processStat struct {
@@ -50,10 +51,11 @@ type linuxReader struct {
 	stalls [3]int64 // microseconds of waiting for the processor, memory and disk
 	last   map[int]times
 	at     time.Time
+	deep   *deepReader
 }
 
 func New() (Reader, error) {
-	r := &linuxReader{}
+	r := &linuxReader{deep: newDeep("/")}
 	if _, err := r.Read(); err != nil {
 		return nil, err
 	}
@@ -70,6 +72,7 @@ func (r *linuxReader) Read() (Snapshot, error) {
 	if err != nil {
 		return Snapshot{}, err
 	}
+	stat := text
 	cpu, ok := parseStat(text)
 	if !ok {
 		return Snapshot{}, fmt.Errorf("cannot understand /proc/stat")
@@ -84,12 +87,14 @@ func (r *linuxReader) Read() (Snapshot, error) {
 	if err != nil {
 		return Snapshot{}, err
 	}
+	meminfo := text
 	s.MemTotal, s.MemFree, s.Commit = parseMeminfo(text)
 
 	text, _ = read("/proc/swaps")
 	s.Zram = parseSwaps(text)
 
 	text, _ = read("/proc/vmstat")
+	vmstat := text
 	pages := parsePages(text)
 	if before := r.pages; pages.waited >= 0 && elapsed > 0 && !r.at.IsZero() {
 		// The larger one, because one event can appear in both.
@@ -100,8 +105,10 @@ func (r *linuxReader) Read() (Snapshot, error) {
 
 	text, _ = read("/proc/diskstats")
 	disks := parseDiskstats(text, wholeDisks())
-	s.DiskBusy, s.DiskDelay = busiest(r.disks, disks, elapsed)
+	disk, busy, delay := busiestDisk(r.disks, disks, elapsed)
+	s.DiskBusy, s.DiskDelay = busy, delay
 	s.DiskRead, s.DiskWrite = traffic(r.disks, disks, elapsed)
+	s.WriteSize = writeSize(r.disks, disks)
 	r.disks = disks
 
 	s.Pressure = r.pressure(elapsed)
@@ -111,6 +118,12 @@ func (r *linuxReader) Read() (Snapshot, error) {
 		return Snapshot{}, err
 	}
 	s.Programs = merge(all, 6)
+	s.Blocked = r.deep.turn()
+	since := elapsed
+	if r.at.IsZero() {
+		since = 0
+	}
+	r.deep.read(&s.Deep, now, since, stat, meminfo, vmstat, disk, busy)
 	r.at = now
 	return s, nil
 }
@@ -156,6 +169,7 @@ func (r *linuxReader) processes(elapsed float64) ([]process, error) {
 		if !ok || p.kernel {
 			continue
 		}
+		stat := text
 		text, err = read(dir + "statm")
 		if err != nil {
 			continue
@@ -168,6 +182,7 @@ func (r *linuxReader) processes(elapsed float64) ([]process, error) {
 			t.read, t.write = parseIO(text)
 		}
 		seen[pid] = t
+		q.faults = r.deep.process(pid, stat, t, elapsed)
 		// The number of a finished process is used again, so compare the start time too.
 		if old, ok := r.last[pid]; ok && old.started == t.started && elapsed > 0 {
 			if t.ticks >= old.ticks {
@@ -360,6 +375,7 @@ func parseDiskstats(text string, whole map[string]bool) map[string]diskTimes {
 			busy:     number(f[12]),
 			read:     number(f[5]) * sector,
 			written:  number(f[9]) * sector,
+			writes:   number(f[7]),
 		}
 	}
 	return out
@@ -368,21 +384,28 @@ func parseDiskstats(text string, whole map[string]bool) map[string]diskTimes {
 // busiest returns how busy the busiest disk was and how long one of its
 // requests took, or -1 for both without a disk to compare.
 func busiest(before, after map[string]diskTimes, elapsed float64) (float64, time.Duration) {
-	busy, delay := -1.0, time.Duration(-1)
+	_, busy, delay := busiestDisk(before, after, elapsed)
+	return busy, delay
+}
+
+// busiestDisk also tells which disk that was, or "".
+func busiestDisk(before, after map[string]diskTimes, elapsed float64) (string, float64, time.Duration) {
+	disk, busy, delay := "", -1.0, time.Duration(-1)
 	for name, now := range after {
 		old, ok := before[name]
 		// A counter that went back has started again from zero.
 		if !ok || elapsed <= 0 || now.busy < old.busy || now.waited < old.waited || now.requests < old.requests {
 			continue
 		}
-		if share := min(float64(now.busy-old.busy)/1000/elapsed, 1); share > busy {
-			busy, delay = share, 0
+		// Of two disks that are equally busy, always take the same one.
+		if share := min(float64(now.busy-old.busy)/1000/elapsed, 1); share > busy || share == busy && name < disk {
+			disk, busy, delay = name, share, 0
 			if n := now.requests - old.requests; n > 0 {
 				delay = time.Duration(float64(now.waited-old.waited) / float64(n) * float64(time.Millisecond))
 			}
 		}
 	}
-	return busy, delay
+	return disk, busy, delay
 }
 
 // traffic returns the bytes per second that all disks together read and wrote.
@@ -401,6 +424,21 @@ func traffic(before, after map[string]diskTimes, elapsed float64) (read, written
 		return -1, -1
 	}
 	return read, written
+}
+
+// writeSize returns the bytes of a usual write to any disk, or 0.
+func writeSize(before, after map[string]diskTimes) float64 {
+	bytes, writes := 0.0, 0.0
+	for name, now := range after {
+		if old, ok := before[name]; ok && now.writes > old.writes && now.written >= old.written {
+			bytes += float64(now.written - old.written)
+			writes += float64(now.writes - old.writes)
+		}
+	}
+	if writes == 0 {
+		return 0
+	}
+	return bytes / writes
 }
 
 // parseProcess reads /proc/<pid>/stat. The name is in parentheses and may

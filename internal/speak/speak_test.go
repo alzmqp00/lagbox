@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/alzmqp00/lagbox/internal/diagnose"
+	"github.com/alzmqp00/lagbox/internal/notes"
 	"github.com/alzmqp00/lagbox/internal/sample"
 )
 
@@ -60,6 +61,43 @@ func everything() []diagnose.Verdict {
 		func(x s) { x.Hung, x.CPU, x.Programs[0].CPU = []string{"Code"}, 0.97, 7 },
 		func(x s) { x.Worst = 300 * ms },
 		func(x s) { x.Late = 20 * ms },
+		func(x s) { x.CPU, x.Speed, x.Power = 0.7, 0.5, &sample.Power{Draining: true} },
+		func(x s) { x.CPU, x.Speed, x.Power = 0.7, 0.5, &sample.Power{Starved: true} },
+		func(x s) { x.CPU, x.Speed, x.Power = 0.7, 0.5, &sample.Power{Hot: 0.4} },
+		func(x s) { x.CPU, x.Speed, x.Power = 0.7, 0.5, &sample.Power{Heat: 97, Watts: 31} },
+		func(x s) { x.CPU, x.Speed, x.Power = 0.7, 0.5, &sample.Power{Saving: "battery saver"} },
+		func(x s) { x.CPU, x.Speed, x.Power = 0.7, 0.5, &sample.Power{Saving: "efficiency mode"} },
+		func(x s) { x.CPU, x.Speed, x.Power = 0.7, 0.5, &sample.Power{Saving: "power plan"} },
+		func(x s) { x.CPU, x.Speed, x.Power = 0.7, 0.5, &sample.Power{Battery: true} },
+		func(x s) { x.CPU, x.Speed, x.Power = 0.7, 0.5, &sample.Power{Watts: 15, MaxWatts: 15} },
+		func(x s) { x.CPU, x.Speed, x.Power = 0.95, 1.1, &sample.Power{Best: 1.7, Watts: 45} },
+		func(x s) { x.CPU, x.Speed, x.Power = 0.6, 0.8, &sample.Power{Limit: 0.7} },
+		func(x s) { x.CPU, x.Speed, x.Power = 0.6, 1.2, &sample.Power{Hot: 0.3} },
+		func(x s) { x.Commit, x.CommitLimit, x.Programs[0].Reserved = 0.96, 20*gb, 9*gb },
+		func(x s) { x.Commit, x.CommitLimit, x.Programs[2].Reserved = 0.995, 20*gb, 9*gb },
+		func(x s) { x.Commit, x.CommitLimit = 0.995, 20*gb },
+		func(x s) { x.CPU, x.Fetch, x.Programs[2].CPU = 0.6, 420, 4.5 },
+		func(x s) { x.CPU, x.Fetch, x.UsualFetch = 0.6, 170, 70 },
+		func(x s) { x.Drivers = 0.8 },
+		func(x s) { x.Stolen = 0.4 },
+		func(x s) { x.SystemFree, x.SystemSize = gb/10, 400*gb },
+		func(x s) { x.SystemFree, x.SystemSize = 5*gb, 400*gb },
+		func(x s) { x.Card = &sample.Card{Memory: 8 * gb, Used: 8 * gb, Spilled: 2 * gb} },
+		func(x s) { x.GPU, x.Programs[2].GPU, x.Card = 0.98, 0.9, &sample.Card{Memory: 8 * gb, Resting: true} },
+		func(x s) { x.GPU, x.Card = 0.98, &sample.Card{Memory: 8 * gb, Heat: 91, TooHot: 90} },
+		func(x s) { x.Sent, x.Resent = 300, 0.12 },
+		func(x s) { x.Blocked = []string{"Code"} },
+		func(x s) { x.Drive = &sample.Drive{Failing: "failing"} },
+		func(x s) { x.Drive = &sample.Drive{Failing: "read-only"} },
+		func(x s) { x.Drive = &sample.Drive{Failing: "worn out"} },
+		func(x s) { x.MemFree, x.PageIns, x.Kernel, x.Programs = gb/4, 2500, 6*gb, nil },
+		func(x s) {
+			x.MemFree, x.PageIns, x.DiskDelay, x.Thrash, x.Hidden, x.Programs[0].Faults = gb/4, 2500, ms, 2100, 2*gb, 2300
+		},
+		func(x s) {
+			x.DiskBusy, x.DiskDelay, x.DiskWrite, x.BestWrite, x.WriteSize, x.Unwritten = 1, 60*ms, 9e7, 2e9, 1<<19, 3*gb
+			x.Drive = &sample.Drive{Spins: true, Heat: 90, TooHot: 86}
+		},
 	}
 	out := diagnose.Explain(nil, "Windows")
 	for _, change := range changes {
@@ -81,7 +119,7 @@ func everything() []diagnose.Verdict {
 }
 
 func TestEverythingCanBeSaidInChinese(t *testing.T) {
-	allowed := regexp.MustCompile(`Chrome|Code|Windows|Linux|macOS|lagbox|record|[KMG]B(/s)?|\bms\b`)
+	allowed := regexp.MustCompile(`Chrome|Code|Windows|Linux|macOS|lagbox|record|[KMG]B(/s)?|\b[mn]s\b|SSD|USB|Disk \d|\(0x[0-9A-F]+\)`)
 	english := regexp.MustCompile(`[A-Za-z]{2,}|[.,;] |\.$|[$@]\d`)
 	all := everything()
 	if len(all) < 80 {
@@ -105,6 +143,21 @@ func TestEverythingCanBeSaidInChinese(t *testing.T) {
 			if left := english.FindString(allowed.ReplaceAllString(other, "")); left != "" {
 				t.Errorf("%q is left of %q\n\t%s", left, text, other)
 			}
+		}
+	}
+}
+
+// Windows can write down many things, and each of them needs a Chinese sentence.
+func TestNotesInChinese(t *testing.T) {
+	english := regexp.MustCompile(`[A-Za-z]{2,}|\.$`)
+	all := notes.Examples()
+	if len(all) < 25 {
+		t.Fatalf("only %d", len(all))
+	}
+	for _, n := range all {
+		text := strings.NewReplacer("Windows", "", "chrome", "", "0x9F", "").Replace(chinese.Sentence(n))
+		if left := english.FindString(text); left != "" {
+			t.Errorf("%q is left of %q: %s", left, n, text)
 		}
 	}
 }

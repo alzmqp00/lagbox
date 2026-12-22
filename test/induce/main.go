@@ -18,7 +18,7 @@ import (
 var more = map[string]func(end time.Time){}
 
 func main() {
-	cause := flag.String("cause", "", "cpu, onecore, disk, memory, pipe, cache, and on Windows hang or freeze")
+	cause := flag.String("cause", "", "cpu, onecore, traffic, disk, memory, pipe, cache, and on Windows hang or freeze; heat on Intel and AMD")
 	seconds := flag.Int("seconds", 10, "stop after this time, at most 60")
 	threads := flag.Int("threads", 0, "how many to use, for cpu and disk")
 	megabytes := flag.Int("megabytes", 1024, "how much memory to take, or the size of the test file")
@@ -51,6 +51,12 @@ func main() {
 			})
 		}
 		wait.Wait()
+	case "traffic":
+		n := *threads
+		if n == 0 {
+			n = runtime.NumCPU() / 2
+		}
+		traffic(n, end)
 	case "pipe":
 		pipe(end)
 	case "cache":
@@ -80,6 +86,21 @@ func spin(threads int, end time.Time) {
 				if x == 0 { // never true; it keeps the compiler from removing the loop
 					return
 				}
+			}
+		})
+	}
+	wait.Wait()
+}
+
+// traffic moves data around in memory, more than fits into any cache. The processor
+// is only half busy, but the way to the memory is full.
+func traffic(threads int, end time.Time) {
+	var wait sync.WaitGroup
+	for range threads {
+		wait.Go(func() {
+			from, to := make([]byte, 16<<20), make([]byte, 16<<20)
+			for time.Now().Before(end) {
+				copy(to, from)
 			}
 		})
 	}

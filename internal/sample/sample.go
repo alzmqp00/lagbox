@@ -15,13 +15,15 @@ import (
 type Program struct {
 	Name      string  `json:"name"`
 	Processes int     `json:"processes"`
-	CPU       float64 `json:"cpu"`    // in cores: 1.0 is one core at full load
-	Peak      float64 `json:"peak"`   // its busiest single thread, in cores; the busiest process where threads are unknown
-	Full      int     `json:"full"`   // threads that keep a core busy; 0 where threads are unknown
-	Memory    uint64  `json:"memory"` // bytes that nobody else can use
-	Read      float64 `json:"read"`   // bytes per second. On Windows also what comes from the cache in memory
-	Write     float64 `json:"write"`  // or from another program, so compare it with what the disk did
-	GPU       float64 `json:"gpu"`    // 0 to 1, its part of the busiest engine of the graphics card
+	CPU       float64 `json:"cpu"`                // in cores: 1.0 is one core at full load
+	Peak      float64 `json:"peak"`               // its busiest single thread, in cores; the busiest process where threads are unknown
+	Full      int     `json:"full"`               // threads that keep a core busy; 0 where threads are unknown
+	Memory    uint64  `json:"memory"`             // bytes that nobody else can use
+	Read      float64 `json:"read"`               // bytes per second. On Windows also what comes from the cache in memory
+	Write     float64 `json:"write"`              // or from another program, so compare it with what the disk did
+	GPU       float64 `json:"gpu"`                // 0 to 1, its part of the busiest engine of the graphics card
+	Faults    float64 `json:"faults,omitempty"`   // pages per second that it had to wait for because they were not in memory
+	Reserved  uint64  `json:"reserved,omitempty"` // bytes that the system has promised it, used or not
 }
 
 // Snapshot is the state of the computer over the interval since the last one.
@@ -49,6 +51,7 @@ type Snapshot struct {
 	Pressure  *Pressure     `json:"pressure,omitempty"` // nil where the system does not tell
 	Programs  []Program     `json:"programs"`
 	Hung      []string      `json:"hung,omitempty"` // programs with a window that does not respond
+	Deep
 }
 
 // Pressure is the share of time, 0 to 1, in which at least one program could not go
@@ -69,15 +72,17 @@ type Reader interface {
 
 // process is one entry of the process table, before merging.
 type process struct {
-	id     uint64 // only where something else has to be matched to it
-	name   string
-	cpu    float64
-	peak   float64
-	full   int
-	memory uint64
-	read   float64
-	write  float64
-	gpu    float64
+	id       uint64 // only where something else has to be matched to it
+	name     string
+	cpu      float64
+	peak     float64
+	full     int
+	memory   uint64
+	read     float64
+	write    float64
+	gpu      float64
+	faults   float64
+	reserved uint64
 }
 
 // merge combines processes by name and keeps the ones that matter: the largest
@@ -98,6 +103,8 @@ func merge(all []process, keep int) []Program {
 		m.Read += p.read
 		m.Write += p.write
 		m.GPU += p.gpu
+		m.Faults += p.faults
+		m.Reserved += p.reserved
 	}
 	programs := make([]Program, 0, len(byName))
 	for _, p := range byName {
@@ -109,6 +116,8 @@ func merge(all []process, keep int) []Program {
 		func(p Program) float64 { return float64(p.Memory) },
 		func(p Program) float64 { return p.Read + p.Write },
 		func(p Program) float64 { return p.GPU },
+		func(p Program) float64 { return p.Faults },
+		func(p Program) float64 { return float64(p.Reserved) },
 	} {
 		sort.Slice(programs, func(i, j int) bool {
 			if a, b := by(programs[i]), by(programs[j]); a != b {

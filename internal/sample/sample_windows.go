@@ -71,6 +71,7 @@ type times struct {
 	cpu     int64 // in units of 100 ns
 	read    int64 // bytes
 	write   int64
+	faults  uint32 // pages that it had to wait for, ever
 }
 
 type windowsReader struct {
@@ -84,6 +85,7 @@ type windowsReader struct {
 	total    int64
 	at       time.Duration
 	buffer   []byte
+	deep     deepState
 }
 
 func New() (Reader, error) {
@@ -96,6 +98,7 @@ func New() (Reader, error) {
 	r.busy()
 	r.disks = askDisks()
 	r.pages, _ = askPages()
+	r.deep.start()
 	return r, nil
 }
 
@@ -127,7 +130,7 @@ func (r *windowsReader) Read() (Snapshot, error) {
 	s := Snapshot{Time: time.Now(), Cores: runtime.NumCPU(), CPU: r.busy(), Speed: -1, GPU: -1, PageIns: -1, PageOuts: -1}
 
 	disks := askDisks()
-	compareDisks(r.disks, disks, &s)
+	busiest := compareDisks(r.disks, disks, &s)
 	r.disks = disks
 	if pages, ok := askPages(); ok {
 		s.PageIns = float64(pages.pagesRead-r.pages.pagesRead) / elapsed
@@ -147,10 +150,11 @@ func (r *windowsReader) Read() (Snapshot, error) {
 		default:
 		}
 	}
+	var use map[string]float64 // of the graphics engines
 	if r.counters != nil {
 		r.counters.collect()
 		s.Speed = first(r.counters.values("speed"), 100)
-		if use := r.counters.values("gpu"); use != nil {
+		if use = r.counters.values("gpu"); use != nil {
 			s.GPU = graphics(use, all)
 		}
 	}
@@ -171,9 +175,11 @@ func (r *windowsReader) Read() (Snapshot, error) {
 		return s, callErr
 	}
 	s.MemTotal, s.MemFree, s.Commit = m.total, m.free, -1
+	s.CommitLimit = m.pageTotal
 	if m.pageTotal > 0 {
 		s.Commit = 1 - float64(m.pageFree)/float64(m.pageTotal)
 	}
+	r.deep.fill(&s, elapsed, busiest, disks, r.counters, use)
 	return s, nil
 }
 
@@ -214,14 +220,15 @@ func (r *windowsReader) processes() ([]process, error) {
 	var out []process
 	for offset := uintptr(0); ; {
 		p := (*processInfo)(unsafe.Pointer(&r.buffer[offset]))
-		t := times{created: p.created, cpu: p.user + p.kernel, read: p.bytesRead, write: p.bytesWritten}
+		t := times{created: p.created, cpu: p.user + p.kernel, read: p.bytesRead, write: p.bytesWritten, faults: p.hardFaults}
 		if p.id != 0 { // number 0 stands for the time that nobody uses
 			seen[p.id] = t
-			q := process{id: uint64(p.id), name: display(text(p.name, int(p.nameLength)/2)), memory: uint64(p.workingSetPrivate)}
+			q := process{id: uint64(p.id), name: display(text(p.name, int(p.nameLength)/2)), memory: uint64(p.workingSetPrivate), reserved: uint64(p.private)}
 			// The number of a finished process is used again, so compare the start time too.
 			if old, ok := r.last[p.id]; ok && old.created == t.created && elapsed > 0 {
 				q.cpu = float64(t.cpu-old.cpu) / 1e7 / elapsed
 				q.read, q.write = float64(t.read-old.read)/elapsed, float64(t.write-old.write)/elapsed
+				q.faults = float64(t.faults-old.faults) / elapsed // the count wraps around
 			}
 			first := unsafe.Add(unsafe.Pointer(p), unsafe.Sizeof(*p))
 			for _, thread := range unsafe.Slice((*threadInfo)(first), p.threads) {

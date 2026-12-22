@@ -6,8 +6,8 @@ import (
 )
 
 // The performance counters of Windows take a third of a second to load, and on some
-// computers they are damaged. So only two things come from there that nobody else
-// tells, and without them they stay unknown.
+// computers they are damaged. So only things that nobody else tells come from
+// there, and without them they stay unknown.
 
 var (
 	pdh        = syscall.NewLazyDLL(systemFile("pdh.dll"))
@@ -29,8 +29,20 @@ func loadCounters() *counters {
 		return c
 	}
 	for name, path := range map[string]string{
-		"speed": `\Processor Information(_Total)\% Processor Performance`,
-		"gpu":   `\GPU Engine(*)\Utilization Percentage`,
+		"speed":       `\Processor Information(_Total)\% Processor Performance`,
+		"gpu":         `\GPU Engine(*)\Utilization Percentage`,
+		"limit":       `\Processor Information(_Total)\% Performance Limit`,
+		"temperature": `\Thermal Zone Information(*)\Temperature`,
+		"reasons":     `\Thermal Zone Information(*)\Throttle Reasons`,
+		"passive":     `\Thermal Zone Information(*)\% Passive Limit`,
+		"watts":       `\Energy Meter(*)\Power`,
+		"dedicated":   `\GPU Adapter Memory(*)\Dedicated Usage`,
+		"shared":      `\GPU Adapter Memory(*)\Shared Usage`,
+		"repurposed":  `\Memory\Transition Pages RePurposed/sec`,
+		"sent4":       `\TCPv4\Segments Sent/sec`,
+		"sent6":       `\TCPv6\Segments Sent/sec`,
+		"resent4":     `\TCPv4\Segments Retransmitted/sec`,
+		"resent6":     `\TCPv6\Segments Retransmitted/sec`,
 	} {
 		p, err := syscall.UTF16PtrFromString(path)
 		if err != nil {

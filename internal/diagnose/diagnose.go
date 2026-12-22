@@ -8,6 +8,7 @@ package diagnose
 import (
 	"fmt"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -86,17 +87,17 @@ func Explain(s []sample.Snapshot, system string) []Verdict {
 	}
 	m := average(s)
 	var out []Verdict
-	for _, rule := range []func(sample.Snapshot, string) *Verdict{memory, disk, slowed, processor, frozen, stutter, graphics, oneCore} {
+	for _, rule := range []func(sample.Snapshot, string) *Verdict{failing, memory, promised, disk, noRoom, slowed, processor, traffic, drivers, host, blocked, frozen, stutter, graphics, cardMemory, oneCore, network} {
 		if v := rule(m, system); v != nil {
 			out = append(out, *v)
 		}
 	}
 	// A computer that is out of memory also keeps its disk busy. That is the
 	// consequence, not a second problem.
-	if len(out) > 1 && out[0].Cause == Memory {
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Weight > out[j].Weight })
+	if slices.ContainsFunc(out, func(v Verdict) bool { return v.Cause == Memory }) {
 		out = drop(out, Disk)
 	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i].Weight > out[j].Weight })
 	if len(out) == 0 {
 		v := nothing(m)
 		if v.Cause == Unclear { // the mean may hide what happened in the seconds that were slow
@@ -141,7 +142,7 @@ func memory(m sample.Snapshot, system string) *Verdict {
 		return nil
 	}
 	free := float64(m.MemFree) / float64(m.MemTotal)
-	if m.Alarm == 1 || m.Alarm == 0 && free >= 1.5*fullMemory && m.Commit <= fullCommit {
+	if m.Alarm == 1 || m.Alarm == 0 && free >= 1.5*fullMemory && (m.Commit <= fullCommit || m.CommitLimit > 0) {
 		return nil // where the system has an opinion of its own, that one counts
 	}
 	moved := max(m.PageIns, 0) + max(m.PageOuts, 0)
@@ -181,12 +182,13 @@ func memory(m sample.Snapshot, system string) *Verdict {
 		if top != nil {
 			v.Because += fmt.Sprintf(" The biggest part, %s, belongs to %s.", Bytes(top.Memory), top.Name)
 		}
+		whyMemory(v, m, system)
 		return v
 	}
 
 	v.Headline = "Your computer is out of memory."
 	if m.PageIns >= 0 {
-		v.Facts = append(v.Facts, Fact{"moved to and from disk", Bytes(uint64(moved*float64(os.Getpagesize()))) + "/s", "near 0"})
+		v.Facts = append(v.Facts, Fact{"moved to and from disk", Bytes(uint64(moved*float64(pageSize))) + "/s", "near 0"})
 	}
 	v.Weight = 2 + min(max(m.PageIns, 0)/2000, 2) + max(fullMemory-free, 0)
 	effect := fmt.Sprintf("%s has to use the disk as extra memory, which is many times slower.", system)
@@ -210,8 +212,11 @@ func memory(m sample.Snapshot, system string) *Verdict {
 		v.Because = fmt.Sprintf("%s holds %s of %s. %s", top.Name, Bytes(top.Memory), Bytes(m.MemTotal), effect)
 		v.Advice = "No single program is to blame. Close a few that you do not need."
 	}
+	whyMemory(v, m, system)
 	return v
 }
+
+var pageSize = os.Getpagesize()
 
 // waitForPages is the share of time, or more than 1 with several programs, in which
 // a program stood still until a page had come from disk.
@@ -253,6 +258,7 @@ func disk(m sample.Snapshot, _ string) *Verdict {
 		v.Because = "Programs that need it get their turn soon, so you may hardly notice it."
 		v.Advice = "If you are copying or installing something, it just needs time."
 	}
+	defer func() { whyTheDisk(v, m) }()
 	top := whoUsesTheDisk(m)
 	if top == nil {
 		return v
@@ -300,23 +306,6 @@ func whoUsesTheDisk(m sample.Snapshot) *sample.Program {
 		return best
 	}
 	return nil
-}
-
-func slowed(m sample.Snapshot, _ string) *Verdict {
-	if m.Speed <= 0 || m.Speed > lowSpeed || m.CPU < 0.4 { // an idle processor slows down on purpose
-		return nil
-	}
-	return &Verdict{
-		Cause:    Slowed,
-		Headline: "Your processor has been slowed down.",
-		Because:  fmt.Sprintf("It has work to do but runs at %s of its normal speed. That is how a computer protects itself from heat or saves its battery.", Percent(m.Speed)),
-		Advice:   "Plug it in, free the air vents, and check that no power-saving mode is on.",
-		Weight:   1.5 + (lowSpeed - m.Speed),
-		Facts: []Fact{
-			{"processor speed", Percent(m.Speed), "100 % or more"},
-			{"processor busy", Percent(m.CPU), "under 85 %"},
-		},
-	}
 }
 
 // load is how busy the processor is, or -1. Where the system does not tell, the
@@ -530,6 +519,16 @@ func graphics(m sample.Snapshot, _ string) *Verdict {
 		v.Because = "Everything on the screen has to go through that card, so the rest gets what is left."
 		v.Advice = closeIt(top.Name, fmt.Sprintf("If %s is a game that stutters, lower the resolution or the details. If it is not a game, close the window that causes this.", top.Name))
 		v.Facts = append(v.Facts, Fact{top.Name, Percent(top.GPU), ""})
+		if m.Card != nil && m.Card.Resting {
+			v.Headline = fmt.Sprintf("%s runs on the weaker one of your graphics cards.", top.Name)
+			v.Because = "That one is full, while the stronger one has nothing to do."
+			v.Advice = fmt.Sprintf("In the Windows settings, under Display and Graphics, choose high performance for %s.", top.Name)
+		}
+	}
+	if c := m.Card; c != nil && c.TooHot > 0 && c.Heat >= c.TooHot-2 {
+		v.Headline = "Your graphics card is too hot and slows itself down."
+		v.Advice = "Free the air vents and clean out the dust."
+		v.Facts = append(v.Facts, Fact{"graphics card temperature", celsius(c.Heat), "under " + celsius(c.TooHot)})
 	}
 	return v
 }
@@ -590,6 +589,7 @@ func nothing(m sample.Snapshot) Verdict {
 // average combines snapshots. Values that the system did not report stay unknown.
 func average(s []sample.Snapshot) sample.Snapshot {
 	out := s[len(s)-1]
+	out.Deep = deepAverage(s)
 	mean := func(get func(sample.Snapshot) float64) float64 {
 		sum, n := 0.0, 0
 		for _, x := range s {
@@ -665,6 +665,8 @@ func average(s []sample.Snapshot) sample.Snapshot {
 			t.CPU += p.CPU
 			t.Peak += p.Peak
 			t.GPU += p.GPU
+			t.Faults += p.Faults
+			t.Reserved = max(t.Reserved, p.Reserved)
 			t.Read += p.Read
 			t.Write += p.Write
 			t.Memory = max(t.Memory, p.Memory)
@@ -675,7 +677,7 @@ func average(s []sample.Snapshot) sample.Snapshot {
 	out.Programs = nil
 	n := float64(len(s)) // a program that was only there for a moment counts less
 	for _, p := range sums {
-		p.CPU, p.Peak, p.Read, p.Write, p.GPU = p.CPU/n, p.Peak/n, p.Read/n, p.Write/n, p.GPU/n
+		p.CPU, p.Peak, p.Read, p.Write, p.GPU, p.Faults = p.CPU/n, p.Peak/n, p.Read/n, p.Write/n, p.GPU/n, p.Faults/n
 		out.Programs = append(out.Programs, *p)
 	}
 	sort.Slice(out.Programs, func(i, j int) bool { return out.Programs[i].Name < out.Programs[j].Name })
@@ -749,6 +751,13 @@ func inPast(v Verdict) Verdict {
 		"Your disk is busy", "Your disk was busy", "it still answers", "it still answered", "Programs that need it get", "Programs that needed it got", "The biggest is", "The biggest was", "verything else gets what is left", "verything else got what was left",
 		"Programs have to wait", "Programs had to wait", "It takes ", "It took ", "a program gets the", "a program got the", "nothing looks overloaded", "nothing looked overloaded",
 		"Too many programs are working", "Too many programs were working", "No single one is to blame", "No single one was to blame", "The biggest are", "The biggest were", " programs add up", " programs added up",
+		"Your charger seems too weak for what this computer is doing", "Your charger seemed too weak for what this computer was doing", " is too hot and slows itself down", " was too hot and slowed itself down", "Your processor has reached", "Your processor had reached", "Your virtual memory is", "Your virtual memory was", "The way to your memory is", "The way to your memory was",
+		"A device keeps", "A device kept", "virtual machine runs on is busy", "virtual machine runs on was busy", "Your disk is full", "Your disk was full", "graphics card is full", "graphics card was full", "Your network loses", "Your network lost", " waits for a disk that does not answer", " waited for a disk that did not answer",
+		"It runs at", "It ran at", "that it had a few minutes ago", "that it had had a few minutes before", "The computer allows it", "The computer allowed it", "It has to take", "It had to take", "It is plugged in, and the battery is emptying", "It was plugged in, and the battery was emptying", "supply cannot deliver", "supply could not deliver", " hot, and that is how", " hot, and that is how", "It is ", "It was ",
+		"battery saver is on", "battery saver was on", "power mode is set", "power mode was set", "power plan does not allow", "power plan did not allow", "It runs on its battery", "It ran on its battery", "Its power is held", "Its power was held", "It does not say whether", "It did not say whether", "a lack of power is the", "a lack of power was the",
+		"Programs have reserved", "Programs had reserved", " can promise", " could promise", "They can freeze or crash now", "They could freeze or crash", "of real memory is free", "of real memory was free", "a program needs from memory takes", "a program needed from memory took", "Programs that move", "Programs that moved", " fight over", " fought over", "because that works the most", "because that worked the most",
+		"One core spends", "One core spent", "Sound can crackle and the mouse can stutter", "Sound could crackle and the mouse could stutter", "no program is to blame", "no program was to blame", "Programs cannot save", "Programs could not save", "the system cannot use", "the system could not use", "pages and videos are slow while this computer is fine", "pages and videos were slow while this computer was fine",
+		"It has not moved", "It had not moved", "it cannot even", "it could not even", " drivers hold ", " drivers held ", "no program can use", "no program could use", "drivers probably does not", "drivers probably did not", " times as fast before", " times as fast before",
 		"Your computer is fine, but ", "Your computer was fine, but ", " is working flat out", " was working flat out", "One part of it keeps", "One part of it kept", "cannot help with", "could not help with",
 	)
 	v.Headline, v.Because = r.Replace(v.Headline), r.Replace(v.Because)
@@ -784,8 +793,8 @@ func Episodes(s []sample.Snapshot, system string) []Episode {
 		if s[i].Time.Sub(s[start].Time) < window/2 {
 			continue
 		}
-		v := Explain(s[start:i+1], system)[0]
-		if v.Cause == NoReason || v.Cause == OneCore || v.Cause == Graphics || v.Cause == Stutter || v.Cause == Memory && v.Mild {
+		v, ok := felt(Explain(s[start:i+1], system))
+		if !ok {
 			continue
 		}
 		if n := len(out) - 1; n >= 0 && out[n].Verdict.Cause == v.Cause && out[n].Verdict.Culprit == v.Culprit && s[start].Time.Sub(out[n].To) <= gap {

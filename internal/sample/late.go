@@ -20,7 +20,10 @@ type lateness struct {
 	naps    int
 	taken   time.Duration // by all pieces of work, with the wait before them
 	pieces  int
+	fetched float64 // nanoseconds, all measurements of the way to the memory together
+	fetches int
 	crowded atomic.Bool // the processor was nearly full at the last reading
+	working atomic.Bool // it had something to do; the way to the memory of a resting computer says nothing
 	stop    chan struct{}
 }
 
@@ -34,6 +37,7 @@ const (
 func watchLateness() *lateness {
 	l := &lateness{stop: make(chan struct{})}
 	go func() {
+		memory := newPath()
 		for i := 0; ; i++ {
 			start := clock()
 			select {
@@ -44,6 +48,10 @@ func watchLateness() *lateness {
 			late := max(clock()-start-nap, 0)
 			if late >= asleep {
 				continue
+			}
+			fetch := 0.0
+			if l.working.Load() && i%everyNaps == 1 {
+				fetch = memory.fetch()
 			}
 			var took time.Duration
 			if l.crowded.Load() && i%everyNaps == 0 {
@@ -57,6 +65,10 @@ func watchLateness() *lateness {
 				l.taken += late + took
 				l.pieces++
 			}
+			if fetch > 0 {
+				l.fetched += fetch
+				l.fetches++
+			}
 			l.mu.Unlock()
 		}
 	}()
@@ -64,24 +76,29 @@ func watchLateness() *lateness {
 }
 
 // take returns the mean and the longest delay since the last call, or 0 when there
-// was no nap, and how many times longer than alone a piece of work took, or 0.
-func (l *lateness) take() (mean, worst time.Duration, slower float64) {
+// was no nap, how many times longer than alone a piece of work took, and how many
+// nanoseconds a fetch from memory took. What was not measured is 0.
+func (l *lateness) take() (mean, worst time.Duration, slower, fetch float64) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.naps == 0 {
-		return 0, 0, 0
+		return 0, 0, 0, 0
 	}
 	mean, worst = max(l.sum/time.Duration(l.naps), 1), max(l.max, 1)
 	if l.pieces > 0 {
 		slower = float64(l.taken) / float64(l.pieces) / float64(piece)
 	}
-	l.sum, l.max, l.naps, l.taken, l.pieces = 0, 0, 0, 0, 0
-	return mean, worst, slower
+	if l.fetches > 0 {
+		fetch = l.fetched / float64(l.fetches)
+	}
+	l.sum, l.max, l.naps, l.taken, l.pieces, l.fetched, l.fetches = 0, 0, 0, 0, 0, 0, 0
+	return mean, worst, slower, fetch
 }
 
 type watched struct {
 	Reader
-	late *lateness
+	late  *lateness
+	usual Usual
 }
 
 // Open returns the reader of this system. On macOS the delay stays unknown: timers
@@ -91,13 +108,16 @@ func Open() (Reader, error) {
 	if err != nil || System == "macOS" {
 		return r, err
 	}
-	return &watched{r, watchLateness()}, nil
+	return &watched{Reader: r, late: watchLateness()}, nil
 }
 
 func (w *watched) Read() (Snapshot, error) {
 	s, err := w.Reader.Read()
-	s.Late, s.Worst, s.Slower = w.late.take()
+	s.Late, s.Worst, s.Slower, s.Fetch = w.late.take()
 	w.late.crowded.Store(s.CPU > 0.8)
+	w.late.working.Store(s.CPU >= 0.15)
+	w.usual.Learn(s)
+	w.usual.Fill(&s)
 	return s, err
 }
 

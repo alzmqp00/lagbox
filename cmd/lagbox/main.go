@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/alzmqp00/lagbox/internal/diagnose"
+	"github.com/alzmqp00/lagbox/internal/notes"
 	"github.com/alzmqp00/lagbox/internal/recorder"
 	"github.com/alzmqp00/lagbox/internal/sample"
 	"github.com/alzmqp00/lagbox/internal/speak"
@@ -26,6 +27,7 @@ const usage = `lagbox says why your computer is slow.
   lagbox record       keep a record of the last day, until you press Ctrl+C
   lagbox back 10m     what went wrong in the last ten minutes?
   lagbox at 14:32     what went wrong around that time?
+  lagbox events       heat, crashes and disk errors that Windows wrote down
   lagbox forget       delete the record
   lagbox startup      how to start recording whenever you log in
 
@@ -44,6 +46,7 @@ const usageChinese = `lagbox 告訴你電腦為什麼慢。
   lagbox record       一直記錄最近一天，按 Ctrl+C 停止
   lagbox back 10m     剛才十分鐘怎麼了？
   lagbox at 14:32     那個時候怎麼了？
+  lagbox events       Windows 自己記下的過熱、當機和磁碟錯誤
   lagbox forget       刪掉紀錄
   lagbox startup      怎麼設定成登入就開始記錄
 
@@ -171,7 +174,9 @@ func run(args []string, w io.Writer) error {
 	}
 	switch command {
 	case "":
-		return now(w, *seconds, *asJSON)
+		return now(w, folder, *seconds, *asJSON)
+	case "events":
+		return events(w, *asJSON)
 	case "record":
 		stop := make(chan os.Signal, 1)
 		signal.Notify(stop, os.Interrupt)
@@ -322,12 +327,71 @@ func encode(w io.Writer, v any) error {
 	return e.Encode(v)
 }
 
-func now(w io.Writer, seconds int, asJSON bool) error {
+const month = 30 * 24 * time.Hour
+
+// events tells what Windows wrote down about the health of this computer.
+func events(w io.Writer, asJSON bool) error {
+	found, err := notes.Since(time.Now().Add(-3 * month))
+	if err != nil {
+		return err
+	}
+	if asJSON {
+		if found == nil {
+			found = []notes.Note{}
+		}
+		return encode(w, found)
+	}
+	if len(found) == 0 {
+		fmt.Fprint(w, language.Words("\n  Windows wrote down no overheating, no crashes and no disk errors in the last three months.\n\n"))
+		return nil
+	}
+	fmt.Fprintf(w, "\n  %s\n\n", bold(language.Words("What Windows wrote down in the last three months")))
+	for _, n := range found {
+		lines := wrap(language.Sentence(n.Text), 54)
+		if n.Count > 1 && n.Kind != notes.Crash && n.Kind != notes.Hang {
+			lines = append(lines, faint(fmt.Sprintf(language.Words("%d times since %s"), n.Count, n.First.Local().Format("2006-01-02"))))
+		}
+		for i, line := range lines {
+			when := strings.Repeat(" ", 16)
+			if i == 0 {
+				when = n.Time.Local().Format("2006-01-02 15:04")
+			}
+			fmt.Fprintf(w, "  %s   %s\n", when, line)
+		}
+	}
+	if slices.ContainsFunc(found, func(n notes.Note) bool { return n.Serious }) {
+		fmt.Fprintf(w, "\n  %s\n", language.Words("Some of this can cost you data. Keep a copy of what matters to you."))
+	}
+	fmt.Fprintln(w)
+	return nil
+}
+
+// lately returns what Windows wrote down in the last week and somebody should know.
+func lately() (notes.Note, bool) {
+	found, _ := notes.Since(time.Now().Add(-7 * 24 * time.Hour))
+	i := slices.IndexFunc(found, func(n notes.Note) bool { return n.Serious || n.Kind == notes.Firmware })
+	if i < 0 {
+		return notes.Note{}, false
+	}
+	return found[i], true
+}
+
+func now(w io.Writer, folder string, seconds int, asJSON bool) error {
 	r, err := sample.Open()
 	if err != nil {
 		return err
 	}
 	defer r.Close()
+	type warning struct {
+		notes.Note
+		ok bool
+	}
+	noted := make(chan warning, 1)
+	go func() {
+		n, ok := lately()
+		noted <- warning{n, ok}
+	}()
+	past, _ := recorder.Between(folder, time.Now().Add(-time.Hour), time.Now()) // without a record there is just less to compare with
 	seconds = max(seconds, 1)
 	if styled && !asJSON {
 		fmt.Fprint(w, faint(fmt.Sprintf(language.Words("\n  Looking at this computer for %d seconds"), seconds)))
@@ -344,11 +408,23 @@ func now(w io.Writer, seconds int, asJSON bool) error {
 	if styled && !asJSON {
 		fmt.Fprint(w, "\r\x1b[2K\x1b[1A") // the answer takes the place of that line
 	}
+	diagnose.Remember(past, seen)
 	verdicts := diagnose.Explain(seen, sample.System)
 	if asJSON {
 		return encode(w, verdicts)
 	}
 	print(w, verdicts)
+	select {
+	case n := <-noted:
+		if n.ok {
+			text := fmt.Sprintf(language.Words("%s, Windows wrote: %s"), n.Time.Local().Format("2006-01-02 15:04"), language.Sentence(n.Text))
+			for _, line := range wrap(text, 68) {
+				fmt.Fprintf(w, "  %s\n", line)
+			}
+			fmt.Fprintf(w, "  %s\n\n", faint(language.Words("More of this: lagbox events")))
+		}
+	default: // a log that takes this long is not worth waiting for
+	}
 	return nil
 }
 

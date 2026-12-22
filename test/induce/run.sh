@@ -5,6 +5,8 @@
 #           touches the disk: through a pipe, or from the cache in memory
 # Two causes at once are tested in test/vm, where the disk has a fixed speed.
 #
+#   traffic half of the threads move data in memory: the processor is half idle, and
+#           everything that needs the memory waits. No task manager shows this
 #   memory  only by name, and only on a computer that nobody needs: it fills all of it
 #
 #   bash test/induce/run.sh [rounds [causes]]
@@ -27,6 +29,7 @@ for _ in $(seq "$rounds"); do
     case $cause in
       hang) before=7 seconds=12;; # Windows calls a window hung after 5 seconds
       half) load=(-cause cpu -threads "$half");;
+      traffic) load=(-cause traffic -threads "$half");;
       memory) before=25 seconds=50; load=(-cause memory -megabytes $(($(sysctl -n hw.memsize 2> /dev/null || awk '/MemTotal/ { print $2 * 1024 }' /proc/meminfo) / 1048576 * 13 / 10)));;
       misled) load=(-cause disk) noise=(-cause "$( ((RANDOM % 2)) && echo pipe || echo cache)");;
     esac
@@ -43,7 +46,7 @@ for _ in $(seq "$rounds"); do
     got=$(awk -F'"' '/"cause"/ { if (c) print c " " w; c = $4; w = "" } /"culprit"/ { w = $4 } END { print c " " w }' <<<"$answer")
     case $cause in
       cpu) want="program induce";; onecore) want="one-core induce";; disk | misled) want="disk induce";;
-      hang) want="frozen induce";; memory) want="memory induce";; *) want="none ";;
+      hang) want="frozen induce";; traffic) want="memory-traffic induce";; memory) want="memory induce";; *) want="none ";;
     esac
     [ "$cause$half" != half1 ] || want="one-core induce" # half of two or three processors is one
     mark=WRONG; [ "$(head -n 1 <<<"$got")" = "$want" ] && mark=ok

@@ -45,7 +45,10 @@ func askDisks() map[int]diskCounters {
 
 // compareDisks fills in what the disks did between two answers: how busy the busiest
 // one was, how long one of its requests took, and what all of them read and wrote.
-func compareDisks(before, after map[int]diskCounters, s *Snapshot) {
+// It returns the number of the busiest one, or -1.
+func compareDisks(before, after map[int]diskCounters, s *Snapshot) int {
+	busiest := -1
+	var bytes, writes float64
 	s.DiskBusy, s.DiskDelay, s.DiskRead, s.DiskWrite = -1, -1, -1, -1
 	for n, now := range after {
 		old, ok := before[n]
@@ -55,16 +58,21 @@ func compareDisks(before, after map[int]diskCounters, s *Snapshot) {
 		}
 		s.DiskRead = max(s.DiskRead, 0) + float64(now.read-old.read)/passed*1e7
 		s.DiskWrite = max(s.DiskWrite, 0) + float64(now.written-old.written)/passed*1e7
+		bytes, writes = bytes+float64(now.written-old.written), writes+float64(now.writes-old.writes)
 		busy := min(max(1-float64(now.idle-old.idle)/passed, 0), 1)
 		if busy <= s.DiskBusy {
 			continue
 		}
-		s.DiskBusy, s.DiskDelay = busy, 0
+		s.DiskBusy, s.DiskDelay, busiest = busy, 0, n
 		if requests := (now.reads - old.reads) + (now.writes - old.writes); requests > 0 {
 			waited := (now.readTime - old.readTime) + (now.writeTime - old.writeTime)
 			s.DiskDelay = time.Duration(waited*100) / time.Duration(requests)
 		}
 	}
+	if writes > 0 {
+		s.WriteSize = bytes / writes
+	}
+	return busiest
 }
 
 // pageCounters is the part of SYSTEM_PERFORMANCE_INFORMATION that tells how often

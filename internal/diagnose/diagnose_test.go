@@ -179,9 +179,14 @@ func TestSleepIsNotAnEpisode(t *testing.T) {
 	}
 }
 
+// slow is a processor with work to do that runs far below its speed.
+func slow(p sample.Power) func(*sample.Snapshot) {
+	return func(s *sample.Snapshot) { s.CPU, s.Speed, s.Power = 0.7, 0.5, &p }
+}
+
 func TestThePastIsToldInThePast(t *testing.T) {
 	present := regexp.MustCompile(`\b(is|are|holds|wants|has|keeps|gets|get|need|needs|takes|looks|have|waits|cannot|can|runs|answers)\b`)
-	allowed := strings.NewReplacer("which is many times slower", "", "That is how a computer protects itself from heat or saves its battery", "", "you may hardly have noticed", "")
+	allowed := strings.NewReplacer("which is many times slower", "", "That is how a computer protects itself from heat or saves its battery", "", "you may hardly have noticed", "", "that is how it protects itself", "", "That is how it protects itself", "", "many computers save energy then", "", "That happens with network drives that are gone and with disks that are breaking", "", "That is typical of an SSD whose fast part is full", "", "a hard disk with moving parts, which manages", "", "which the card reaches many times slower", "", "that this virtual machine runs on", "")
 	for _, change := range []func(*sample.Snapshot){
 		func(s *sample.Snapshot) { s.MemFree, s.PageIns, s.Programs[0].Memory = gb/4, 2500, 10*gb },
 		func(s *sample.Snapshot) { s.MemFree, s.PageIns, s.Programs = gb/4, 2500, nil },
@@ -211,6 +216,24 @@ func TestThePastIsToldInThePast(t *testing.T) {
 		func(s *sample.Snapshot) { s.CPU = 0.97 },
 		func(s *sample.Snapshot) { s.CPU, s.Programs = 0.97, nil },
 		func(s *sample.Snapshot) { s.Programs[1].Peak, s.Programs[1].CPU = 0.99, 1.05 },
+		slow(sample.Power{Draining: true}), slow(sample.Power{Starved: true}), slow(sample.Power{Hot: 0.4}), slow(sample.Power{Heat: 97}),
+		slow(sample.Power{Saving: "battery saver"}), slow(sample.Power{Saving: "efficiency mode"}), slow(sample.Power{Saving: "power plan"}), slow(sample.Power{Battery: true}), slow(sample.Power{Watts: 15, MaxWatts: 15}),
+		func(s *sample.Snapshot) { s.CPU, s.Speed, s.Power = 0.6, 0.8, &sample.Power{Limit: 0.7} },
+		func(s *sample.Snapshot) { s.CPU, s.Speed, s.Power = 0.6, 1.2, &sample.Power{Hot: 0.3} },
+		func(s *sample.Snapshot) { s.CPU, s.Speed, s.Power = 0.9, 1.2, &sample.Power{Best: 1.7, Heat: 95} },
+		func(s *sample.Snapshot) { s.Commit, s.CommitLimit = 0.995, 20*gb },
+		func(s *sample.Snapshot) { s.CPU, s.Fetch, s.Programs[0].CPU = 0.6, 300, 4.5 },
+		func(s *sample.Snapshot) { s.Drivers = 0.8 },
+		func(s *sample.Snapshot) { s.Stolen = 0.4 },
+		func(s *sample.Snapshot) { s.SystemFree, s.SystemSize = gb/10, 400*gb },
+		func(s *sample.Snapshot) { s.Card = &sample.Card{Memory: 8 * gb, Used: 8 * gb, Spilled: 2 * gb} },
+		func(s *sample.Snapshot) { s.Sent, s.Resent = 300, 0.12 },
+		func(s *sample.Snapshot) { s.Blocked = []string{"Code"} },
+		func(s *sample.Snapshot) { s.MemFree, s.PageIns, s.Kernel, s.Programs = gb/4, 2500, 6*gb, nil },
+		func(s *sample.Snapshot) {
+			s.DiskBusy, s.DiskDelay, s.DiskWrite, s.BestWrite, s.WriteSize = 1, 60*time.Millisecond, 9e7, 2e9, 1<<19
+			s.Drive = &sample.Drive{Spins: true, Heat: 90, TooHot: 86}
+		},
 	} {
 		v := inPast(Explain(with(change), "Windows")[0])
 		for _, text := range []string{v.Headline, v.Because} {
