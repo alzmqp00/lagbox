@@ -1,0 +1,163 @@
+package speak
+
+import (
+	"os"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"lagbox/internal/diagnose"
+	"lagbox/internal/sample"
+)
+
+const gb = 1 << 30
+
+// everything returns all kinds of answers, for now and for the past.
+func everything() []diagnose.Verdict {
+	calm := func() sample.Snapshot {
+		return sample.Snapshot{
+			Cores: 8, CPU: 0.12, Speed: 1.1, MemTotal: 16 * gb, MemFree: 7 * gb, Commit: 0.5, PageIns: 3, DiskBusy: 0.04, DiskDelay: 300 * time.Microsecond, DiskWrite: 3e5, GPU: 0.1,
+			Programs: []sample.Program{{Name: "Chrome", CPU: 0.3, Memory: 4 * gb, Write: 2e5}, {Name: "Windows antivirus", CPU: 0.2, Memory: gb, Write: 1e5}, {Name: "Code", Memory: gb}},
+		}
+	}
+	type s = *sample.Snapshot
+	ms := time.Millisecond
+	changes := []func(s){
+		func(x s) {},
+		func(x s) { x.GPU = -1 },
+		func(x s) { x.CPU, x.DiskBusy, x.GPU = -1, -1, -1; x.Programs = nil },
+		func(x s) { x.CPU, x.GPU, x.MemTotal = -1, -1, 0 },
+		func(x s) { x.DiskBusy, x.GPU = -1, -1 },
+		func(x s) { x.MemFree = 2 * gb },
+		func(x s) { x.MemFree, x.PageIns, x.DiskDelay = gb/4, 2500, ms },
+		func(x s) { x.MemFree, x.PageIns, x.DiskDelay, x.Commit, x.Zram = gb/4, 2500, ms, 0.99, true },
+		func(x s) { x.MemFree, x.PageIns, x.Commit = gb/4, 0, 0.99 },
+		func(x s) { x.MemFree, x.PageIns, x.DiskDelay, x.Programs = gb/4, 2500, ms, nil },
+		func(x s) { x.MemFree, x.PageIns, x.DiskDelay, x.Programs[0].Memory = gb/4, 2500, ms, 2*gb },
+		func(x s) { x.MemFree, x.PageIns, x.DiskDelay, x.Programs[0].Name = gb/4, 2500, ms, "Windows services" },
+		func(x s) { x.DiskBusy, x.DiskDelay, x.Programs[1].Write, x.DiskWrite = 1, 60*ms, 2e8, 2.1e8 },
+		func(x s) { x.DiskBusy, x.DiskDelay, x.Programs[2].Write, x.DiskWrite = 1, 60*ms, 2e8, 2.1e8 },
+		func(x s) { x.DiskBusy, x.DiskDelay, x.DiskWrite = 1, 60*ms, 9e8 },
+		func(x s) { x.DiskBusy, x.DiskDelay, x.Programs[2].Write, x.DiskWrite = 1, 5*ms, 2e8, 2.1e8 },
+		func(x s) { x.DiskBusy, x.DiskDelay, x.DiskWrite = 1, 5*ms, 9e8 },
+		func(x s) { x.CPU, x.Speed = 0.7, 0.35 },
+		func(x s) { x.CPU, x.Programs[0].CPU = 0.97, 7 },
+		func(x s) { x.CPU, x.Programs[0].CPU, x.Slower = 0.97, 7, 2.1 },
+		func(x s) { x.CPU, x.Programs[0].CPU, x.Slower = 0.91, 4, 6 },
+		func(x s) { x.CPU, x.Programs[0].CPU, x.Slower = 0.97, 7, 1.2 },
+		func(x s) { x.CPU, x.Programs[0].CPU = -1, 7.8 },
+		func(x s) { x.CPU, x.Programs[0].CPU, x.Programs[1].CPU, x.Programs[2].CPU, x.Slower = 0.97, 3, 2, 1, 3 },
+		func(x s) { x.CPU, x.Programs[0].CPU, x.Programs[1].CPU, x.Slower = 0.97, 3, 0, 1.2 },
+		func(x s) { x.CPU, x.Programs = 0.97, nil },
+		func(x s) { x.GPU, x.Programs[0].GPU = 0.98, 0.9 },
+		func(x s) { x.GPU = 0.98 },
+		func(x s) { x.Programs[0].Peak, x.Programs[0].CPU = 0.99, 1.05 },
+		func(x s) { x.Programs[0].Peak, x.Programs[0].CPU, x.Cores, x.CPU = 0.99, 1.05, 2, 0.6 },
+		func(x s) { x.Programs[0].Peak, x.Programs[0].CPU, x.CPU = 0.99, 1.05, -1 },
+		func(x s) { x.Hung = []string{"Code"} },
+		func(x s) { x.Hung, x.CPU, x.Programs[0].CPU = []string{"Code"}, 0.97, 7 },
+		func(x s) { x.Worst = 300 * ms },
+		func(x s) { x.Late = 20 * ms },
+	}
+	out := diagnose.Explain(nil, "Windows")
+	for _, change := range changes {
+		var record []sample.Snapshot
+		for i := range 6 {
+			x := calm()
+			x.Time = time.Date(2026, 12, 22, 12, 0, 5*i, 0, time.UTC)
+			change(&x)
+			record = append(record, x)
+		}
+		for _, name := range []string{"Windows", "Linux"} {
+			out = append(out, diagnose.Explain(record, name)...)
+			for _, e := range diagnose.Episodes(record, name) {
+				out = append(out, e.Verdict)
+			}
+		}
+	}
+	return out
+}
+
+func TestEverythingCanBeSaidInChinese(t *testing.T) {
+	allowed := regexp.MustCompile(`Chrome|Code|Windows|Linux|macOS|lagbox|record|[KMG]B(/s)?|\bms\b`)
+	english := regexp.MustCompile(`[A-Za-z]{2,}|[.,;] |\.$|[$@]\d`)
+	all := everything()
+	if len(all) < 80 {
+		t.Fatalf("only %d answers were tried", len(all))
+	}
+	seen := map[string]bool{}
+	for _, v := range all {
+		texts := []string{v.Headline, v.Because, v.Advice}
+		for _, f := range v.Facts {
+			o := chinese.Fact(f)
+			if left := english.FindString(allowed.ReplaceAllString(o.Name+"|"+o.Value+"|"+o.Normal, "")); left != "" {
+				t.Errorf("%q is left in the fact %+v", left, o)
+			}
+		}
+		for _, text := range texts {
+			if seen[text] {
+				continue
+			}
+			seen[text] = true
+			other := chinese.Sentence(text)
+			if left := english.FindString(allowed.ReplaceAllString(other, "")); left != "" {
+				t.Errorf("%q is left of %q\n\t%s", left, text, other)
+			}
+		}
+	}
+}
+
+func TestExamplesInChinese(t *testing.T) {
+	for english, want := range map[string]string{
+		"Node.js holds 844 MB of 968 MB. Linux has to use the disk as extra memory, which is many times slower.":                       "Node.js 佔了 968 MB 裡的 844 MB。Linux 只好拿磁碟來頂替，速度慢了很多倍。",
+		"If it happens again, close Node.js. That gives back up to 844 MB.":                                                            "下次再發生時，關掉 Node.js，最多可以空出 844 MB。",
+		"It kept 11 of 16 cores busy, and everything else took about 6 times as long.":                                                 "16 顆核心被它佔了 11 顆，其他事情大約要花 6 倍的時間。",
+		"No single one is to blame. The biggest are Chrome, Node.js and Windows antivirus. Everything else takes about twice as long.": "不是單一程式害的，用最多的是 Chrome、Node.js、Windows 防毒。其他事情大約要花 2 倍的時間。",
+	} {
+		if got := chinese.Sentence(english); got != want {
+			t.Errorf("%s\n got %s\nwant %s", english, got, want)
+		}
+	}
+	if got := (Language{}).Sentence("Your computer is out of memory."); got != "Your computer is out of memory." {
+		t.Error(got)
+	}
+}
+
+func TestChoosingALanguage(t *testing.T) {
+	for asked, want := range map[string]string{"en": "", "zh-TW": "zh-TW", "zh_tw": "zh-TW", "ZH": "zh-TW"} {
+		if l, err := Choose(asked); err != nil || l.name != want {
+			t.Errorf("%s: %q %v", asked, l.name, err)
+		}
+	}
+	if _, err := Choose("tlh"); err == nil {
+		t.Error("speaks Klingon")
+	}
+	for tag, want := range map[string]bool{"zh_TW.UTF-8": true, "zh-Hant-HK": true, "zh_CN.UTF-8": false} {
+		if traditional(tag) != want {
+			t.Errorf("%s", tag)
+		}
+	}
+}
+
+// Every text of the program that goes through Words must be in the list.
+func TestTheProgramItselfIsTranslated(t *testing.T) {
+	var code []byte
+	for _, name := range []string{"main.go", "startup.go"} {
+		b, err := os.ReadFile("../../cmd/lagbox/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		code = append(code, b...)
+	}
+	texts := regexp.MustCompile("language\\.Words\\((\"(?:[^\"\\\\]|\\\\.)*\")\\)").FindAllStringSubmatch(string(code), -1)
+	if len(texts) < 12 {
+		t.Fatalf("found only %d texts", len(texts))
+	}
+	for _, m := range texts {
+		text := strings.NewReplacer(`\n`, "\n", `\"`, `"`).Replace(strings.Trim(m[1], `"`))
+		if _, ok := chinese.words[text]; !ok {
+			t.Errorf("no translation for %q", text)
+		}
+	}
+}

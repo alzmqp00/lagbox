@@ -17,6 +17,7 @@ import (
 	"lagbox/internal/diagnose"
 	"lagbox/internal/recorder"
 	"lagbox/internal/sample"
+	"lagbox/internal/speak"
 )
 
 const usage = `lagbox says why your computer is slow.
@@ -28,13 +29,37 @@ const usage = `lagbox says why your computer is slow.
   lagbox forget       delete the record
   lagbox startup      how to start recording whenever you log in
 
-  -json               print the answer for programs
+  -json               print the answer for programs, always in English
+  -lang zh-TW         answer in Traditional Chinese; en for English
   -version            print the version
 
 The record holds program names and numbers, stays on this computer, never grows
 past 20 MB, and is here:
   %s
 `
+
+const usageChinese = `lagbox 告訴你電腦為什麼慢。
+
+  lagbox              看三秒，然後回答
+  lagbox record       一直記錄最近一天，按 Ctrl+C 停止
+  lagbox back 10m     剛才十分鐘怎麼了？
+  lagbox at 14:32     那個時候怎麼了？
+  lagbox forget       刪掉紀錄
+  lagbox startup      怎麼設定成登入就開始記錄
+
+  -json               給程式讀的格式，一律用英文
+  -lang en            用英文回答；zh-TW 是中文
+  -version            顯示版本
+
+紀錄只有程式名稱和數字，只存在這台電腦，最多 20 MB，放在這裡：
+  %s
+`
+
+// language is what the answers are given in.
+var language speak.Language
+
+// usualLanguage is what is used when nobody asks for one: the language of the system.
+var usualLanguage = ""
 
 // version is set when a release is built.
 var version = "development"
@@ -71,9 +96,9 @@ func stay(in io.Reader, w io.Writer, folder string, args ...string) {
 		if err := answer(); err != nil {
 			fmt.Fprintln(w, "\n  lagbox:", err)
 		}
-		hint := "Press Enter to look again, or close this window."
+		hint := language.Words("Press Enter to look again, or close this window.")
 		if remembers {
-			hint = "Leave this window open. After the next lag, press Enter, and I will say what it was."
+			hint = language.Words("Leave this window open. After the next lag, press Enter, and I will say what it was.")
 		}
 		fmt.Fprintf(w, "  %s\n", faint(hint))
 		if _, err := keys.ReadString('\n'); err != nil {
@@ -100,22 +125,37 @@ func run(args []string, w io.Writer) error {
 	}
 	flags := flag.NewFlagSet("lagbox", flag.ContinueOnError)
 	flags.SetOutput(w)
-	flags.Usage = func() { fmt.Fprintf(w, usage, folder) }
+	help := false
+	flags.Usage = func() { help = true } // which language is known only afterwards
 	asJSON := flags.Bool("json", false, "")
 	showVersion := flags.Bool("version", false, "")
 	seconds := flags.Int("seconds", 3, "")
+	lang := flags.String("lang", usualLanguage, "")
 	var words []string
 	for { // flags may come before or after the command
 		if err := flags.Parse(args); err != nil {
-			if errors.Is(err, flag.ErrHelp) {
-				return nil
+			if !errors.Is(err, flag.ErrHelp) {
+				return err
 			}
-			return err
+			words = []string{"help"}
+			break
 		}
 		if flags.NArg() == 0 {
 			break
 		}
 		words, args = append(words, flags.Arg(0)), flags.Args()[1:]
+	}
+	var err error
+	if language, err = speak.Choose(*lang); err != nil {
+		return err
+	}
+	if help || len(words) > 0 && words[0] == "help" {
+		text := usage
+		if language.Is("zh-TW") {
+			text = usageChinese
+		}
+		fmt.Fprintf(w, text, folder)
+		return nil
 	}
 	if *showVersion {
 		fmt.Fprintln(w, "lagbox", version)
@@ -158,9 +198,9 @@ func run(args []string, w io.Writer) error {
 			return errors.New("the recorder is running; stop it with Ctrl+C or close its window, then try again")
 		}
 		if err == nil && n == 0 {
-			fmt.Fprintln(w, "There was nothing to delete.")
+			fmt.Fprintln(w, language.Words("There was nothing to delete."))
 		} else if err == nil {
-			fmt.Fprintln(w, "The record is deleted.")
+			fmt.Fprintln(w, language.Words("The record is deleted."))
 		}
 		return err
 	case "startup":
@@ -171,9 +211,6 @@ func run(args []string, w io.Writer) error {
 		text, err := startup(sample.System, path)
 		fmt.Fprint(w, text)
 		return err
-	case "help":
-		flags.Usage()
-		return nil
 	}
 	return fmt.Errorf("I do not know %q; try lagbox help", command)
 }
@@ -204,7 +241,7 @@ func record(w io.Writer, folder string, stop <-chan os.Signal) error {
 		return err
 	}
 	defer r.Close()
-	fmt.Fprintln(w, "Recording. When something lags, open another window and run: lagbox back 10m")
+	fmt.Fprintln(w, language.Words("Recording. When something lags, open another window and run: lagbox back 10m"))
 	tick := time.NewTicker(every)
 	defer tick.Stop()
 	complained := false
@@ -219,7 +256,7 @@ func record(w io.Writer, folder string, stop <-chan os.Signal) error {
 			}
 			// A full disk must not end the recording: that is a moment to remember.
 			if err != nil && !complained {
-				fmt.Fprintln(w, "I could not record this moment, but I keep trying:", err)
+				fmt.Fprintln(w, language.Words("I could not record this moment, but I keep trying:"), err)
 			}
 			complained = err != nil
 		}
@@ -239,26 +276,26 @@ func look(w io.Writer, folder string, from, to time.Time, asJSON bool) error {
 		return encode(w, found)
 	}
 	if len(seen) == 0 {
-		fmt.Fprint(w, "\n  I have no record of that time.\n\n  Leave `lagbox record` running, and the next lag will not get away.\n\n")
+		fmt.Fprint(w, language.Words("\n  I have no record of that time.\n\n  Leave `lagbox record` running, and the next lag will not get away.\n\n"))
 		return nil
 	}
 	if len(found) == 0 {
-		hidden := "the network, the graphics card or the program itself"
+		hidden := language.Words("If something felt slow, it may have been the network, the graphics card or the program itself. I cannot see those.")
 		if seen[len(seen)-1].GPU > 0 {
-			hidden = "the network or the program itself"
+			hidden = language.Words("If something felt slow, it may have been the network or the program itself. I cannot see those.")
 		}
-		fmt.Fprintf(w, "\n  Nothing was overloaded between %s and %s.\n\n", hour(seen[0].Time), hour(seen[len(seen)-1].Time))
-		for _, line := range wrap("If something felt slow, it may have been "+hidden+". I cannot see those.", 68) {
+		fmt.Fprintf(w, language.Words("\n  Nothing was overloaded between %s and %s.\n\n"), hour(seen[0].Time), hour(seen[len(seen)-1].Time))
+		for _, line := range wrap(hidden, 68) {
 			fmt.Fprintf(w, "  %s\n", line)
 		}
 		fmt.Fprintln(w)
 		return nil
 	}
 	worst := found[0]
-	fmt.Fprintf(w, "\n  %s, for %s\n", hour(worst.From), lasting(worst.To.Sub(worst.From)))
+	fmt.Fprintf(w, language.Words("\n  %s, for %s\n"), hour(worst.From), lasting(worst.To.Sub(worst.From)))
 	print(w, []diagnose.Verdict{worst.Verdict})
 	for _, e := range found[1:min(len(found), 5)] {
-		fmt.Fprintf(w, "  %s   %s\n", hour(e.From), e.Verdict.Headline)
+		fmt.Fprintf(w, "  %s   %s\n", hour(e.From), language.Sentence(e.Verdict.Headline))
 	}
 	if len(found) > 1 {
 		fmt.Fprintln(w)
@@ -271,11 +308,11 @@ func hour(t time.Time) string { return t.Local().Format("15:04") }
 func lasting(d time.Duration) string {
 	switch {
 	case d < 90*time.Second:
-		return fmt.Sprintf("%.0f seconds", d.Round(5*time.Second).Seconds())
+		return fmt.Sprintf(language.Words("%.0f seconds"), d.Round(5*time.Second).Seconds())
 	case d < 90*time.Minute:
-		return fmt.Sprintf("%.0f minutes", d.Minutes())
+		return fmt.Sprintf(language.Words("%.0f minutes"), d.Minutes())
 	default:
-		return fmt.Sprintf("%.0f hours", d.Hours())
+		return fmt.Sprintf(language.Words("%.0f hours"), d.Hours())
 	}
 }
 
@@ -293,7 +330,7 @@ func now(w io.Writer, seconds int, asJSON bool) error {
 	defer r.Close()
 	seconds = max(seconds, 1)
 	if styled && !asJSON {
-		fmt.Fprint(w, faint(fmt.Sprintf("\n  Looking at this computer for %d seconds", seconds)))
+		fmt.Fprint(w, faint(fmt.Sprintf(language.Words("\n  Looking at this computer for %d seconds"), seconds)))
 	}
 	var seen []sample.Snapshot
 	for range seconds {
@@ -317,42 +354,83 @@ func now(w io.Writer, seconds int, asJSON bool) error {
 
 func print(w io.Writer, verdicts []diagnose.Verdict) {
 	v := verdicts[0]
-	fmt.Fprintf(w, "\n  %s\n\n", bold(v.Headline))
+	fmt.Fprintf(w, "\n  %s\n\n", bold(language.Sentence(v.Headline)))
 	for _, text := range []string{v.Because, v.Advice} {
-		for _, line := range wrap(text, 68) {
+		for _, line := range wrap(language.Sentence(text), 68) {
 			fmt.Fprintf(w, "  %s\n", line)
 		}
 		fmt.Fprintln(w)
 	}
 	name, value := 0, 0
+	var facts []diagnose.Fact
 	for _, f := range v.Facts {
-		name, value = max(name, len(f.Name)), max(value, len(f.Value))
+		f = language.Fact(f)
+		facts = append(facts, f)
+		name, value = max(name, width(f.Name)), max(value, width(f.Value))
 	}
-	for _, f := range v.Facts {
-		line := fmt.Sprintf("%-*s   %s", name, f.Name, f.Value)
+	pad := func(text string, to int) string { return text + strings.Repeat(" ", max(to-width(text), 0)) }
+	for _, f := range facts {
+		line := pad(f.Name, name) + "   " + f.Value
 		if f.Normal != "" {
-			line = fmt.Sprintf("%-*s   %-*s   ", name, f.Name, value, f.Value) + faint("normal: "+f.Normal)
+			line = pad(f.Name, name) + "   " + pad(f.Value, value) + "   " + faint(language.Words("normal: ")+f.Normal)
 		}
 		fmt.Fprintf(w, "  %s\n", line)
 	}
 	for _, other := range verdicts[1:] {
-		fmt.Fprintf(w, "\n  Also: %s\n", other.Headline)
+		fmt.Fprintf(w, language.Words("\n  Also: %s\n"), language.Sentence(other.Headline))
 	}
 	fmt.Fprintln(w)
 }
 
-func wrap(text string, width int) []string {
+// width is the space that a text takes on a screen. Chinese characters take two places.
+func width(text string) int {
+	n := 0
+	for _, r := range text {
+		n++
+		if wide(r) {
+			n++
+		}
+	}
+	return n
+}
+
+func wide(r rune) bool { return r >= 0x2e80 && r <= 0xffef || r >= 0x20000 }
+
+// wrap breaks a text into lines, between words or between Chinese characters.
+func wrap(text string, limit int) []string {
 	var lines []string
-	line := ""
-	for _, word := range strings.Fields(text) {
-		if line != "" && len(line)+1+len(word) > width {
+	line, used := "", 0
+	add := func(word string, space bool) {
+		if space && line != "" {
+			word = " " + word
+		}
+		if line != "" && used+width(word) > limit {
 			lines = append(lines, line)
-			line = ""
+			line, used, word = "", 0, strings.TrimLeft(word, " ")
 		}
-		if line != "" {
-			line += " "
+		line, used = line+word, used+width(word)
+	}
+	for _, word := range strings.Fields(text) {
+		space, narrow := true, ""
+		for _, r := range word {
+			if !wide(r) {
+				narrow += string(r)
+				continue
+			}
+			if narrow != "" {
+				add(narrow, space)
+				space, narrow = false, ""
+			}
+			if strings.ContainsRune("，。、；：）！？", r) && line != "" {
+				line, used = line+string(r), used+2 // these never begin a line
+			} else {
+				add(string(r), space)
+			}
+			space = false
 		}
-		line += word
+		if narrow != "" {
+			add(narrow, space)
+		}
 	}
 	return append(lines, line)
 }

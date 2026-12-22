@@ -58,24 +58,15 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/lagbox.plist`, escaped.S
 		undo = `launchctl bootout gui/$(id -u)/lagbox
 rm ~/Library/LaunchAgents/lagbox.plist`
 	}
-	where := "a terminal"
+	where := language.Words("a terminal")
 	if system == "Windows" {
-		where = "PowerShell"
+		where = " PowerShell"
+		if language.Is("") {
+			where = "PowerShell"
+		}
 	}
-	return fmt.Sprintf(`
-  lagbox changes nothing on your computer, so this step is yours.
-  Paste this into %s, and the recorder starts whenever you log in:
-
-%s
-
-  To undo it:
-
-%s
-
-  Do not move the program afterwards. It is here now:
-  %s
-
-`, where, indent(do), indent(undo), path), nil
+	return fmt.Sprintf(language.Words("\n  lagbox changes nothing on your computer, so this step is yours.\n  Paste this into %s, and the recorder starts whenever you log in:\n\n%s\n\n  To undo it:\n\n%s\n\n  Do not move the program afterwards. It is here now:\n  %s\n\n"),
+		where, indent(do), indent(undo), path), nil
 }
 
 // PowerShell ends a quoted text at a curly quote as well as at a straight one.

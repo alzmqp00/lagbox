@@ -7,6 +7,9 @@ Your computer is slow. This tells you why, in one sentence.
 <sub>Real output. A Node.js build filled a small server with 1 GB of memory, a virtual one: [docs/demo](docs/demo).</sub>
 
 It runs on Windows and Linux, is a single file, and needs no administrator rights.
+It answers in English or, where the computer does, in Traditional Chinese
+([中文說明](README.zh-TW.md)). Another language is one list of sentences in
+[internal/speak](internal/speak), and a test tells which ones are missing.
 
 ## The black box
 
