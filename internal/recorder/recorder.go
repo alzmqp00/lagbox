@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"lagbox/internal/sample"
+	"github.com/alzmqp00/lagbox/internal/sample"
 )
 
 const (

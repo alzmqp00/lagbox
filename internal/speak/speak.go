@@ -10,7 +10,7 @@ import (
 	"regexp"
 	"strings"
 
-	"lagbox/internal/diagnose"
+	"github.com/alzmqp00/lagbox/internal/diagnose"
 )
 
 // Language is a list of translations. The zero value is English.

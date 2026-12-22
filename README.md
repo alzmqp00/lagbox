@@ -126,7 +126,9 @@ like more, because Windows estimates the time of programs that wake up only brie
 Windows and Linux work. macOS is written but has not been tested on a real machine yet.
 There, lagbox cannot see the disk or the total processor load, and it tells you so.
 
-    go build ./cmd/lagbox
+Download it from the [releases](https://github.com/alzmqp00/lagbox/releases), or build it:
+
+    go install github.com/alzmqp00/lagbox/cmd/lagbox@latest
 
 `release.sh` builds the files of a release. The same source and the same Go version
 give the same bytes, so you can check that a download was made from this code.

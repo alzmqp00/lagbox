@@ -9,7 +9,7 @@ import (
 	"sort"
 	"time"
 
-	"lagbox/internal/sample"
+	"github.com/alzmqp00/lagbox/internal/sample"
 )
 
 func main() {

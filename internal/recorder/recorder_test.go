@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"lagbox/internal/sample"
+	"github.com/alzmqp00/lagbox/internal/sample"
 )
 
 var noon = time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)

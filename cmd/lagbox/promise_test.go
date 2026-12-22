@@ -25,7 +25,7 @@ func TestPromises(t *testing.T) {
 			if name == "net" || strings.HasPrefix(name, "net/") || name == "os/exec" || name == "plugin" {
 				t.Errorf("%s: %s is linked in", system, name)
 			}
-			if standard == "false" && !strings.HasPrefix(name, "lagbox/") {
+			if standard == "false" && !strings.HasPrefix(name, "github.com/alzmqp00/lagbox/") {
 				t.Errorf("%s: %s is not our code", system, name)
 			}
 		}

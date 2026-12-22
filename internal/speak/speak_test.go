@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"lagbox/internal/diagnose"
-	"lagbox/internal/sample"
+	"github.com/alzmqp00/lagbox/internal/diagnose"
+	"github.com/alzmqp00/lagbox/internal/sample"
 )
 
 const gb = 1 << 30

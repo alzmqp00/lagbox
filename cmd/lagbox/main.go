@@ -14,10 +14,10 @@ import (
 	"strings"
 	"time"
 
-	"lagbox/internal/diagnose"
-	"lagbox/internal/recorder"
-	"lagbox/internal/sample"
-	"lagbox/internal/speak"
+	"github.com/alzmqp00/lagbox/internal/diagnose"
+	"github.com/alzmqp00/lagbox/internal/recorder"
+	"github.com/alzmqp00/lagbox/internal/sample"
+	"github.com/alzmqp00/lagbox/internal/speak"
 )
 
 const usage = `lagbox says why your computer is slow.
