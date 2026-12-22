@@ -1,13 +1,15 @@
 package speak
 
-import "syscall"
+import (
+	"syscall"
+	"unsafe"
+)
 
-// system is the language of the menus of Windows.
+// system asks Windows for the language of its menus, such as "zh-TW".
 func system() string {
-	id, _, _ := syscall.NewLazyDLL("kernel32.dll").NewProc("GetUserDefaultUILanguage").Call()
-	switch id {
-	case 0x0404, 0x0c04, 0x1404: // Taiwan, Hong Kong, Macao
-		return "zh-TW"
-	}
-	return "en"
+	kernel32 := syscall.NewLazyDLL("kernel32.dll")
+	id, _, _ := kernel32.NewProc("GetUserDefaultUILanguage").Call()
+	var name [85]uint16
+	kernel32.NewProc("LCIDToLocaleName").Call(id&0xFFFF, uintptr(unsafe.Pointer(&name[0])), uintptr(len(name)), 0)
+	return syscall.UTF16ToString(name[:])
 }

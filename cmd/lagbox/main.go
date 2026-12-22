@@ -23,47 +23,6 @@ import (
 	"github.com/alzmqp00/lagbox/internal/window"
 )
 
-const usage = `lagbox explains why a computer is slow.
-
-  lagbox              check the computer now (takes four seconds)
-  lagbox record       record until Ctrl+C is pressed; the last 24 hours are kept
-  lagbox back 10m     show what happened in the last ten minutes
-  lagbox at 14:32     show what happened around that time
-  lagbox events       overheating, crashes and disk errors recorded by Windows
-  lagbox forget       delete the record
-  lagbox window       open the window (Windows; the same as a double click)
-  lagbox language en  answer in English from now on; or zh-TW, or system
-  lagbox startup      show how to start recording at login
-
-  -json               machine-readable output, always in English
-  -lang zh-TW         answer in Traditional Chinese this time; en for English
-  -version            print the version
-
-The record contains only program names and numbers. It stays on this computer, takes
-at most 20 MB, and is stored in:
-  %s
-`
-
-const usageChinese = `lagbox 說明電腦變慢的原因。
-
-  lagbox              立即檢查（約四秒）
-  lagbox record       持續記錄，按 Ctrl+C 停止；保留最近 24 小時
-  lagbox back 10m     顯示最近十分鐘發生的狀況
-  lagbox at 14:32     顯示該時間前後發生的狀況
-  lagbox events       Windows 記錄的過熱、當機與磁碟錯誤
-  lagbox forget       刪除紀錄
-  lagbox window       開啟視窗（Windows，與雙擊程式相同）
-  lagbox language en  之後都使用英文；也可以是 zh-TW 或 system
-  lagbox startup      說明如何在登入時自動開始記錄
-
-  -json               供程式讀取的格式，一律使用英文
-  -lang en            這次使用英文；zh-TW 為繁體中文
-  -version            顯示版本
-
-紀錄只包含程式名稱與數值，只保存在這台電腦，最多 20 MB，位於：
-  %s
-`
-
 // language is what the answers are given in.
 var language speak.Language
 
@@ -126,11 +85,7 @@ func run(args []string, w io.Writer) error {
 		return err
 	}
 	if help || len(words) > 0 && words[0] == "help" {
-		text := usage
-		if language.Is("zh-TW") {
-			text = usageChinese
-		}
-		fmt.Fprintf(w, text, folder)
+		fmt.Fprintf(w, language.Usage(), folder)
 		return nil
 	}
 	if *showVersion {
@@ -189,6 +144,16 @@ func run(args []string, w io.Writer) error {
 	case "language":
 		if noFolder != nil {
 			return noFolder
+		}
+		if argument == "" {
+			for _, n := range speak.Languages() {
+				mark := " "
+				if n.Tag == chosen.Language {
+					mark = "*"
+				}
+				fmt.Fprintf(w, "%s %-7s %s\n", mark, n.Tag, n.Own)
+			}
+			return nil
 		}
 		if argument == "system" {
 			argument = ""

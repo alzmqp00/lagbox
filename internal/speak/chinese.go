@@ -2,7 +2,27 @@ package speak
 
 // chinese is Traditional Chinese as it is spoken in Taiwan.
 var chinese = Language{
-	name:  "zh-TW",
+	name: "zh-TW",
+	own:  "繁體中文",
+	usage: `lagbox 說明電腦變慢的原因。
+
+  lagbox              立即檢查（約四秒）
+  lagbox record       持續記錄，按 Ctrl+C 停止；保留最近 24 小時
+  lagbox back 10m     顯示最近十分鐘發生的狀況
+  lagbox at 14:32     顯示該時間前後發生的狀況
+  lagbox events       Windows 記錄的過熱、當機與磁碟錯誤
+  lagbox forget       刪除紀錄
+  lagbox window       開啟視窗（Windows，與雙擊程式相同）
+  lagbox language     列出可用的語言；lagbox language en 會改用英文
+  lagbox startup      說明如何在登入時自動開始記錄
+
+  -json               供程式讀取的格式，一律使用英文
+  -lang en            只有這次使用其他語言
+  -version            顯示版本
+
+紀錄只包含程式名稱與數值，只保存在這台電腦，最多 20 MB，位於：
+  %s
+`,
 	again: "若再次發生，",
 	names: map[string]string{
 		"Windows antivirus": "Windows 防毒", "Windows desktop": "Windows 桌面", "Windows services": "Windows 服務", "Windows itself": "Windows 本身", "Windows telemetry": "Windows 遙測",

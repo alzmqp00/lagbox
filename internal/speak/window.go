@@ -2,6 +2,7 @@ package speak
 
 // The words of the window.
 func init() {
+	add(&chinese)
 	for english, other := range map[string]string{
 		"&File": "檔案(&F)", "&Check now": "立即檢查(&C)", "Copy &report": "複製報告(&R)", "&Delete the record...": "刪除紀錄(&D)...", "E&xit": "結束(&X)",
 		"&View": "檢視(&V)", "Minimise to the notification &area": "最小化至通知區域(&A)",
@@ -16,6 +17,7 @@ func init() {
 		"Processor": "處理器", "Memory": "記憶體", "Disk": "磁碟",
 		"Recorded events": "狀況紀錄", "Measurements": "詳細數值", "Windows event log": "Windows 事件記錄",
 		"Date and time": "日期和時間", "Duration": "持續時間", "Event": "狀況", "Program": "程式", "Impact": "影響",
+		"A&ppearance": "外觀(&P)", "Like &Windows": "依照 Windows(&W)", "&Light": "淺色(&L)", "&Dark": "深色(&D)", "Period shown": "顯示期間",
 		"Severe": "嚴重", "Noticeable": "明顯", "Slight": "輕微", "None": "無",
 		"&Back to now": "返回目前狀態(&B)", "&Back to the current state": "返回目前狀態(&B)",
 		"Current values": "目前數值", "Values at %s": "%s 的數值", "Average during this event": "該時段的平均值",

@@ -3,6 +3,7 @@ package speak
 import (
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -124,46 +125,82 @@ func everything() []diagnose.Verdict {
 	return out
 }
 
-func TestEverythingCanBeSaidInChinese(t *testing.T) {
-	allowed := regexp.MustCompile(`Chrome|Code|Windows|Linux|macOS|lagbox|record|[KMG]B(/s)?|\b[mn]s\b|SSD|USB|Disk \d|\(0x[0-9A-F]+\)`)
-	english := regexp.MustCompile(`[A-Za-z]{2,}|[.,;] |\.$|[$@]\d`)
+// left finds English that a translation has forgotten. Where the letters are others, any
+// word gives it away; in the others the small words do, which only English has.
+func left(l *Language, text string) string {
+	text = regexp.MustCompile(`Chrome|Code|Windows|Linux|macOS|lagbox|record|chrome|[KMG]B(/s)?|\b[mn]s\b|SSD|USB|WLAN|Wi-Fi|Disk \d|\(?0x[0-9A-F]+\)?|PowerShell|Ctrl\+C`).ReplaceAllString(text, "")
+	foreign := regexp.MustCompile(`[A-Za-z]{2,}|[$@]\d`)
+	if l.latin {
+		foreign = regexp.MustCompile(`(?i)\b(the|your|you|were|had|is|are|of|and|that|with|this|which|from|it|to)\b|[$@]\d`)
+	}
+	return foreign.FindString(text)
+}
+
+func TestEverythingCanBeSaidInEveryLanguage(t *testing.T) {
 	all := everything()
 	if len(all) < 80 {
 		t.Fatalf("only %d answers were tried", len(all))
 	}
-	seen := map[string]bool{}
-	for _, v := range all {
-		texts := []string{v.Headline, v.Because, v.Advice}
-		for _, f := range v.Facts {
-			o := chinese.Fact(f)
-			if left := english.FindString(allowed.ReplaceAllString(o.Name+"|"+o.Value+"|"+o.Normal, "")); left != "" {
-				t.Errorf("%q is left in the fact %+v", left, o)
+	for tag, l := range languages {
+		seen := map[string]bool{}
+		check := func(english, other string) {
+			if seen[english] || english == "" {
+				return
+			}
+			seen[english] = true
+			if word := left(l, other); word != "" || regexp.MustCompile(`[A-Za-z]{3}`).MatchString(english) && other == english {
+				t.Errorf("%s: %q is left of %q\n\t%s", tag, word, english, other)
 			}
 		}
-		for _, text := range texts {
-			if seen[text] {
-				continue
+		for _, v := range all {
+			for _, f := range v.Facts {
+				o := l.Fact(f)
+				if _, known := l.names[f.Name]; known || strings.Contains(f.Name, " ") {
+					check(f.Name, o.Name)
+				}
+				if word := left(l, o.Value+"|"+o.Normal); word != "" {
+					t.Errorf("%s: %q is left in the fact %+v", tag, word, o)
+				}
 			}
-			seen[text] = true
-			other := chinese.Sentence(text)
-			if left := english.FindString(allowed.ReplaceAllString(other, "")); left != "" {
-				t.Errorf("%q is left of %q\n\t%s", left, text, other)
+			for _, text := range []string{v.Headline, v.Because, v.Advice} {
+				check(text, l.Sentence(text))
 			}
+		}
+		// Windows can write down many things, and each of them needs a sentence.
+		for _, n := range notes.Examples() {
+			check(n, l.Sentence(n))
 		}
 	}
 }
 
-// Windows can write down many things, and each of them needs a Chinese sentence.
-func TestNotesInChinese(t *testing.T) {
-	english := regexp.MustCompile(`[A-Za-z]{2,}|\.$`)
-	all := notes.Examples()
-	if len(all) < 25 {
-		t.Fatalf("only %d", len(all))
-	}
-	for _, n := range all {
-		text := strings.NewReplacer("Windows", "", "chrome", "", "0x9F", "").Replace(chinese.Sentence(n))
-		if left := english.FindString(text); left != "" {
-			t.Errorf("%q is left of %q: %s", left, n, text)
+func TestEveryLanguageIsComplete(t *testing.T) {
+	verbs := regexp.MustCompile(`%(?:\[\d\])?[.\d]*[a-z]`)
+	for tag, l := range languages {
+		if l.name != tag || l.own == "" || l.again == "" || !strings.Contains(l.usage, "%s") || !slices.Contains(order, tag) {
+			t.Errorf("%s: something is missing", tag)
+		}
+		for english, other := range l.words {
+			if a, b := len(verbs.FindAllString(english, -1)), len(verbs.FindAllString(other, -1)); a != b {
+				t.Errorf("%s: %q has %d places to fill in, and %q has %d", tag, english, a, other, b)
+			}
+			if strings.Count(english, "\n") != strings.Count(other, "\n") {
+				t.Errorf("%s: %q has other lines than %q", tag, other, english)
+			}
+		}
+		for english := range chinese.words {
+			if _, ok := l.words[english]; !ok {
+				t.Errorf("%s: no translation for %q", tag, english)
+			}
+		}
+		for english := range chinese.names {
+			if _, ok := l.names[english]; !ok {
+				t.Errorf("%s: no name for %q", tag, english)
+			}
+		}
+		for _, command := range []string{"record", "back 10m", "at 14:32", "events", "forget", "window", "language", "startup", "-json", "-lang", "-version"} {
+			if !strings.Contains(l.usage, command) {
+				t.Errorf("%s: the help does not explain %q", tag, command)
+			}
 		}
 	}
 }
@@ -185,7 +222,7 @@ func TestExamplesInChinese(t *testing.T) {
 }
 
 func TestChoosingALanguage(t *testing.T) {
-	for asked, want := range map[string]string{"en": "", "zh-TW": "zh-TW", "zh_tw": "zh-TW", "ZH": "zh-TW"} {
+	for asked, want := range map[string]string{"en": "", "en-GB": "", "zh-TW": "zh-TW", "zh_tw": "zh-TW", "ZH": "zh-TW", "zh_HK.UTF-8": "zh-TW", "zh-Hant-MO": "zh-TW"} {
 		if l, err := Choose(asked); err != nil || l.name != want {
 			t.Errorf("%s: %q %v", asked, l.name, err)
 		}
@@ -193,10 +230,8 @@ func TestChoosingALanguage(t *testing.T) {
 	if _, err := Choose("tlh"); err == nil {
 		t.Error("speaks Klingon")
 	}
-	for tag, want := range map[string]bool{"zh_TW.UTF-8": true, "zh-Hant-HK": true, "zh_CN.UTF-8": false} {
-		if traditional(tag) != want {
-			t.Errorf("%s", tag)
-		}
+	if got := Languages(); got[0] != (Name{"en", "English"}) || got[1] != (Name{"zh-TW", "繁體中文"}) || len(got) != len(languages)+1 {
+		t.Errorf("%v", got)
 	}
 }
 

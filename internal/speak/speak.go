@@ -15,9 +15,13 @@ import (
 
 // Language is a list of translations. The zero value is English.
 type Language struct {
-	name      string
+	name      string            // the tag, such as "zh-TW"
+	own       string            // what its speakers call it
+	usage     string            // the help of the program
+	latin     bool              // it is written with the same letters as English
 	sentences []rule            // tried in this order
 	again     string            // for "If it happens again, " before an advice
+	and       string            // between the last two of a list, with its spaces; empty means the same as between the others
 	names     map[string]string // programs that belong to the system, and what is measured
 	values    []rule
 	words     map[string]string // everything else, by its English text
@@ -28,27 +32,84 @@ type rule struct {
 	other   string // with $1 and so on; a number after @ is a list of names
 }
 
+// languages are the translations. Every file of a language adds its own.
+var languages = map[string]*Language{}
+
+func add(l *Language) { languages[l.name] = l }
+
+// order is the order in a menu.
+var order = []string{"en", "zh-TW", "zh-CN", "ja", "ko", "de", "fr", "es", "pt-BR"}
+
+// Name is a language that can be chosen.
+type Name struct{ Tag, Own string }
+
+// Languages returns all that are there, English first.
+func Languages() []Name {
+	var out []Name
+	for _, tag := range order {
+		if l := languages[tag]; l != nil {
+			out = append(out, Name{tag, l.own})
+		} else if tag == "en" {
+			out = append(out, Name{tag, "English"})
+		}
+	}
+	return out
+}
+
 // Choose finds the language that somebody asked for, or the one of the system.
 func Choose(asked string) (Language, error) {
 	if asked == "" {
-		asked = system()
-		if strings.HasPrefix(strings.ToLower(asked), "zh") && traditional(asked) {
-			return chinese, nil
-		}
-		return Language{}, nil
+		l, _ := find(system())
+		return l, nil
 	}
-	switch strings.ToLower(strings.ReplaceAll(asked, "_", "-")) {
-	case "en", "english":
-		return Language{}, nil
-	case "zh-tw", "zh-hant", "zh-hk", "zh":
-		return chinese, nil
+	if l, ok := find(asked); ok {
+		return l, nil
 	}
-	return Language{}, fmt.Errorf("%q is not available; use en, zh-TW or system", asked)
+	var tags []string
+	for _, n := range Languages() {
+		tags = append(tags, n.Tag)
+	}
+	return Language{}, fmt.Errorf("%q is not available; use %s or system", asked, strings.Join(tags, ", "))
 }
 
-func traditional(tag string) bool {
-	tag = strings.ToLower(tag)
-	return strings.Contains(tag, "tw") || strings.Contains(tag, "hk") || strings.Contains(tag, "mo") || strings.Contains(tag, "hant")
+// find understands the tags of all systems: zh_TW.UTF-8, zh-Hant-HK, de-AT, pt.
+func find(tag string) (Language, bool) {
+	tag, _, _ = strings.Cut(strings.ToLower(strings.ReplaceAll(tag, "_", "-")), ".")
+	first, rest, _ := strings.Cut(tag, "-")
+	switch first {
+	case "en", "english":
+		return Language{}, true
+	case "zh":
+		tag = "zh-CN"
+		if traditional(rest) || rest == "" {
+			tag = "zh-TW"
+		}
+	case "pt":
+		tag = "pt-BR"
+	default:
+		tag = first
+	}
+	if l := languages[tag]; l != nil {
+		return *l, true
+	}
+	return Language{}, false
+}
+
+func traditional(region string) bool {
+	for _, sign := range []string{"tw", "hk", "mo", "hant"} {
+		if strings.Contains(region, sign) {
+			return true
+		}
+	}
+	return false
+}
+
+// Usage is the help of the program. It has one %s, for the folder of the record.
+func (l Language) Usage() string {
+	if l.usage != "" {
+		return l.usage
+	}
+	return usage
 }
 
 // Is tells whether this is the language with that name.
@@ -113,6 +174,9 @@ func (l Language) list(text string) string {
 	names := strings.Split(strings.ReplaceAll(text, " and ", ", "), ", ")
 	for i := range names {
 		names[i] = l.Name(names[i])
+	}
+	if n := len(names) - 1; l.and != "" && n > 0 {
+		return strings.Join(names[:n], l.Words(", ")) + l.and + names[n]
 	}
 	return strings.Join(names, l.Words(", "))
 }
