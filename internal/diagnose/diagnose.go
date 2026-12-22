@@ -142,7 +142,13 @@ func memory(m sample.Snapshot, system string) *Verdict {
 		return nil
 	}
 	free := float64(m.MemFree) / float64(m.MemTotal)
-	if m.Alarm == 1 || m.Alarm == 0 && free >= 1.5*fullMemory && (m.Commit <= fullCommit || m.CommitLimit > 0) {
+	// Windows takes memory away from programs early, so that some of it always counts as
+	// free: 13 % on a computer where nothing moved any more. What gives it away is that
+	// pages leave and come back at the same time, and that everybody waits for them.
+	thrashing := free < 0.25 && m.PageIns > paging && m.PageOuts > paging && !m.Zram && waitForPages(m) >= waiting
+	if thrashing {
+		// go on, whatever the free memory says
+	} else if m.Alarm == 1 || m.Alarm == 0 && free >= 1.5*fullMemory && (m.Commit <= fullCommit || m.CommitLimit > 0) {
 		return nil // where the system has an opinion of its own, that one counts
 	}
 	moved := max(m.PageIns, 0) + max(m.PageOuts, 0)
@@ -163,6 +169,12 @@ func memory(m sample.Snapshot, system string) *Verdict {
 	}
 	top := most(m.Programs, func(p sample.Program) float64 { return float64(p.Memory) })
 	big := top != nil && float64(top.Memory) >= 0.2*float64(m.MemTotal)
+	if greedy := most(m.Programs, func(p sample.Program) float64 { return float64(p.Reserved) }); thrashing && greedy != nil && greedy.Reserved > greedy.Memory {
+		// The one that wants the most has the least left of it in memory by now.
+		wants := *greedy
+		wants.Memory = wants.Reserved
+		top, big = &wants, float64(wants.Memory) >= 0.2*float64(m.MemTotal)
+	}
 	if big {
 		v.Culprit = top.Name
 	}
@@ -173,6 +185,9 @@ func memory(m sample.Snapshot, system string) *Verdict {
 	if m.Alarm > 0 {
 		out = m.Alarm >= 4
 		spilling = out
+	}
+	if thrashing {
+		out, spilling = true, true
 	}
 	if !out {
 		v.Mild, v.Weight = true, 0.58
@@ -202,6 +217,9 @@ func memory(m sample.Snapshot, system string) *Verdict {
 	case top != nil && top.Memory > m.MemTotal: // what has been moved away counts as well on macOS
 		v.Because = fmt.Sprintf("%s wants %s, and there are only %s. %s", top.Name, Bytes(top.Memory), Bytes(m.MemTotal), effect)
 		v.Advice = closeIt(top.Name, fmt.Sprintf("Close %s%s. That gives back up to %s.", top.Name, orTabs(top), Bytes(m.MemTotal-m.MemFree)))
+	case big && thrashing:
+		v.Because = fmt.Sprintf("%s wants %s of the %s in this computer. %s", top.Name, Bytes(top.Memory), Bytes(m.MemTotal), effect)
+		v.Advice = closeIt(top.Name, fmt.Sprintf("Close %s%s. That gives back up to %s.", top.Name, orTabs(top), Bytes(top.Memory)))
 	case top == nil:
 		v.Because = effect
 		v.Advice = "Close the programs that you do not need."

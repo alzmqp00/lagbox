@@ -97,8 +97,9 @@ func (l *lateness) take() (mean, worst time.Duration, slower, fetch float64) {
 
 type watched struct {
 	Reader
-	late  *lateness
-	usual Usual
+	late    *lateness
+	usual   Usual
+	started bool
 }
 
 // Open returns the reader of this system. On macOS the delay stays unknown: timers
@@ -114,6 +115,11 @@ func Open() (Reader, error) {
 func (w *watched) Read() (Snapshot, error) {
 	s, err := w.Reader.Read()
 	s.Late, s.Worst, s.Slower, s.Fetch = w.late.take()
+	// Loading the counters of Windows keeps a small computer busy for a moment. What
+	// we have caused ourselves is not what somebody wants to know.
+	if !w.started {
+		s.Late, s.Worst, s.Slower, s.Fetch, w.started = 0, 0, 0, 0, true
+	}
 	w.late.crowded.Store(s.CPU > 0.8)
 	w.late.working.Store(s.CPU >= 0.15)
 	w.usual.Learn(s)

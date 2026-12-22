@@ -17,7 +17,7 @@ jobs:
       - if: runner.os == 'macOS'
         run: bash test/induce/run.sh 1 cpu onecore half none memory
       - if: runner.os == 'Windows'
-        run: bash test/induce/run.sh 1 cpu onecore hang memory # its disk is busy by itself
+        run: bash test/induce/run.sh 1 cpu onecore hang memory promise # its disk is busy by itself
   blind:
     runs-on: ubuntu-latest
     timeout-minutes: 15

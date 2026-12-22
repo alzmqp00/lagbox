@@ -10,7 +10,7 @@ import (
 var user32 = syscall.NewLazyDLL("user32.dll")
 
 func init() {
-	more["hang"], more["freeze"] = hang, freeze
+	more["hang"], more["freeze"], more["promise"] = hang, freeze, promise
 	// Windows moves programs in the background to the slow cores. A slowdown that
 	// stays there is none.
 	kernel32 := syscall.NewLazyDLL("kernel32.dll")
@@ -38,6 +38,25 @@ func hang(end time.Time) {
 	}
 	time.Sleep(time.Until(end))
 	user32.NewProc("DestroyWindow").Call(h)
+}
+
+// promise lets Windows promise nearly all of its virtual memory, without using any of it.
+// Other programs can fail then, so this is only for a computer that nobody needs.
+func promise(end time.Time) {
+	kernel32 := syscall.NewLazyDLL("kernel32.dll")
+	for time.Now().Before(end) {
+		m := struct {
+			size, load                                        uint32
+			total, free, limit, left, virtual, unused, filler uint64
+		}{size: 64}
+		kernel32.NewProc("GlobalMemoryStatusEx").Call(uintptr(unsafe.Pointer(&m)))
+		if m.left*1000 < m.limit*12 { // Windows may make the page file larger, so look again
+			time.Sleep(200 * time.Millisecond)
+			continue
+		}
+		const block, reserveAndCommit, readWrite = 32 << 20, 0x3000, 4
+		kernel32.NewProc("VirtualAlloc").Call(0, block, reserveAndCommit, readWrite)
+	}
 }
 
 // freeze lets programs of higher priority take every core for 0.7 seconds, again

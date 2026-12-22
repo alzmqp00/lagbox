@@ -18,7 +18,7 @@ import (
 var more = map[string]func(end time.Time){}
 
 func main() {
-	cause := flag.String("cause", "", "cpu, onecore, traffic, disk, memory, pipe, cache, and on Windows hang or freeze; heat on Intel and AMD")
+	cause := flag.String("cause", "", "cpu, onecore, traffic, disk, memory, pipe, cache, and on Windows hang, freeze or promise; heat on Intel and AMD")
 	seconds := flag.Int("seconds", 10, "stop after this time, at most 60")
 	threads := flag.Int("threads", 0, "how many to use, for cpu and disk")
 	megabytes := flag.Int("megabytes", 1024, "how much memory to take, or the size of the test file")

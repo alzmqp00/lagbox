@@ -61,6 +61,12 @@ func everything() []diagnose.Verdict {
 		func(x s) { x.Hung, x.CPU, x.Programs[0].CPU = []string{"Code"}, 0.97, 7 },
 		func(x s) { x.Worst = 300 * ms },
 		func(x s) { x.Late = 20 * ms },
+		func(x s) {
+			x.MemFree, x.PageIns, x.PageOuts, x.DiskDelay, x.Programs[2].Reserved = 2*gb, 25000, 25000, ms, 9*gb
+		},
+		func(x s) {
+			x.MemFree, x.PageIns, x.PageOuts, x.DiskDelay, x.Programs[2].Reserved = 2*gb, 25000, 25000, ms, 20*gb
+		},
 		func(x s) { x.CPU, x.Speed, x.Power = 0.7, 0.5, &sample.Power{Draining: true} },
 		func(x s) { x.CPU, x.Speed, x.Power = 0.7, 0.5, &sample.Power{Starved: true} },
 		func(x s) { x.CPU, x.Speed, x.Power = 0.7, 0.5, &sample.Power{Hot: 0.4} },

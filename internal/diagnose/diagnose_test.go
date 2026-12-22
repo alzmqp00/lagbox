@@ -213,6 +213,9 @@ func TestThePastIsToldInThePast(t *testing.T) {
 		func(s *sample.Snapshot) { s.DiskBusy, s.DiskDelay = 1, 6*time.Millisecond },
 		func(s *sample.Snapshot) { s.MemFree, s.PageIns, s.Zram = gb/4, 2500, true },
 		func(s *sample.Snapshot) { s.Alarm, s.Programs[0].Memory = 4, 20*gb },
+		func(s *sample.Snapshot) {
+			s.MemFree, s.PageIns, s.PageOuts, s.Programs[1].Reserved = 2*gb, 25000, 25000, 9*gb
+		},
 		func(s *sample.Snapshot) { s.CPU = 0.97 },
 		func(s *sample.Snapshot) { s.CPU, s.Programs = 0.97, nil },
 		func(s *sample.Snapshot) { s.Programs[1].Peak, s.Programs[1].CPU = 0.99, 1.05 },

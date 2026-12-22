@@ -98,3 +98,30 @@ func TestOneSnapshotKnowsMoreWithAPast(t *testing.T) {
 		t.Errorf("%+v", v)
 	}
 }
+
+// Measured on a rented Windows computer with 8 GB while a program filled 10. Windows
+// still called 13 % of the memory free, and the program had only 1.3 GB left in it.
+func TestThrashingWithFreeMemory(t *testing.T) {
+	thrashing := func(s *sample.Snapshot) {
+		s.Cores, s.CPU, s.MemTotal, s.MemFree, s.Commit, s.CommitLimit = 2, 0.45, 8*gb, 104*gb/100, 0.95, 12*gb
+		s.PageIns, s.PageOuts, s.Thrash, s.Pressure = 24887, 24872, 16000, &sample.Pressure{CPU: -1, Memory: 1, Disk: -1}
+		s.DiskBusy, s.DiskDelay = 0.89, 700*time.Microsecond
+		s.Programs = []sample.Program{{Name: "induce", CPU: 0.22, Memory: 13 * gb / 10, Reserved: 101 * gb / 10, Faults: 24000}, {Name: "Windows itself", CPU: 0.54, Memory: gb / 32}}
+	}
+	v := Explain(with(thrashing), "Windows")[0]
+	if v.Cause != Memory || v.Mild || v.Culprit != "induce" || !strings.Contains(v.Because, "wants 10 GB, and there are only 8.0 GB") {
+		t.Errorf("%+v", v)
+	}
+	// A program that is being loaded only reads, and copying a file does not make anybody wait for pages.
+	for name, change := range map[string]func(*sample.Snapshot){
+		"loading": func(s *sample.Snapshot) { s.PageOuts, s.Thrash, s.MemFree = 0, 0, 2*gb },
+		"nobody waits": func(s *sample.Snapshot) {
+			s.Pressure, s.MemFree = &sample.Pressure{CPU: -1, Memory: 0.05, Disk: -1}, 3*gb/2
+		},
+		"enough memory": func(s *sample.Snapshot) { s.MemFree = 3 * gb },
+	} {
+		if v := Explain(with(thrashing, change), "Windows")[0]; v.Cause == Memory && !v.Mild {
+			t.Errorf("%s: %+v", name, v)
+		}
+	}
+}

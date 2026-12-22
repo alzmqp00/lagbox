@@ -7,6 +7,7 @@
 #
 #   traffic half of the threads move data in memory: the processor is half idle, and
 #           everything that needs the memory waits. No task manager shows this
+#   promise only by name, Windows: all virtual memory is promised, and none of it used
 #   memory  only by name, and only on a computer that nobody needs: it fills all of it
 #
 #   bash test/induce/run.sh [rounds [causes]]
@@ -29,6 +30,7 @@ for _ in $(seq "$rounds"); do
     case $cause in
       hang) before=7 seconds=12;; # Windows calls a window hung after 5 seconds
       half) load=(-cause cpu -threads "$half");;
+      promise) before=12 seconds=24;;
       traffic) load=(-cause traffic -threads "$half");;
       memory) before=25 seconds=50; load=(-cause memory -megabytes $(($(sysctl -n hw.memsize 2> /dev/null || awk '/MemTotal/ { print $2 * 1024 }' /proc/meminfo) / 1048576 * 13 / 10)));;
       misled) load=(-cause disk) noise=(-cause "$( ((RANDOM % 2)) && echo pipe || echo cache)");;
@@ -46,13 +48,13 @@ for _ in $(seq "$rounds"); do
     got=$(awk -F'"' '/"cause"/ { if (c) print c " " w; c = $4; w = "" } /"culprit"/ { w = $4 } END { print c " " w }' <<<"$answer")
     case $cause in
       cpu) want="program induce";; onecore) want="one-core induce";; disk | misled) want="disk induce";;
-      hang) want="frozen induce";; traffic) want="memory-traffic induce";; memory) want="memory induce";; *) want="none ";;
+      hang) want="frozen induce";; traffic) want="memory-traffic induce";; promise) want="promised induce";; memory) want="memory induce";; *) want="none ";;
     esac
     [ "$cause$half" != half1 ] || want="one-core induce" # half of two or three processors is one
     mark=WRONG; [ "$(head -n 1 <<<"$got")" = "$want" ] && mark=ok
     total=$((total + 1)); [ $mark = ok ] && right=$((right + 1))
     printf '%-6s %-8s %-6s -> %s\n' "$mark" "$cause" "${noise[1]:-}" "$(paste -sd, - <<<"$got")"
-    if [ $mark = WRONG ] || [ "$cause" = memory ]; then echo "$answer"; cat dist/raw.txt dist/system.txt 2> /dev/null || true; fi
+    if [ $mark = WRONG ] || [ "$cause" = memory ] || [ "$cause" = promise ]; then echo "$answer"; cat dist/raw.txt dist/system.txt 2> /dev/null || true; fi
     sleep 1
   done
 done
