@@ -9,6 +9,7 @@ import (
 var friendly = map[string]string{
 	"chrome": "Chrome", "msedge": "Edge", "msedgewebview2": "Edge WebView", "firefox": "Firefox", "brave": "Brave", "opera": "Opera",
 	"code": "VS Code", "cursor": "Cursor", "devenv": "Visual Studio", "idea64": "IntelliJ IDEA", "pycharm64": "PyCharm", "java": "Java", "javaw": "Java",
+	"compile": "Go compiler", "rustc": "Rust compiler", "cc1": "C compiler", "cc1plus": "C++ compiler", "cl": "Microsoft C++ compiler", "msbuild": "MSBuild", "ffmpeg": "FFmpeg", "llama-server": "llama-server",
 	"node": "Node.js", "python": "Python", "pythonw": "Python", "python3": "Python",
 	"claude": "Claude", "powershell": "PowerShell", "pwsh": "PowerShell", "discord": "Discord", "slack": "Slack", "ms-teams": "Teams", "teams": "Teams", "zoom": "Zoom", "spotify": "Spotify", "steam": "Steam", "obs64": "OBS",
 	"winword": "Word", "excel": "Excel", "powerpnt": "PowerPoint", "outlook": "Outlook", "onedrive": "OneDrive", "dropbox": "Dropbox",

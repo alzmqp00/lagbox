@@ -150,7 +150,7 @@ func (r *windowsReader) Read() (Snapshot, error) {
 	if r.counters != nil {
 		r.counters.collect()
 		s.Speed = first(r.counters.values("speed"), 100)
-		if use := r.counters.values("gpu"); len(use) > 0 {
+		if use := r.counters.values("gpu"); use != nil {
 			s.GPU = graphics(use, all)
 		}
 	}

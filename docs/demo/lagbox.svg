@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 413" width="800" height="413" role="img">
+<title>lagbox names the program that filled the memory, while it happens and afterwards</title>
+<style>
+rect{fill:#1d1b18}
+text{fill:#d3ccbe;font:16px ui-monospace,"Cascadia Mono","SF Mono",Menlo,Consolas,"DejaVu Sans Mono",monospace;white-space:pre;opacity:0;animation:23.49s step-end infinite}
+.faint{fill:#8f8778}.bold{font-weight:700;fill:#ffffff}.mark{fill:#ff5a1f}
+@keyframes k1{0%{opacity:0}0.00%{opacity:1}5.11%{opacity:0}}.t1{animation-name:k1}
+@keyframes k2{0%{opacity:0}5.11%{opacity:1}5.47%{opacity:0}}.t2{animation-name:k2}
+@keyframes k3{0%{opacity:0}5.47%{opacity:1}5.83%{opacity:0}}.t3{animation-name:k3}
+@keyframes k4{0%{opacity:0}5.83%{opacity:1}6.20%{opacity:0}}.t4{animation-name:k4}
+@keyframes k5{0%{opacity:0}6.20%{opacity:1}6.56%{opacity:0}}.t5{animation-name:k5}
+@keyframes k6{0%{opacity:0}6.56%{opacity:1}6.92%{opacity:0}}.t6{animation-name:k6}
+@keyframes k7{0%{opacity:0}6.92%{opacity:1}51.56%{opacity:0}}.t7{animation-name:k7}
+@keyframes k8{0%{opacity:0}8.56%{opacity:1}21.76%{opacity:0}}.t8{animation-name:k8}
+@keyframes k9{0%{opacity:0}21.76%{opacity:1}51.56%{opacity:0}}.t9{animation-name:k9}
+@keyframes k10{0%{opacity:0}21.76%{opacity:1}51.56%{opacity:0}}.t10{animation-name:k10}
+@keyframes k11{0%{opacity:0}21.76%{opacity:1}51.56%{opacity:0}}.t11{animation-name:k11}
+@keyframes k12{0%{opacity:0}21.76%{opacity:1}51.56%{opacity:0}}.t12{animation-name:k12}
+@keyframes k13{0%{opacity:0}21.76%{opacity:1}51.56%{opacity:0}}.t13{animation-name:k13}
+@keyframes k14{0%{opacity:0}21.76%{opacity:1}51.56%{opacity:0}}.t14{animation-name:k14}
+@keyframes k15{0%{opacity:0}51.56%{opacity:1}100.00%{opacity:0}}.t15{animation-name:k15}
+@keyframes k16{0%{opacity:0}58.38%{opacity:1}63.49%{opacity:0}}.t16{animation-name:k16}
+@keyframes k17{0%{opacity:0}63.49%{opacity:1}63.85%{opacity:0}}.t17{animation-name:k17}
+@keyframes k18{0%{opacity:0}63.85%{opacity:1}64.21%{opacity:0}}.t18{animation-name:k18}
+@keyframes k19{0%{opacity:0}64.21%{opacity:1}64.57%{opacity:0}}.t19{animation-name:k19}
+@keyframes k20{0%{opacity:0}64.57%{opacity:1}64.94%{opacity:0}}.t20{animation-name:k20}
+@keyframes k21{0%{opacity:0}64.94%{opacity:1}65.30%{opacity:0}}.t21{animation-name:k21}
+@keyframes k22{0%{opacity:0}65.30%{opacity:1}65.66%{opacity:0}}.t22{animation-name:k22}
+@keyframes k23{0%{opacity:0}65.66%{opacity:1}66.02%{opacity:0}}.t23{animation-name:k23}
+@keyframes k24{0%{opacity:0}66.02%{opacity:1}66.38%{opacity:0}}.t24{animation-name:k24}
+@keyframes k25{0%{opacity:0}66.38%{opacity:1}66.74%{opacity:0}}.t25{animation-name:k25}
+@keyframes k26{0%{opacity:0}66.74%{opacity:1}67.11%{opacity:0}}.t26{animation-name:k26}
+@keyframes k27{0%{opacity:0}67.11%{opacity:1}67.47%{opacity:0}}.t27{animation-name:k27}
+@keyframes k28{0%{opacity:0}67.47%{opacity:1}67.83%{opacity:0}}.t28{animation-name:k28}
+@keyframes k29{0%{opacity:0}67.83%{opacity:1}68.19%{opacity:0}}.t29{animation-name:k29}
+@keyframes k30{0%{opacity:0}68.19%{opacity:1}68.55%{opacity:0}}.t30{animation-name:k30}
+@keyframes k31{0%{opacity:0}68.55%{opacity:1}100.00%{opacity:0}}.t31{animation-name:k31}
+@keyframes k32{0%{opacity:0}70.19%{opacity:1}100.00%{opacity:0}}.t32{animation-name:k32}
+@keyframes k33{0%{opacity:0}70.19%{opacity:1}100.00%{opacity:0}}.t33{animation-name:k33}
+@keyframes k34{0%{opacity:0}70.19%{opacity:1}100.00%{opacity:0}}.t34{animation-name:k34}
+@keyframes k35{0%{opacity:0}70.19%{opacity:1}100.00%{opacity:0}}.t35{animation-name:k35}
+@keyframes k36{0%{opacity:0}70.19%{opacity:1}100.00%{opacity:0}}.t36{animation-name:k36}
+@keyframes k37{0%{opacity:0}70.19%{opacity:1}100.00%{opacity:0}}.t37{animation-name:k37}
+@keyframes k38{0%{opacity:0}70.19%{opacity:1}100.00%{opacity:0}}.t38{animation-name:k38}
+@media (prefers-reduced-motion:reduce){text{animation:none}.still{opacity:1}}
+</style>
+<rect width="800" height="413" rx="6"/>
+<text class=" t1" x="34" y="48"><tspan class="mark">$</tspan> <tspan class="mark">█</tspan></text>
+<text class=" t2" x="34" y="48"><tspan class="mark">$</tspan> l<tspan class="mark">█</tspan></text>
+<text class=" t3" x="34" y="48"><tspan class="mark">$</tspan> la<tspan class="mark">█</tspan></text>
+<text class=" t4" x="34" y="48"><tspan class="mark">$</tspan> lag<tspan class="mark">█</tspan></text>
+<text class=" t5" x="34" y="48"><tspan class="mark">$</tspan> lagb<tspan class="mark">█</tspan></text>
+<text class=" t6" x="34" y="48"><tspan class="mark">$</tspan> lagbo<tspan class="mark">█</tspan></text>
+<text class=" still t7" x="34" y="48"><tspan class="mark">$</tspan> lagbox</text>
+<text class="faint t8" x="34" y="94">  Looking at this computer for 3 seconds</text>
+<text class=" still t9" x="34" y="94"><tspan class="bold">  Your computer is out of memory.</tspan></text>
+<text class=" still t10" x="34" y="140">  Node.js holds 844 MB of 968 MB. Linux has to use the disk as extra</text>
+<text class=" still t11" x="34" y="163">  memory, which is many times slower.</text>
+<text class=" still t12" x="34" y="209">  Close Node.js. That gives back up to 844 MB.</text>
+<text class=" still t13" x="34" y="255">  memory free              5 MB of 968 MB   <tspan class="faint">normal: over 10 %</tspan></text>
+<text class=" still t14" x="34" y="278">  moved to and from disk   122 MB/s         <tspan class="faint">normal: near 0</tspan></text>
+<text class="faint t15" x="34" y="48">The build is stopped, and everything is fine again. What was that?</text>
+<text class=" t16" x="34" y="94"><tspan class="mark">$</tspan> <tspan class="mark">█</tspan></text>
+<text class=" t17" x="34" y="94"><tspan class="mark">$</tspan> l<tspan class="mark">█</tspan></text>
+<text class=" t18" x="34" y="94"><tspan class="mark">$</tspan> la<tspan class="mark">█</tspan></text>
+<text class=" t19" x="34" y="94"><tspan class="mark">$</tspan> lag<tspan class="mark">█</tspan></text>
+<text class=" t20" x="34" y="94"><tspan class="mark">$</tspan> lagb<tspan class="mark">█</tspan></text>
+<text class=" t21" x="34" y="94"><tspan class="mark">$</tspan> lagbo<tspan class="mark">█</tspan></text>
+<text class=" t22" x="34" y="94"><tspan class="mark">$</tspan> lagbox<tspan class="mark">█</tspan></text>
+<text class=" t23" x="34" y="94"><tspan class="mark">$</tspan> lagbox <tspan class="mark">█</tspan></text>
+<text class=" t24" x="34" y="94"><tspan class="mark">$</tspan> lagbox b<tspan class="mark">█</tspan></text>
+<text class=" t25" x="34" y="94"><tspan class="mark">$</tspan> lagbox ba<tspan class="mark">█</tspan></text>
+<text class=" t26" x="34" y="94"><tspan class="mark">$</tspan> lagbox bac<tspan class="mark">█</tspan></text>
+<text class=" t27" x="34" y="94"><tspan class="mark">$</tspan> lagbox back<tspan class="mark">█</tspan></text>
+<text class=" t28" x="34" y="94"><tspan class="mark">$</tspan> lagbox back <tspan class="mark">█</tspan></text>
+<text class=" t29" x="34" y="94"><tspan class="mark">$</tspan> lagbox back 1<tspan class="mark">█</tspan></text>
+<text class=" t30" x="34" y="94"><tspan class="mark">$</tspan> lagbox back 10<tspan class="mark">█</tspan></text>
+<text class=" t31" x="34" y="94"><tspan class="mark">$</tspan> lagbox back 10m</text>
+<text class=" t32" x="34" y="140">  14:12, for 35 seconds</text>
+<text class=" t33" x="34" y="186"><tspan class="bold">  Your computer was out of memory.</tspan></text>
+<text class=" t34" x="34" y="232">  Node.js held 867 MB of 968 MB. Linux had to use the disk as extra</text>
+<text class=" t35" x="34" y="255">  memory, which is many times slower.</text>
+<text class=" t36" x="34" y="301">  If it happens again, close Node.js. That gives back up to 867 MB.</text>
+<text class=" t37" x="34" y="347">  memory free              168 KB of 968 MB   <tspan class="faint">normal: over 10 %</tspan></text>
+<text class=" t38" x="34" y="370">  moved to and from disk   117 MB/s           <tspan class="faint">normal: near 0</tspan></text>
+</svg>

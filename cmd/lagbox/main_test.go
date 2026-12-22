@@ -1,9 +1,12 @@
 package main
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 	"time"
+
+	"lagbox/internal/diagnose"
 )
 
 func TestClockMeansTheLastTime(t *testing.T) {
@@ -35,5 +38,23 @@ func TestDurationsReadWell(t *testing.T) {
 		if got := lasting(d); got != want {
 			t.Errorf("%v is %q, want %q", d, got, want)
 		}
+	}
+}
+
+func TestTheWordsAreTheSameWithoutAScreen(t *testing.T) {
+	verdict := []diagnose.Verdict{{Headline: "Your disk cannot keep up.", Because: "b", Advice: "a", Facts: []diagnose.Fact{{Name: "disk busy", Value: "99 %", Normal: "under 50 %"}, {Name: "x", Value: "y"}}}}
+	show := func(on bool) string {
+		styled = on
+		defer func() { styled = false }()
+		var out strings.Builder
+		print(&out, verdict)
+		return out.String()
+	}
+	plain, decorated := show(false), show(true)
+	if strings.Contains(plain, "\x1b") || !strings.Contains(decorated, "\x1b[1mYour disk") {
+		t.Errorf("%q and %q", plain, decorated)
+	}
+	if codes := regexp.MustCompile(`\x1b\[\d*m`); codes.ReplaceAllString(decorated, "") != plain {
+		t.Errorf("%q differs from %q", decorated, plain)
 	}
 }

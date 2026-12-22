@@ -2,41 +2,34 @@
 
 Your computer is slow. This tells you why, in one sentence.
 
-```
-$ lagbox
+<img src="docs/demo/lagbox.svg" width="800" alt="Somebody types lagbox. After three seconds it answers: Your computer is out of memory. Node.js holds most of it. Later, when everything is fine again, lagbox back 10m says what had happened.">
 
-  Your computer is out of memory.
+<sub>Real output. A Node.js build filled a small server with 1 GB of memory, a virtual one: [docs/demo](docs/demo).</sub>
 
-  llama-server holds 8.1 GB of 16 GB. Windows has to use the disk as
-  extra memory, which is many times slower.
+It runs on Windows and Linux, is a single file, and needs no administrator rights.
 
-  Close llama-server. That gives back up to 8.1 GB.
+## The black box
 
-  memory free            212 MB of 16 GB   normal: over 10 %
-  read back from disk    2400 pages/s      normal: near 0
-```
+The second half of the picture is the point of the name. By the time you open Task
+Manager, the lag is over and every number looks fine. So leave this running:
 
-And when the lag is already over:
+    lagbox record
 
-```
-$ lagbox back 10m
+It works like the black box in a plane: it keeps the last day and throws away the rest.
+Later you ask:
 
-  17:20, for 30 seconds
+    lagbox back 10m      what went wrong in the last ten minutes?
+    lagbox at 14:32      what went wrong around that time?
 
-  ffmpeg was using your whole processor.
-
-  It kept 11 of 16 cores busy, so everything else got what was left.
-```
-
-For the second one, leave `lagbox record` running. It works like the black box
-in a plane: it keeps the last day and throws away the rest. `lagbox startup` shows
-how to start it whenever you log in, and how to undo that.
+`lagbox startup` shows how to start the recording whenever you log in, and how to undo
+that.
 
 ## Why
 
-A program filled the memory of my computer until almost nothing worked. Task
-Manager had all the numbers and none of the answer. Finding the culprit took
-several commands and knowing what "commit charge" means. That should be one word.
+It began with a computer on which almost nothing worked any more. A program had filled
+the memory. Task Manager showed all of the numbers and none of the answer: finding the
+culprit took several commands and knowing what "commit charge" means. That should take
+one word.
 
 ## What it can tell apart
 
@@ -119,7 +112,8 @@ The first versions got 4 of 8 and 3 of 6, and every wrong answer became a test. 
 these are clear cases, though, made on purpose. Heat, weak batteries, real games and
 macOS are still to come.
 
-Recording costs about 0.2 % of one core and 22 MB of memory.
+Recording costs about 0.4 % of one core and 24 MB of memory. In Task Manager it can look
+like more, because Windows estimates the time of programs that wake up only briefly.
 
 ## Status
 

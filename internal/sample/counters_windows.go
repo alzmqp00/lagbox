@@ -49,7 +49,8 @@ func (c *counters) collect() { pdhCollect.Call(c.query) }
 
 func (c *counters) close() { pdhClose.Call(c.query) }
 
-// values reads one counter for all its instances.
+// values reads one counter for all its instances and leaves out those that are zero.
+// It returns nil when the counter is not there.
 func (c *counters) values(name string) map[string]float64 {
 	handle, ok := c.handles[name]
 	if !ok {
@@ -72,7 +73,7 @@ func (c *counters) values(name string) map[string]float64 {
 	}
 	out := map[string]float64{}
 	for _, i := range buffer[:count] {
-		if i.status <= 1 { // valid data, or new data
+		if i.status <= 1 && i.value != 0 { // valid data, or new data
 			out[text(i.name, -1)] = i.value
 		}
 	}

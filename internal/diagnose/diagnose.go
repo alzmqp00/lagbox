@@ -7,6 +7,7 @@ package diagnose
 
 import (
 	"fmt"
+	"os"
 	"sort"
 	"strings"
 	"time"
@@ -147,7 +148,7 @@ func memory(m sample.Snapshot, system string) *Verdict {
 		spilling = false // nobody stands still because of those pages
 	}
 	v := &Verdict{Cause: Memory, Facts: []Fact{{"memory free", fmt.Sprintf("%s of %s", Bytes(m.MemFree), Bytes(m.MemTotal)), "over 10 %"}}}
-	if m.Commit >= 0 {
+	if m.Commit > 0.9 { // below that it is normal and explains nothing
 		name := "memory and swap used"
 		if system == "Windows" {
 			name = "promised to programs"
@@ -175,7 +176,7 @@ func memory(m sample.Snapshot, system string) *Verdict {
 
 	v.Headline = "Your computer is out of memory."
 	if m.PageIns >= 0 {
-		v.Facts = append(v.Facts, Fact{"moved to and from disk", fmt.Sprintf("%.0f pages/s", moved), "near 0"})
+		v.Facts = append(v.Facts, Fact{"moved to and from disk", Bytes(uint64(moved*float64(os.Getpagesize()))) + "/s", "near 0"})
 	}
 	v.Weight = 2 + min(m.PageIns/2000, 2) + (fullMemory - free)
 	effect := fmt.Sprintf("%s has to use the disk as extra memory, which is many times slower.", system)

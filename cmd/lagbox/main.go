@@ -39,7 +39,10 @@ past 20 MB, and is here:
 var version = "development"
 
 func main() {
-	if err := run(os.Args[1:], os.Stdout); err != nil {
+	restore := openScreen()
+	err := run(os.Args[1:], os.Stdout)
+	restore()
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "lagbox:", err)
 		os.Exit(1)
 	}
@@ -243,14 +246,21 @@ func now(w io.Writer, seconds int, asJSON bool) error {
 		return err
 	}
 	defer r.Close()
+	seconds = max(seconds, 1)
+	if styled && !asJSON {
+		fmt.Fprint(w, faint(fmt.Sprintf("\n  Looking at this computer for %d seconds", seconds)))
+	}
 	var seen []sample.Snapshot
-	for range max(seconds, 1) {
+	for range seconds {
 		time.Sleep(time.Second)
 		s, err := r.Read()
 		if err != nil {
 			return err
 		}
 		seen = append(seen, s)
+	}
+	if styled && !asJSON {
+		fmt.Fprint(w, "\r\x1b[2K\x1b[1A") // the answer takes the place of that line
 	}
 	verdicts := diagnose.Explain(seen, sample.System)
 	if asJSON {
@@ -262,7 +272,7 @@ func now(w io.Writer, seconds int, asJSON bool) error {
 
 func print(w io.Writer, verdicts []diagnose.Verdict) {
 	v := verdicts[0]
-	fmt.Fprintf(w, "\n  %s\n\n", v.Headline)
+	fmt.Fprintf(w, "\n  %s\n\n", bold(v.Headline))
 	for _, text := range []string{v.Because, v.Advice} {
 		for _, line := range wrap(text, 68) {
 			fmt.Fprintf(w, "  %s\n", line)
@@ -274,11 +284,11 @@ func print(w io.Writer, verdicts []diagnose.Verdict) {
 		name, value = max(name, len(f.Name)), max(value, len(f.Value))
 	}
 	for _, f := range v.Facts {
-		normal := ""
+		line := fmt.Sprintf("%-*s   %s", name, f.Name, f.Value)
 		if f.Normal != "" {
-			normal = "normal: " + f.Normal
+			line = fmt.Sprintf("%-*s   %-*s   ", name, f.Name, value, f.Value) + faint("normal: "+f.Normal)
 		}
-		fmt.Fprintf(w, "  %s\n", strings.TrimRight(fmt.Sprintf("%-*s   %-*s   %s", name, f.Name, value, f.Value, normal), " "))
+		fmt.Fprintf(w, "  %s\n", line)
 	}
 	for _, other := range verdicts[1:] {
 		fmt.Fprintf(w, "\n  Also: %s\n", other.Headline)

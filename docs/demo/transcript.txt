@@ -1,0 +1,43 @@
+@ 45.1 $ lagbox 
+@ 48.2
+
+  Your computer is out of memory.
+
+  Node.js holds 844 MB of 968 MB. Linux has to use the disk as extra
+  memory, which is many times slower.
+
+  Close Node.js. That gives back up to 844 MB.
+
+  memory free              5 MB of 968 MB   normal: over 10 %
+  moved to and from disk   122 MB/s         normal: near 0
+
+@ build is still running: true
+@ 83.3 $ lagbox 
+@ 86.3
+
+  Nothing on this computer is overloaded.
+
+  Processor, memory and disk all have room to spare.
+
+  If it still feels slow, it may be the network, the graphics card or
+  the program itself. I cannot see those.
+
+  processor busy   1 %                normal: under 85 %
+  memory free      859 MB of 968 MB   normal: over 10 %
+  disk busy        1 %                normal: under 50 %
+
+@ 86.4 $ lagbox back 10m
+@ 86.4
+
+  14:12, for 35 seconds
+
+  Your computer was out of memory.
+
+  Node.js held 867 MB of 968 MB. Linux had to use the disk as extra
+  memory, which is many times slower.
+
+  If it happens again, close Node.js. That gives back up to 867 MB.
+
+  memory free              168 KB of 968 MB   normal: over 10 %
+  moved to and from disk   117 MB/s           normal: near 0
+

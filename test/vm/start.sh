@@ -9,6 +9,7 @@ version=${kernel#/boot/vmlinuz-}
 
 root=/tmp/root
 mkdir -p $root/modules $root/dev $root/proc $root/sys $root/tmp
+[ ! -d /system ] || cp -a /system/. $root/
 cp /in/init /in/lagbox /in/induce /in/raw $root/
 for name in virtio_pci virtio_blk ext4; do
   modprobe --show-depends -S "$version" $name
@@ -22,7 +23,9 @@ done | awk '$1 == "insmod" && !seen[$2]++ { print $2 }' | {
 }
 (cd $root && find . | cpio -o -H newc --quiet) > /tmp/system
 
-truncate -s 512M /tmp/disk && mkfs.ext4 -q /tmp/disk
+# Another image may add files to the system and to the disk, see docs/demo.
+mkdir -p /disk
+truncate -s 768M /tmp/disk && mkfs.ext4 -q -d /disk /tmp/disk
 [ "$swap" = 0 ] || { truncate -s "${swap}M" /tmp/swap && chmod 600 /tmp/swap && mkswap /tmp/swap > /dev/null 2>&1; }
 
 drives="-drive file=/tmp/disk,if=virtio,format=raw,cache=writethrough,throttling.iops-total=$operations"

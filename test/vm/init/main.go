@@ -58,6 +58,10 @@ func main() {
 	syscall.Sync()
 
 	words := os.Args[1:]
+	if len(words) > 0 && words[0] == "demo" {
+		demo()
+		return
+	}
 	if len(words) > 0 && strings.Contains(words[len(words)-1], ":") {
 		for _, load := range words {
 			measure(load)
@@ -75,6 +79,39 @@ func main() {
 	}
 	fmt.Printf("%d of %d right\n", right, len(causes))
 	time.Sleep(200 * time.Millisecond) // let the last line reach the screen
+}
+
+// demo is the scene of the recording in the README: a build on a small server takes
+// all of the memory. Every line starts with the time at which it appeared.
+func demo() {
+	began := time.Now()
+	record := command("/lagbox", "record")
+	must(record.Start())
+	time.Sleep(20 * time.Second)
+	build := exec.Command("/tmp/node", "--max-old-space-size=3000", "/tmp/build.js")
+	build.Env = []string{"HOME=/tmp"}
+	build.Stderr = os.Stderr
+	build.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: user, Gid: user}}
+	must(build.Start())
+	time.Sleep(25 * time.Second)
+	say := func(args ...string) {
+		fmt.Printf("@ %.1f $ lagbox %s\n", time.Since(began).Seconds(), strings.Join(args, " "))
+		out, err := command("/lagbox", args...).Output()
+		fmt.Printf("@ %.1f\n%s", time.Since(began).Seconds(), out)
+		if err != nil {
+			fmt.Println("@ error", err)
+		}
+	}
+	say()
+	time.Sleep(15 * time.Second)
+	fmt.Println("@ build is still running:", build.Process.Signal(syscall.Signal(0)) == nil)
+	build.Process.Kill()
+	build.Wait()
+	time.Sleep(20 * time.Second)
+	say()
+	say("back", "10m")
+	record.Process.Kill()
+	record.Wait()
 }
 
 // measure prints what the system reports under a load such as cpu:8 (threads),

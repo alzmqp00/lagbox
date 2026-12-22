@@ -34,7 +34,16 @@ if [ "$free" -lt $((memory + 2300)) ]; then
   echo "only $free MB of memory are free on this computer, which is too little to start another one"; exit 1
 fi
 docker build -q -t lagbox-vm "$here/test/vm" > /dev/null
-echo "$memory MB of memory, $processors processors, $swap MB of swap, $operations disk operations per second"
+image=lagbox-vm
+if [ "$1" = demo ]; then image=lagbox-demo; docker build -q -t $image "$here/docs/demo" > /dev/null; fi
+# The first lines come from the machine itself and move the cursor around.
+clean() { tr -d '\r' | sed 's/.*Booting from ROM\.\.//; /SeaBIOS/d; /Power down/d; s/\x1b\[[?0-9;]*[a-zA-Z]//g; s/\x1bc//g'; }
+if [ "$1" = demo ]; then
+  only() { sed -n '/^@ /,$p'; } # nothing but the scene
+else
+  only() { sed '/^$/d'; }
+  echo "$memory MB of memory, $processors processors, $swap MB of swap, $operations disk operations per second"
+fi
 docker run --rm --name lagbox-vm --network none --device /dev/kvm --cap-drop ALL --security-opt no-new-privileges \
   --memory $((memory + 700))m --memory-swap $((memory + 700))m --cpus "$processors" --pids-limit 200 \
-  -v "$here/$out:/in:ro" lagbox-vm "$memory" "$processors" "$swap" "$operations" "$show $*" | tr -d '\r' | sed 's/.*\x1b[^ ]*Booting from ROM.*\x1b\[2J//; s/.*Booting from ROM\.\.//; /SeaBIOS/d; /Power down/d; s/\x1b\[[?0-9;]*[a-zA-Z]//g; s/^\x1bc//; /^$/d'
+  -v "$here/$out:/in:ro" $image "$memory" "$processors" "$swap" "$operations" "$show $*" | clean | only
