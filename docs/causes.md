@@ -140,6 +140,7 @@ use two of 64 cores is full when it uses two. This was tested with Docker.
 | A window does not respond | Windows says so after five seconds | measured |
 | The whole computer stands still for a moment | a timer that comes too late | measured |
 | The network loses data | packets that had to be sent again | measured on Linux |
+| Hardly any network port is free, so that nothing new can connect | how many of the 16,384 ports each program holds (Windows); the event log also tells when it happened earlier | measured |
 | Something bad happened earlier: overheating, blue screens, disk errors, a graphics driver that restarted | the event log of Windows, `lagbox events` | from the system |
 
 ## What it cannot see

@@ -40,7 +40,7 @@ var queries = []struct{ log, which string }{
 	{"System", of("disk", 7, 11, 51, 153, 154)},
 	{"System", "Provider[@Name='storahci' or @Name='stornvme' or @Name='iaStorA' or @Name='iaStorAC' or @Name='iaStorAVC' or @Name='iaStorVD'] and EventID=129"},
 	{"System", "Provider[@Name='Ntfs' or @Name='Microsoft-Windows-Ntfs'] and EventID=55"},
-	{"System", of(exhaustion, 2004) + " or " + of("Display", 4101)},
+	{"System", of(exhaustion, 2004) + " or " + of("Display", 4101) + " or " + of("Tcpip", 4227, 4231, 4266)},
 	{"Application", of("Application Hang", 1002) + " or " + of("Application Error", 1000)},
 }
 

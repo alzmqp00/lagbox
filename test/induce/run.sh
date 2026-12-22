@@ -9,6 +9,7 @@
 #   files   only by name, and only with an antivirus: many small new files
 #   traffic half of the threads move data in memory: the processor is half idle, and
 #           everything that needs the memory waits. No task manager shows this
+#   ports   Windows: 14,000 of the 16,384 network ports are in use
 #   promise only by name, Windows: all virtual memory is promised, and none of it used
 #   memory  only by name, and only on a computer that nobody needs: it fills all of it
 #
@@ -16,8 +17,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 rounds=${1:-1}; shift || true
-[ $# -gt 0 ] || set -- cpu brief onecore disk hang half misled none traffic
 end=""; [ "$(go env GOOS)" = windows ] && end=.exe
+[ $# -gt 0 ] || set -- cpu brief onecore disk hang half misled none traffic ${end:+ports}
 CGO_ENABLED=0 go build -trimpath -o "dist/lagbox$end" ./cmd/lagbox
 go build -o "dist/induce$end" ./test/induce
 go build -o "dist/raw$end" ./cmd/raw
@@ -70,7 +71,7 @@ for _ in $(seq "$rounds"); do
     got=$(awk -F'"' '/"cause"/ { if (c) print c " " w; c = $4; w = "" } /"culprit"/ { w = $4 } END { print c " " w }' <<<"$answer")
     case $cause in
       cpu | brief) want="program induce";; files) want="antivirus Windows antivirus";; onecore) want="one-core induce";; disk | misled) want="disk induce";;
-      hang) want="frozen induce";; traffic) want="memory-traffic induce";; promise) want="promised induce";; memory) want="memory induce";; *) want="none ";;
+      hang) want="frozen induce";; traffic) want="memory-traffic induce";; ports) want="network-ports induce";; promise) want="promised induce";; memory) want="memory induce";; *) want="none ";;
     esac
     [ "$cause$half" != half1 ] || want="one-core induce" # half of two or three processors is one
     mark=WRONG; [ "$(head -n 1 <<<"$got")" = "$want" ] && mark=ok

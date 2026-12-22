@@ -25,6 +25,11 @@ The performance counters and the event log that lagbox reads are those of the lo
 computer. The counters include how many TCP packets were sent and sent again. lagbox
 never sees what is in them.
 
+Every new connection needs a free port, and Windows can run out of them. So lagbox asks
+Windows which ports are in use and by which program (`GetExtendedTcpTable` and
+`GetExtendedUdpTable` in `internal/sample/ports_windows.go`). The answer also contains
+addresses. lagbox counts the rows and keeps only the numbers.
+
 **It does not start, stop or open other programs.** `os/exec` is not linked in
 (`TestPromises`), and `TestOurCodeOnlyLooks` fails on calls that start, end or open a
 process.
@@ -85,7 +90,8 @@ itself remembers some things about any program, such as the icon next to the clo
 
 Numbers about the processor, memory, disks, graphics card and network packets, what the
 disk and the power settings say about themselves, and the names of busy programs, with the
-program that started them, including those that stopped responding or are stuck
+program that started them, including those that stopped responding or are stuck. While
+network ports are getting scarce, also how many of them each program holds
 (`Snapshot` in `internal/sample/sample.go`, `Deep` in `internal/sample/deep.go`).
 
 It does not hold command lines, window titles, the files or addresses a program has

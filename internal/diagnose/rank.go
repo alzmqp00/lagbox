@@ -12,7 +12,8 @@ const (
 	weighNoRoom    = 1.7 // no program can save anything
 	weighSlowed    = 1.5 // to 2.2: a slow processor is full sooner, so this explains that too
 	weighBlocked   = 1.4
-	weighHost      = 1.3 // to 2.3
+	weighHost      = 1.3  // to 2.3
+	weighPorts     = 1.25 // nothing new can connect, which has nothing to do with the rest
 	weighCrowd     = 1.2
 	weighDriver    = 1.1
 	weighProgram   = 1.0 // to 2, by the part of the work that is its own

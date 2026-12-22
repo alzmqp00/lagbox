@@ -32,6 +32,7 @@ const (
 	MemoryError    Kind = "memory-error"
 	OutOfMemory    Kind = "out-of-memory"
 	GraphicsReset  Kind = "graphics-reset"
+	NoPorts        Kind = "no-network-ports"
 	FileSystemHarm Kind = "file-system-damaged"
 	Hang           Kind = "hang"
 	Crash          Kind = "crash"
@@ -152,6 +153,7 @@ const (
 	sayOutOfMemory
 	sayOutOfMemoryBy
 	sayGraphics
+	sayNoPorts
 	sayHang
 	sayCrash
 )
@@ -187,6 +189,7 @@ var sentences = map[say]struct {
 	sayOutOfMemory:          {OutOfMemory, "Windows almost ran out of memory, even counting the extra space on the disk."},
 	sayOutOfMemoryBy:        {OutOfMemory, "Windows almost ran out of memory, and %s was using the most."},
 	sayGraphics:             {GraphicsReset, "The graphics driver stopped working and was restarted."},
+	sayNoPorts:              {NoPorts, "Windows had no free network port left for a moment, so new connections failed."},
 	sayHang:                 {Hang, "%s stopped responding %d times."},
 	sayCrash:                {Crash, "%s crashed %d times."},
 }
@@ -303,6 +306,8 @@ func summarize(events []event) []Note {
 			}
 		case e.provider == "Display" && e.id == 4101:
 			f.say, f.subject = sayGraphics, program(e.at(0))
+		case e.provider == "Tcpip" && (e.id == 4227 || e.id == 4231 || e.id == 4266): // the last two for TCP and for UDP
+			f.say = sayNoPorts
 		case e.provider == "Application Hang" && e.id == 1002:
 			f.say, f.subject = sayHang, program(e.at(0))
 		case e.provider == "Application Error" && e.id == 1000:

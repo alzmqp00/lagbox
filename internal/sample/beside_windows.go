@@ -33,6 +33,7 @@ type answer struct {
 	speed, gpu float64
 	gpuOf      []float64 // for every process of the question
 	hung       []string
+	ports      map[uint64]int // that each process holds, only while they are getting scarce
 	deep       Deep
 	interrupts float64 // cores
 }
@@ -113,6 +114,12 @@ func (b *beside) look(q question) answer {
 	b.deep.fill(&q.s, q.busiest, q.disks, b.counters, use)
 	done()
 	a.deep, a.interrupts = q.s.Deep, b.deep.interrupts
+	const scarce = 0.5
+	if share, held := askPorts(); share > 0 {
+		if a.deep.Ports = share; share >= scarce {
+			a.ports = held
+		}
+	}
 	return a
 }
 

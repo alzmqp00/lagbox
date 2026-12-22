@@ -109,6 +109,7 @@ func average(s []sample.Snapshot) sample.Snapshot {
 			t.Write += p.Write
 			t.Memory = max(t.Memory, p.Memory)
 			t.Full = max(t.Full, p.Full)
+			t.Ports = max(t.Ports, p.Ports)
 			t.Processes = max(t.Processes, p.Processes)
 		}
 	}
@@ -147,6 +148,7 @@ func deepAverage(s []sample.Snapshot) sample.Deep {
 	out.Fetch = mean(func(x sample.Snapshot) float64 { return x.Fetch })
 	out.WriteSize = mean(func(x sample.Snapshot) float64 { return x.WriteSize })
 	out.Sent = share(func(x sample.Snapshot) float64 { return x.Sent })
+	out.Ports = share(func(x sample.Snapshot) float64 { return x.Ports })
 	out.Resent = 0
 	if out.Sent > 0 { // a packet of a quiet second must not count as much as one of a busy second
 		out.Resent = share(func(x sample.Snapshot) float64 { return x.Sent * x.Resent }) / out.Sent

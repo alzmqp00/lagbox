@@ -72,6 +72,7 @@ func TestEveryKind(t *testing.T) {
 		{[]event{ev(exhaustion, 2004, 0, "Process_1/Name=chrome.exe")}, OutOfMemory, false, "chrome", "chrome was using the most"},
 		{[]event{ev(exhaustion, 2004, 0)}, OutOfMemory, false, "", "extra space"},
 		{[]event{ev("Display", 4101, 0, "nvlddmkm")}, GraphicsReset, false, "nvlddmkm", "graphics driver"},
+		{[]event{ev("Tcpip", 4231, 0), ev("Tcpip", 4266, time.Hour), ev("Tcpip", 4227, 2*time.Hour)}, NoPorts, false, "", "no free network port"},
 		{app("Application Hang", 1002), Hang, false, "chrome", "chrome stopped responding 3 times."},
 		{app("Application Error", 1000), Crash, false, "chrome", "chrome crashed 3 times."},
 		{[]event{ev(processor, 37, 0, "CapDurationInSeconds=71")}, Firmware, false, "", "for 71 seconds"},

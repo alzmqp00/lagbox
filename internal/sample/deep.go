@@ -31,8 +31,12 @@ type Deep struct {
 
 	Sent    float64  `json:"sent,omitempty"`    // network packets per second
 	Resent  float64  `json:"resent,omitempty"`  // 0 to 1, how many of them had to be sent again
+	Ports   float64  `json:"ports,omitempty"`   // 0 to 1, how many of the ports for new connections are in use
 	Blocked []string `json:"blocked,omitempty"` // programs that stood still all the time because a disk or a network drive did not answer
 }
+
+// AllPorts is how many ports Windows has for new connections, unless somebody has changed it.
+const AllPorts = 16384
 
 // Power is why the processor may be slower than it could be.
 type Power struct {

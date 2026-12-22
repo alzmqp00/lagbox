@@ -65,7 +65,7 @@ func TestOurCodeOnlyLooks(t *testing.T) {
 // this lists what it may open, and on macOS every single function that it may look up.
 func TestOnlyKnownLibraries(t *testing.T) {
 	allowed := map[string]bool{}
-	for _, name := range strings.Fields(`kernel32.dll ntdll.dll user32.dll gdi32.dll shell32.dll comctl32.dll dwmapi.dll uxtheme.dll advapi32.dll pdh.dll powrprof.dll wevtapi.dll
+	for _, name := range strings.Fields(`kernel32.dll ntdll.dll user32.dll gdi32.dll shell32.dll comctl32.dll dwmapi.dll uxtheme.dll advapi32.dll pdh.dll powrprof.dll wevtapi.dll iphlpapi.dll
 		/usr/lib/libSystem.B.dylib /System/Library/Frameworks/CoreFoundation.framework/CoreFoundation /System/Library/Frameworks/IOKit.framework/IOKit
 		mach_host_self host_statistics host_statistics64 notify_register_check notify_get_state clock_gettime_nsec_np
 		CFRelease CFGetTypeID CFNumberGetTypeID CFDictionaryGetTypeID CFNumberGetValue CFDictionaryGetValue CFStringCreateWithCString

@@ -170,6 +170,9 @@ func (r *windowsReader) Read() (Snapshot, error) {
 	// Everything above needs only the kernel. The rest may be late.
 	if a, ok := r.beside.ask(question{s, all, busiest, disks}); ok {
 		s.Speed, s.GPU, s.Hung, s.Deep = a.speed, a.gpu, a.hung, a.deep
+		for i := range all {
+			all[i].ports = a.ports[all[i].id]
+		}
 		for i, use := range a.gpuOf {
 			all[i].gpu = use
 		}

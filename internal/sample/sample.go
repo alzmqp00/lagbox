@@ -25,6 +25,7 @@ type Program struct {
 	Faults    float64 `json:"faults,omitempty"`   // pages per second that it had to wait for because they were not in memory
 	Reserved  uint64  `json:"reserved,omitempty"` // bytes that the system has promised it, used or not
 	Requests  float64 `json:"requests,omitempty"` // per second, everything that it asked of files, disks and devices
+	Ports     int     `json:"ports,omitempty"`    // for connections, only while they are getting scarce
 	By        string  `json:"by,omitempty"`       // the program that started it, when that is another one worth naming
 }
 
@@ -91,6 +92,7 @@ type process struct {
 	faults   float64
 	reserved uint64
 	requests float64
+	ports    int
 }
 
 // merge combines processes by name and keeps the ones that matter: the largest
@@ -116,6 +118,7 @@ func merge(all []process, keep int) []Program {
 		m.Faults += p.faults
 		m.Reserved += p.reserved
 		m.Requests += p.requests
+		m.Ports += p.ports
 	}
 	origins(all, byName)
 	programs := make([]Program, 0, len(byName))
@@ -131,6 +134,7 @@ func merge(all []process, keep int) []Program {
 		func(p Program) float64 { return p.Faults },
 		func(p Program) float64 { return float64(p.Reserved) },
 		func(p Program) float64 { return p.Requests },
+		func(p Program) float64 { return float64(p.Ports) },
 	} {
 		sort.Slice(programs, func(i, j int) bool {
 			if a, b := by(programs[i]), by(programs[j]); a != b {
@@ -139,7 +143,9 @@ func merge(all []process, keep int) []Program {
 			return programs[i].Name < programs[j].Name
 		})
 		for _, p := range programs[:min(keep, len(programs))] {
-			chosen[p.Name] = true
+			if by(p) > 0 {
+				chosen[p.Name] = true
+			}
 		}
 	}
 	out := programs[:0]

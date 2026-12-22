@@ -104,6 +104,8 @@ func everything() []diagnose.Verdict {
 		func(x s) { x.CPU, x.Programs[2].CPU, x.Programs[2].By = 0.97, 7, "Chrome" },
 		func(x s) { x.CPU, x.Programs[0].CPU = 0.97, 7 }, // a browser with a page that never stops
 		func(x s) { x.Programs[0].Peak, x.Programs[0].CPU = 0.99, 1.05 },
+		func(x s) { x.Ports, x.Programs[2].Ports = 0.97, 15800 },
+		func(x s) { x.Ports, x.Programs[2].Ports = 0.97, 80 },
 		func(x s) { // Linux inside Windows, which keeps what it once had
 			x.MemFree, x.PageIns, x.PageOuts, x.Programs[0] = gb/4, 2500, 2500, sample.Program{Name: "WSL", Memory: 9 * gb}
 		},
@@ -142,7 +144,7 @@ func everything() []diagnose.Verdict {
 // left finds English that a translation has forgotten. Where the letters are others, any
 // word gives it away; in the others the small words do, which only English has.
 func left(l *Language, text string) string {
-	text = regexp.MustCompile(`Chrome|Code|Windows|Linux|macOS|lagbox|record|chrome|[KMG]B(/s)?|\b[mn]s\b|SSD|USB|WLAN|Wi-Fi|Disk \d|\(?0x[0-9A-F]+\)?|PowerShell|Ctrl\+C|Shift\+Esc|WSL|wsl --shutdown|Docker|Dev Drive`).ReplaceAllString(text, "")
+	text = regexp.MustCompile(`Chrome|Code|Windows|Linux|macOS|lagbox|record|chrome|[KMG]B(/s)?|\b[mn]s\b|SSD|USB|WLAN|Wi-Fi|Disk \d|\(?0x[0-9A-F]+\)?|PowerShell|Ctrl\+C|Shift\+Esc|WSL|wsl --shutdown|Docker|Dev Drive|Web`).ReplaceAllString(text, "")
 	foreign := regexp.MustCompile(`[A-Za-z]{2,}|[$@]\d`)
 	if l.latin {
 		foreign = regexp.MustCompile(`(?i)\b(the|your|you|were|had|is|are|of|and|that|with|this|which|from|it|to)\b|[$@]\d`)

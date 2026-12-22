@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net"
 	"runtime"
 	"syscall"
 	"time"
@@ -10,7 +11,7 @@ import (
 var user32 = syscall.NewLazyDLL("user32.dll")
 
 func init() {
-	more["hang"], more["freeze"], more["promise"] = hang, freeze, promise
+	more["hang"], more["freeze"], more["promise"], more["ports"] = hang, freeze, promise, ports
 	take = commit
 	// Windows moves programs in the background to the slow cores. A slowdown that
 	// stays there is none.
@@ -67,6 +68,18 @@ func promise(end time.Time) {
 		}
 		commit(32 << 20)
 	}
+}
+
+// ports takes 14,000 of the 16,384 ports of UDP. The rest of the computer still finds some.
+func ports(end time.Time) {
+	for range 14000 {
+		c, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+		if err != nil {
+			break
+		}
+		defer c.Close()
+	}
+	time.Sleep(time.Until(end))
 }
 
 // freeze lets programs of higher priority take every core for 0.7 seconds, again

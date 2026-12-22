@@ -16,6 +16,7 @@ const (
 	Failing    Cause = "failing-disk"    // the disk says so itself
 	NoRoom     Cause = "full-disk"       // the disk with the system is full
 	CardMemory Cause = "graphics-memory" // the graphics card has run out of its own memory
+	Ports      Cause = "network-ports"   // nothing new can connect
 	Network    Cause = "network"         // data gets lost on the way
 	Blocked    Cause = "blocked"         // a program waits for a disk that does not answer
 )
@@ -39,6 +40,7 @@ const (
 	stolen         = 0.1
 	muchStolen     = 0.25
 	lostPackets    = 0.05
+	manyPorts      = 0.8   // Docker and virtual machines keep some for themselves, so not all of them can be used
 	muchTraffic    = 10000 // packets per second; a remote desktop with moving pictures sent as many
 )
 
@@ -323,6 +325,28 @@ func cardMemory(m sample.Snapshot, _ string) *Verdict {
 	}
 	if top := most(m.Programs, func(p sample.Program) float64 { return p.GPU }); top != nil && top.GPU > mostOfIt*m.GPU {
 		v.Culprit = top.Name
+	}
+	return v
+}
+
+func ports(m sample.Snapshot, _ string) *Verdict {
+	if m.Ports < manyPorts {
+		return nil
+	}
+	v := &Verdict{
+		Cause:    Ports,
+		Headline: "Your computer is running out of network ports.",
+		Because:  fmt.Sprintf("%.0f of the %d ports for new connections are in use. When none is left, web pages and programs cannot connect.", m.Ports*sample.AllPorts, sample.AllPorts),
+		Advice:   "Restart the computer if nothing can connect any more.",
+		Weight:   weighPorts,
+		Facts:    []Fact{{"network ports in use", Percent(m.Ports), "under 50%"}},
+	}
+	top := most(m.Programs, func(p sample.Program) float64 { return float64(p.Ports) })
+	if top != nil && float64(top.Ports) > mostOfIt*m.Ports*sample.AllPorts {
+		v.Culprit = top.Name
+		v.Because += fmt.Sprintf(" Most of them belong to %s.", top.Name)
+		v.Advice = closeIt(top.Name, fmt.Sprintf("If you are waiting for %s, let it finish. Otherwise, close it.", top.Name))
+		v.Facts = append(v.Facts, Fact{top.Name, fmt.Sprintf("%d ports", top.Ports), ""})
 	}
 	return v
 }

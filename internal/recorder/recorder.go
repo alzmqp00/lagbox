@@ -189,7 +189,7 @@ func small(s sample.Snapshot) sample.Snapshot {
 	for _, p := range s.Programs {
 		traffic := p.Read + p.Write
 		if p.CPU >= 0.25 || p.GPU >= 0.25 || traffic >= 2<<20 || s.DiskBusy > 0.5 && traffic >= 0.2*(s.DiskRead+s.DiskWrite) || float64(p.Memory) >= 0.05*float64(s.MemTotal) ||
-			p.Faults >= 100 || p.Requests >= 1000 || s.CommitLimit > 0 && s.Commit > 0.9 && p.Reserved >= s.CommitLimit/20 {
+			p.Faults >= 100 || p.Requests >= 1000 || p.Ports > 0 || s.CommitLimit > 0 && s.Commit > 0.9 && p.Reserved >= s.CommitLimit/20 {
 			p.GPU = short(p.GPU)
 			p.CPU, p.Peak, p.Memory = short(p.CPU), short(p.Peak), p.Memory>>20<<20
 			p.Read, p.Write = tens(p.Read), tens(p.Write)
@@ -211,6 +211,9 @@ func small(s sample.Snapshot) sample.Snapshot {
 	s.Drivers, s.Stolen, s.Resent = short(s.Drivers), short(s.Stolen), short(s.Resent)
 	s.Fetch, s.UsualFetch, s.Thrash = math.Round(s.Fetch), math.Round(s.UsualFetch), math.Round(s.Thrash)
 	s.WriteSize, s.Sent = math.Round(s.WriteSize), math.Round(s.Sent)
+	if s.Ports = short(s.Ports); s.Ports < 0.1 { // as good as none
+		s.Ports = 0
+	}
 	if s.Power != nil {
 		p := *s.Power // a copy, because the reader may still use its own
 		p.Limit, p.Hot, p.Cap, p.Best = short(p.Limit), short(p.Hot), short(p.Cap), short(p.Best)

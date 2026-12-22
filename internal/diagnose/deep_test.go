@@ -173,3 +173,16 @@ func TestABusyHostIsNotAlwaysTheReason(t *testing.T) {
 		t.Errorf("%+v", v)
 	}
 }
+
+func TestNetworkPorts(t *testing.T) {
+	v := Explain(with(func(s *sample.Snapshot) { s.Ports, s.Programs[1].Ports = 0.97, 15800 }), "Windows")[0]
+	if v.Cause != Ports || v.Culprit != "Code" || !strings.Contains(v.Because, "15892 of the 16384 ports") {
+		t.Errorf("%+v", v)
+	}
+	if v := Explain(with(func(s *sample.Snapshot) { s.Ports, s.Programs[1].Ports = 0.97, 200 }), "Windows")[0]; v.Cause != Ports || v.Culprit != "" {
+		t.Errorf("%+v", v)
+	}
+	if v := Explain(with(func(s *sample.Snapshot) { s.Ports = 0.6 }), "Windows")[0]; v.Cause != NoReason {
+		t.Errorf("%+v", v)
+	}
+}

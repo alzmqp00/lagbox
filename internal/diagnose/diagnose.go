@@ -86,7 +86,7 @@ func Explain(s []sample.Snapshot, system string) []Verdict {
 	}
 	m := average(s)
 	var out []Verdict
-	for _, rule := range []func(sample.Snapshot, string) *Verdict{failing, memory, promised, disk, noRoom, slowed, processor, traffic, drivers, host, blocked, frozen, stutter, graphics, cardMemory, scanning, oneCore, network} {
+	for _, rule := range []func(sample.Snapshot, string) *Verdict{failing, memory, promised, disk, noRoom, slowed, processor, traffic, drivers, host, blocked, frozen, stutter, graphics, cardMemory, scanning, oneCore, ports, network} {
 		if v := rule(m, system); v != nil {
 			out = append(out, *v)
 		}

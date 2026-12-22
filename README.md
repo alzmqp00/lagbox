@@ -116,7 +116,8 @@ Here a Node.js build runs out of memory on a small server with 1 GB:
 
 ## What it cannot see
 
-- a slow website or a slow connection, except when data gets lost on the way
+- a slow website or a slow connection, except when data gets lost on the way or Windows has no
+  network port left
 - a program that is slow by itself while the computer has nothing to do
 - dropped frames in a game
 - on Linux and macOS: a window that does not respond
@@ -147,8 +148,8 @@ fills the disk.
 
 | Computer | Right answers |
 |---|---|
-| Windows 11 desktop computer in daily use | 9 of 9 |
-| Windows Server, 2 processors, 8 GB, including full memory | 6 of 6 |
+| Windows 11 desktop computer in daily use | 10 of 10 |
+| Windows Server, 2 processors, 8 GB, including full memory | 7 of 7 |
 | Linux, 2 processors, a disk as slow as an old hard disk | 10 of 10 |
 | Linux, 4 processors, a cheap SSD | 10 of 10 |
 | Linux without swap space | 10 of 10 |
