@@ -173,6 +173,10 @@ func TestTheWindow(t *testing.T) {
 		t.Errorf("does not remember the language: %+v", got)
 	}
 	look("past-en")
+	usual := a.colours // patterns instead of colours, for people who need a high contrast
+	a.colours = contrast()
+	look("contrast-en")
+	a.colours = usual
 	for _, l := range speak.Languages()[2:] { // the first two have their own pictures
 		language(l.Tag)
 		look("past-" + l.Tag)
