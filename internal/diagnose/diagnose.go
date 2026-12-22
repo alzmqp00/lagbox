@@ -400,7 +400,7 @@ func oneCore(m sample.Snapshot, system string) *Verdict {
 		Culprit:  top.Name,
 		Headline: headline,
 		Because:  fmt.Sprintf("One part of it keeps a whole core busy, and your other %s cannot share that work.", others),
-		Advice:   calmDown(top.Name, system, fmt.Sprintf("If %s is the program that feels slow, give it time. If it stays like this without doing anything useful, restart it.", top.Name)),
+		Advice:   calmDown(top.Name, system, fmt.Sprintf("If %s is the program that feels slow, give it time. If it stays like this without doing anything useful, save your work in it, close it and open it again.", top.Name)),
 		Weight:   weighOneCore,
 		Facts: []Fact{
 			{top.Name, fmt.Sprintf("%s of one core", Percent(top.Peak)), ""},
@@ -419,7 +419,7 @@ func frozen(m sample.Snapshot, _ string) *Verdict {
 		Culprit:  name,
 		Headline: fmt.Sprintf("%s has stopped responding.", name),
 		Because:  "Its window has not responded for at least five seconds. The problem is in that program, not in your computer.",
-		Advice:   closeIt(name, "Wait a minute in case it is opening or saving something. If nothing changes, end it in Task Manager. Unsaved work will be lost."),
+		Advice:   closeIt(name, "Wait a minute in case it is opening or saving something. If nothing changes, press Ctrl+Shift+Esc to open Task Manager and end it there. Unsaved work will be lost."),
 		Weight:   weighFrozen,
 	}
 	for _, p := range m.Programs {

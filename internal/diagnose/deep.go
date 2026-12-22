@@ -99,7 +99,7 @@ func slowed(m sample.Snapshot, _ string) *Verdict {
 		} else if m.Speed > 0 {
 			v.Because += " It slows down to protect itself from heat."
 		}
-		v.Advice = "Clear the air vents, place the computer on a hard surface, and remove the dust. If the fan stays silent, have the computer checked."
+		v.Advice = "Clear the air vents, place the computer on a hard surface, and remove the dust. If it has a fan that you never hear, have the computer checked."
 	case p.Draining:
 		v.Headline = "Your charger appears to supply too little power for the current workload."
 		v.Because += " The computer is plugged in, but the battery is still draining."
@@ -238,7 +238,7 @@ func drivers(m sample.Snapshot, _ string) *Verdict {
 		Cause:    Driver,
 		Headline: "A device keeps interrupting your processor.",
 		Because:  fmt.Sprintf("One core spends %s of its time on signals from devices. Sound can crackle and the mouse can stutter. No program is the cause.", Percent(m.Drivers)),
-		Advice:   "Unplug devices one at a time to find the cause, and update the network, sound and graphics drivers.",
+		Advice:   "Eject USB disks before you unplug them, then unplug USB devices one at a time to find the cause. Also update the network, sound and graphics drivers.",
 		Weight:   weighDriver,
 		Facts:    []Fact{{"interrupts on one core", Percent(m.Drivers), "under 10%"}},
 	}
@@ -393,7 +393,7 @@ func blocked(m sample.Snapshot, _ string) *Verdict {
 		Culprit:  name,
 		Headline: fmt.Sprintf("%s is waiting for a disk that does not respond.", name),
 		Because:  "It has made no progress and cannot even be closed. This happens with network drives that are disconnected and with disks that are failing.",
-		Advice:   "Check network drives and USB disks first.",
+		Advice:   "Check first whether network drives and USB disks are still connected.",
 		Weight:   weighBlocked,
 		Facts:    []Fact{{name, "no progress", ""}},
 	}
@@ -417,7 +417,9 @@ func whyTheDisk(v *Verdict, m sample.Snapshot) {
 	// Large writes that become far slower while everything else stays the same: small
 	// writes would be slow for another reason, so their size counts too.
 	if m.BestWrite >= 200e6 && m.DiskWrite > 0 && m.DiskWrite <= 0.35*m.BestWrite && m.WriteSize >= 64<<10 {
-		v.Because += fmt.Sprintf(" It was %.0f times as fast before. That is typical of an SSD whose fast part is full.", m.BestWrite/m.DiskWrite)
+		if m.Drive == nil || !m.Drive.Spins {
+			v.Because += fmt.Sprintf(" It was %.0f times as fast before. That is typical of an SSD whose fast part is full.", m.BestWrite/m.DiskWrite)
+		}
 		v.Facts = append(v.Facts, Fact{"writes per second", Bytes(uint64(m.DiskWrite)), Bytes(uint64(m.BestWrite)) + " before"})
 	}
 	if m.Unwritten >= 512<<20 {

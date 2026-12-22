@@ -606,7 +606,7 @@ func TestAdviceForABrowser(t *testing.T) {
 		})
 	}
 	const key = "Press Shift+Esc in Chrome to see what each tab uses, and close the busiest one."
-	for system, want := range map[string]string{"Windows": key, "Linux": key, "macOS": "If Chrome is the program that feels slow, give it time. If it stays like this without doing anything useful, restart it."} {
+	for system, want := range map[string]string{"Windows": key, "Linux": key, "macOS": "If Chrome is the program that feels slow, give it time. If it stays like this without doing anything useful, save your work in it, close it and open it again."} {
 		if v := Explain(stuck("Chrome"), system)[0]; v.Cause != OneCore || v.Advice != want || strings.Contains(v.Because, "Slack") {
 			t.Errorf("%s: %+v", system, v)
 		}

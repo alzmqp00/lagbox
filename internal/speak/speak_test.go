@@ -145,7 +145,7 @@ func everything() []diagnose.Verdict {
 // left finds English that a translation has forgotten. Where the letters are others, any
 // word gives it away; in the others the small words do, which only English has.
 func left(l *Language, text string) string {
-	text = regexp.MustCompile(`Chrome|Code|Windows|Linux|macOS|lagbox|record|chrome|[KMG]B(/s)?|\b[mn]s\b|SSD|USB|WLAN|Wi-Fi|Disk \d|\(?0x[0-9A-F]+\)?|PowerShell|Ctrl\+C|Shift\+Esc|journalctl -k|WSL|wsl --shutdown|Docker|Dev Drive|Web`).ReplaceAllString(text, "")
+	text = regexp.MustCompile(`Chrome|Code|Windows|Linux|macOS|lagbox|record|chrome|[KMG]B(/s)?|\b[mn]s\b|SSD|USB|WLAN|Wi-Fi|Disk \d|\(?0x[0-9A-F]+\)?|PowerShell|Ctrl\+C|Ctrl\+Shift\+Esc|Shift\+Esc|journalctl -k|WSL|wsl --shutdown|Docker|Dev Drive|Web`).ReplaceAllString(text, "")
 	foreign := regexp.MustCompile(`[A-Za-z]{2,}|[$@]\d`)
 	if l.latin {
 		foreign = regexp.MustCompile(`(?i)\b(the|your|you|were|had|is|are|of|and|that|with|this|which|from|it|to)\b|[$@]\d`)
