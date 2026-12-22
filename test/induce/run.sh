@@ -5,38 +5,48 @@
 #           touches the disk: through a pipe, or from the cache in memory
 # Two causes at once are tested in test/vm, where the disk has a fixed speed.
 #
+#   memory  only by name, and only on a computer that nobody needs: it fills all of it
+#
 #   bash test/induce/run.sh [rounds [causes]]
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 rounds=${1:-1}; shift || true
 [ $# -gt 0 ] || set -- cpu onecore disk hang half misled none
-cp dist/induce.exe dist/noise.exe # the same program under another name
-half=$(( $(nproc) / 2 ))
+end=""; [ "$(go env GOOS)" = windows ] && end=.exe
+CGO_ENABLED=0 go build -trimpath -o "dist/lagbox$end" ./cmd/lagbox
+go build -o "dist/induce$end" ./test/induce
+cp "dist/induce$end" "dist/noise$end" # the same program under another name
+processors=$(nproc 2> /dev/null || sysctl -n hw.logicalcpu)
+half=$((processors / 2))
 right=0; total=0
 for _ in $(seq "$rounds"); do
-  for cause in $(printf '%s\n' "$@" | shuf); do
+  for cause in $(printf '%s\n' "$@" | sort -R); do
     before=2 seconds=9
     noise=() load=(-cause "$cause")
     case $cause in
       hang) before=7 seconds=12;; # Windows calls a window hung after 5 seconds
       half) load=(-cause cpu -threads "$half");;
+      memory) before=25 seconds=50; load=(-cause memory -megabytes $(($(sysctl -n hw.memsize 2> /dev/null || awk '/MemTotal/ { print $2 * 1024 }' /proc/meminfo) / 1048576 * 13 / 10)));;
       misled) load=(-cause disk) noise=(-cause "$( ((RANDOM % 2)) && echo pipe || echo cache)");;
     esac
-    [ ${#noise[@]} = 0 ] || ./dist/noise.exe "${noise[@]}" -seconds "$seconds" &
-    [ "$cause" = none ] || ./dist/induce.exe "${load[@]}" -seconds "$seconds" &
+    [ ${#noise[@]} = 0 ] || "./dist/noise$end" "${noise[@]}" -seconds "$seconds" &
+    [ "$cause" = none ] || "./dist/induce$end" "${load[@]}" -seconds "$seconds" &
     [ "$cause" = none ] || sleep "$before"
-    answer=$(./dist/lagbox.exe -json -seconds 4 | tr -d '\r')
+    answer=$("./dist/lagbox$end" -json -seconds 4 | tr -d '\r')
     wait
     # every verdict as "cause culprit", the first one first
     got=$(awk -F'"' '/"cause"/ { if (c) print c " " w; c = $4; w = "" } /"culprit"/ { w = $4 } END { print c " " w }' <<<"$answer")
     case $cause in
       cpu) want="program induce";; onecore) want="one-core induce";; disk | misled) want="disk induce";;
-      hang) want="frozen induce";; *) want="none ";;
+      hang) want="frozen induce";; memory) want="memory induce";; *) want="none ";;
     esac
+    [ "$cause$half" != half1 ] || want="one-core induce" # half of two or three processors is one
     mark=WRONG; [ "$(head -n 1 <<<"$got")" = "$want" ] && mark=ok
     total=$((total + 1)); [ $mark = ok ] && right=$((right + 1))
-    printf '%-6s %-8s %-6s -> %s\n' "$mark" "$cause" "${noise[1]:-}" "$(paste -sd, <<<"$got")"
+    printf '%-6s %-8s %-6s -> %s\n' "$mark" "$cause" "${noise[1]:-}" "$(paste -sd, - <<<"$got")"
+    if [ $mark = WRONG ] || [ "$cause" = memory ]; then echo "$answer"; fi
     sleep 1
   done
 done
 echo "$right of $total right"
+[ "$right" = "$total" ]
