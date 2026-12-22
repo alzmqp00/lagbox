@@ -11,6 +11,7 @@ var user32 = syscall.NewLazyDLL("user32.dll")
 
 func init() {
 	more["hang"], more["freeze"], more["promise"] = hang, freeze, promise
+	take = commit
 	// Windows moves programs in the background to the slow cores. A slowdown that
 	// stays there is none.
 	kernel32 := syscall.NewLazyDLL("kernel32.dll")
@@ -40,6 +41,16 @@ func hang(end time.Time) {
 	user32.NewProc("DestroyWindow").Call(h)
 }
 
+// commit asks Windows for memory and returns nil when there is none left.
+func commit(size int) []byte {
+	const reserveAndCommit, readWrite = 0x3000, 4
+	p, _, _ := syscall.NewLazyDLL("kernel32.dll").NewProc("VirtualAlloc").Call(0, uintptr(size), reserveAndCommit, readWrite)
+	if p == 0 {
+		return nil
+	}
+	return unsafe.Slice((*byte)(*(*unsafe.Pointer)(unsafe.Pointer(&p))), size)
+}
+
 // promise lets Windows promise nearly all of its virtual memory, without using any of it.
 // Other programs can fail then, so this is only for a computer that nobody needs.
 func promise(end time.Time) {
@@ -54,8 +65,7 @@ func promise(end time.Time) {
 			time.Sleep(200 * time.Millisecond)
 			continue
 		}
-		const block, reserveAndCommit, readWrite = 32 << 20, 0x3000, 4
-		kernel32.NewProc("VirtualAlloc").Call(0, block, reserveAndCommit, readWrite)
+		commit(32 << 20)
 	}
 }
 

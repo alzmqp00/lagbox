@@ -173,11 +173,19 @@ func reread(end time.Time) error {
 	return nil
 }
 
+// take gets memory from the system. Go ends a program that gets none, which is no help here,
+// so Windows has its own way.
+var take = func(size int) []byte { return make([]byte, size) }
+
 // hold takes memory and keeps touching it, so that it cannot be moved away quietly.
 func hold(megabytes int, end time.Time) {
 	blocks := make([][]byte, 0, megabytes)
-	for i := 0; i < megabytes && time.Now().Before(end); i++ {
-		b := make([]byte, 1<<20)
+	for len(blocks) < megabytes && time.Now().Before(end) {
+		b := take(1 << 20)
+		if b == nil { // the system may need a moment to make room
+			time.Sleep(50 * time.Millisecond)
+			continue
+		}
 		rand.Read(b) // random data cannot be compressed
 		blocks = append(blocks, b)
 	}

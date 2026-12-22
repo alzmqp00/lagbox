@@ -396,6 +396,12 @@ func now(w io.Writer, folder string, seconds int, asJSON bool) error {
 	if styled && !asJSON {
 		fmt.Fprint(w, faint(fmt.Sprintf(language.Words("\n  Looking at this computer for %d seconds"), seconds)))
 	}
+	// Starting takes a good part of one core for a moment. On a small computer that is
+	// enough to change the answer, so the first look is thrown away.
+	time.Sleep(sample.WarmUp)
+	if _, err := r.Read(); err != nil {
+		return err
+	}
 	var seen []sample.Snapshot
 	for range seconds {
 		time.Sleep(time.Second)

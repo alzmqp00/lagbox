@@ -95,6 +95,10 @@ func (l *lateness) take() (mean, worst time.Duration, slower, fetch float64) {
 	return mean, worst, slower, fetch
 }
 
+// WarmUp is how long it takes until lagbox itself has started and no longer disturbs
+// what it measures.
+const WarmUp = 500 * time.Millisecond
+
 type watched struct {
 	Reader
 	late    *lateness

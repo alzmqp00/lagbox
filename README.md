@@ -24,6 +24,9 @@ Later you ask:
     lagbox back 10m      what went wrong in the last ten minutes?
     lagbox at 14:32      what went wrong around that time?
 
+Windows keeps a diary of its own, which hardly anybody reads. `lagbox events` picks out
+the few lines that matter: overheating, blue screens, disk errors, sudden stops.
+
 `lagbox startup` shows how to start the recording whenever you log in, and how to undo
 that.
 
@@ -39,16 +42,22 @@ one word.
 
 ## What it can tell apart
 
-- memory is full and spills onto the disk
-- the disk cannot keep up
+- memory is full and pages go back and forth to the disk, also while some of it still
+  counts as free
+- the way between processor and memory is jammed: the processor looks half idle, and
+  everything is slow anyway
+- the disk cannot keep up, and whether it is too hot, too full or an old hard drive
 - one program takes the whole processor
 - many programs share it
 - the processor is full, but nothing has to wait for it
 - the graphics card is full (Windows)
 - a program has stopped responding although the computer is fine (Windows)
-- the processor was slowed down by heat or power saving
+- the processor was slowed down: by heat, a power limit, a setting or a weak charger
 - the computer is fine, but one program is stuck on a single core
 - nothing is overloaded
+
+That is the short list. [docs/causes.md](docs/causes.md) has all of them, how lagbox
+recognises each one, which ones were tested on purpose, and which ones it cannot see.
 
 If the numbers do not point anywhere, it says that. A wrong culprit is worse than
 none, and every answer shows the numbers behind it.
@@ -72,11 +81,16 @@ It tells you the factor. Below 1.8 it says that you may hardly notice.
 Memory works the same way. Nearly full is a warning. It is called the reason only when
 programs stand still because something has to come back from the disk first.
 
+And the other way round: free is not the same as fine. On a rented Windows computer with
+8 GB, a program that wanted 10 brought everything to a halt, while Windows still called
+13 % of the memory free. lagbox missed that at first, too.
+
 ## What it cannot see yet
 
 - the graphics card on Linux and macOS
 - a window that does not respond, on Linux and macOS
-- the network
+- a slow network, except when it loses data
+- heat and power limits on macOS
 
 It says so instead of guessing.
 
@@ -105,7 +119,7 @@ another one fills the disk; two things going wrong at once.
 
 | | |
 |---|---|
-| Windows, a desktop computer in daily use | 7 of 7 |
+| Windows, a desktop computer in daily use, with a jam on the way to memory | 8 of 8 |
 | Linux, 2 processors and a disk as slow as an old hard drive | 10 of 10 |
 | Linux, 4 processors and a cheap SSD | 10 of 10 |
 | Linux, no swap space | 10 of 10 |
@@ -119,7 +133,7 @@ The first versions got 4 of 8 and 3 of 6, and every wrong answer became a test. 
 these are clear cases, though, made on purpose. Heat, weak batteries and
 real games are still to come.
 
-Recording costs about 0.4 % of one core and 24 MB of memory. In Task Manager it can look
+Recording costs about 0.6 % of one core and 33 MB of memory. In Task Manager it can look
 like more, because Windows estimates the time of programs that wake up only briefly.
 
 ## Status

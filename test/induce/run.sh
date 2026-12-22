@@ -14,7 +14,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 rounds=${1:-1}; shift || true
-[ $# -gt 0 ] || set -- cpu onecore disk hang half misled none
+[ $# -gt 0 ] || set -- cpu onecore disk hang half misled none traffic
 end=""; [ "$(go env GOOS)" = windows ] && end=.exe
 CGO_ENABLED=0 go build -trimpath -o "dist/lagbox$end" ./cmd/lagbox
 go build -o "dist/induce$end" ./test/induce

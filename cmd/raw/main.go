@@ -22,6 +22,8 @@ func main() {
 		os.Exit(1)
 	}
 	defer r.Close()
+	time.Sleep(sample.WarmUp)
+	r.Read()
 	var all []sample.Snapshot
 	for range *seconds {
 		time.Sleep(time.Second)
