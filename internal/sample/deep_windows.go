@@ -41,9 +41,10 @@ const (
 )
 
 type deepState struct {
-	at        time.Duration // of the last look
-	cores     []coreTimes
-	installed uint64 // bytes
+	at         time.Duration // of the last look
+	cores      []coreTimes
+	interrupts float64 // of all cores together, 1.0 is one core
+	installed  uint64  // bytes
 
 	settings   powerSettings
 	settingsAt time.Duration // 0 before the first look
@@ -72,7 +73,7 @@ func (d *deepState) start() {
 // counters are loading, and use is what they say about the graphics engines.
 func (d *deepState) fill(s *Snapshot, busiest int, disks map[int]diskCounters, c *counters, use map[string]float64) {
 	cores, now := coreUse(), clock()
-	s.Drivers = drivers(d.cores, cores, (now - d.at).Seconds()) // the last look may be longer ago than the last snapshot
+	s.Drivers, d.interrupts = drivers(d.cores, cores, (now - d.at).Seconds()) // the last look may be longer ago than the last snapshot
 	d.cores, d.at = cores, now
 
 	s.SwapSize, s.SwapUsed = swap()
@@ -117,16 +118,16 @@ func coreUse() []coreTimes {
 
 // drivers looks at each core alone, because one core that does nothing but serve
 // a bad driver makes the mouse stutter, and the mean of all cores would hide it.
-func drivers(before, after []coreTimes, seconds float64) float64 {
+func drivers(before, after []coreTimes, seconds float64) (worst, sum float64) {
 	if len(before) != len(after) || seconds <= 0 {
-		return 0
+		return 0, 0
 	}
-	worst := 0.0
 	for i, now := range after {
-		spent := now.dpc - before[i].dpc + now.interrupt - before[i].interrupt
-		worst = max(worst, float64(spent)/1e7/seconds)
+		spent := float64(now.dpc-before[i].dpc+now.interrupt-before[i].interrupt) / 1e7 / seconds
+		worst = max(worst, spent)
+		sum += spent
 	}
-	return min(worst, 1)
+	return min(worst, 1), sum
 }
 
 func swap() (size, used uint64) {

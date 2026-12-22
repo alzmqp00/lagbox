@@ -24,6 +24,8 @@ type Program struct {
 	GPU       float64 `json:"gpu"`                // 0 to 1, its part of the busiest engine of the graphics card
 	Faults    float64 `json:"faults,omitempty"`   // pages per second that it had to wait for because they were not in memory
 	Reserved  uint64  `json:"reserved,omitempty"` // bytes that the system has promised it, used or not
+	Requests  float64 `json:"requests,omitempty"` // per second, everything that it asked of files, disks and devices
+	By        string  `json:"by,omitempty"`       // the program that started it, when that is another one worth naming
 }
 
 // Snapshot is the state of the computer over the interval since the last one.
@@ -72,9 +74,13 @@ type Reader interface {
 
 // process is one entry of the process table, before merging.
 type process struct {
-	id       uint64 // only where something else has to be matched to it
+	id       uint64
+	parent   uint64 // the number of the one that started it, which may have ended since
+	born     int64  // when it began, in any unit
 	name     string
 	cpu      float64
+	pace     float64 // cores used since it began, only for one that was not there at the last reading
+	ended    bool    // it is over, and this is only what it used before
 	peak     float64
 	full     int
 	memory   uint64
@@ -83,6 +89,7 @@ type process struct {
 	gpu      float64
 	faults   float64
 	reserved uint64
+	requests float64
 }
 
 // merge combines processes by name and keeps the ones that matter: the largest
@@ -95,7 +102,9 @@ func merge(all []process, keep int) []Program {
 			m = &Program{Name: p.name}
 			byName[p.name] = m
 		}
-		m.Processes++
+		if !p.ended {
+			m.Processes++
+		}
 		m.CPU += p.cpu
 		m.Peak = max(m.Peak, p.peak)
 		m.Full += p.full
@@ -105,7 +114,9 @@ func merge(all []process, keep int) []Program {
 		m.GPU += p.gpu
 		m.Faults += p.faults
 		m.Reserved += p.reserved
+		m.Requests += p.requests
 	}
+	origins(all, byName)
 	programs := make([]Program, 0, len(byName))
 	for _, p := range byName {
 		programs = append(programs, *p)
@@ -118,6 +129,7 @@ func merge(all []process, keep int) []Program {
 		func(p Program) float64 { return p.GPU },
 		func(p Program) float64 { return p.Faults },
 		func(p Program) float64 { return float64(p.Reserved) },
+		func(p Program) float64 { return p.Requests },
 	} {
 		sort.Slice(programs, func(i, j int) bool {
 			if a, b := by(programs[i]), by(programs[j]); a != b {

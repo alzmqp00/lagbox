@@ -11,7 +11,7 @@ import (
 func TestParseStat(t *testing.T) {
 	text := "cpu  100 20 30 800 40 5 5 10 7 0\ncpu0 50 10 15 400 20 2 3 5 3 0\ncpu1 50 10 15 400 20 3 2 5 4 0\nintr 12345\nctxt 999\n"
 	got, ok := parseStat(text)
-	if want := (cpuTimes{busy: 170, total: 1010, cores: 2}); !ok || got != want {
+	if want := (cpuTimes{busy: 170, total: 1010, programs: 150, cores: 2}); !ok || got != want {
 		t.Fatalf("got %+v %v, want %+v", got, ok, want)
 	}
 	if _, ok := parseStat(""); ok {
@@ -132,7 +132,7 @@ func TestParseProcess(t *testing.T) {
 		{"100 (cut\xc3)" + rest, "cut\xc3"},
 	} {
 		got, ok := parseProcess(100, c.text)
-		if want := (processStat{name: c.name, ticks: 200, started: 8888}); !ok || got != want {
+		if want := (processStat{name: c.name, parent: 1, threads: 4, ticks: 200, started: 8888}); !ok || got != want {
 			t.Errorf("%q: got %+v %v, want %+v", c.text, got, ok, want)
 		}
 	}

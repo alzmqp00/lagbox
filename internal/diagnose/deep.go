@@ -46,7 +46,7 @@ func (v Verdict) hint() bool {
 	switch v.Cause {
 	case NoReason, OneCore, Graphics, Stutter, Failing:
 		return true
-	case Memory, Promised, NoRoom:
+	case Memory, Promised, NoRoom, Scanning:
 		return v.Mild
 	}
 	return false

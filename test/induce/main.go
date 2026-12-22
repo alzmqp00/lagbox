@@ -9,6 +9,8 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"runtime"
 	"sync"
 	"time"
@@ -18,7 +20,7 @@ import (
 var more = map[string]func(end time.Time){}
 
 func main() {
-	cause := flag.String("cause", "", "cpu, onecore, traffic, disk, memory, pipe, cache, and on Windows hang, freeze or promise; heat on Intel and AMD")
+	cause := flag.String("cause", "", "cpu, brief, onecore, traffic, disk, files, memory, pipe, cache, and on Windows hang, freeze or promise; heat on Intel and AMD")
 	seconds := flag.Int("seconds", 10, "stop after this time, at most 60")
 	threads := flag.Int("threads", 0, "how many to use, for cpu and disk")
 	megabytes := flag.Int("megabytes", 1024, "how much memory to take, or the size of the test file")
@@ -33,6 +35,15 @@ func main() {
 		}
 		runtime.GOMAXPROCS(n) // more threads than cores are possible
 		spin(n, end)
+	case "brief":
+		brief(end)
+	case "moment":
+		runtime.GOMAXPROCS(1)
+		spin(1, time.Now().Add(150*time.Millisecond))
+	case "files":
+		if err := files(end); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+		}
 	case "onecore":
 		runtime.GOMAXPROCS(1)
 		spin(1, end)
@@ -90,6 +101,48 @@ func spin(threads int, end time.Time) {
 		})
 	}
 	wait.Wait()
+}
+
+// brief starts a program that works for a moment, again and again, on every core. That is
+// what compiling or installing something looks like: nobody is there long enough to be seen.
+func brief(end time.Time) {
+	var wait sync.WaitGroup
+	for range runtime.NumCPU() {
+		wait.Go(func() {
+			for time.Now().Before(end) {
+				if err := exec.Command(os.Args[0], "-cause", "moment").Run(); err != nil {
+					fmt.Fprintln(os.Stderr, err)
+					return
+				}
+			}
+		})
+	}
+	wait.Wait()
+}
+
+// files writes small new files and reads them, which gives an antivirus a lot to do.
+func files(end time.Time) error {
+	dir, err := os.MkdirTemp("", "lagbox-induce-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	var wait sync.WaitGroup
+	for thread := range 4 {
+		wait.Go(func() {
+			content := make([]byte, 6000)
+			for i := 0; time.Now().Before(end); i++ {
+				rand.Read(content)
+				name := filepath.Join(dir, fmt.Sprintf("%d-%d.txt", thread, i%64))
+				if os.WriteFile(name, content, 0o600) != nil {
+					return
+				}
+				os.ReadFile(name)
+			}
+		})
+	}
+	wait.Wait()
+	return nil
 }
 
 // traffic moves data around in memory, more than fits into any cache. The processor

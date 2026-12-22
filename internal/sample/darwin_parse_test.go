@@ -19,18 +19,19 @@ func TestParseMacRusage(t *testing.T) {
 	}
 }
 
-func TestParseMacName(t *testing.T) {
+func TestParseMacProcess(t *testing.T) {
 	b := make([]byte, macBSDInfoSize)
+	b[16], b[17] = 0x34, 0x12
 	copy(b[48:], "Google Chrome He")
-	if got := parseMacName(b); got != "Google Chrome He" {
-		t.Errorf("comm only: %q", got)
+	if got := parseMacProcess(b); got != (macProcess{"Google Chrome He", 0x1234}) {
+		t.Errorf("comm only: %+v", got)
 	}
 	copy(b[64:], "Google Chrome Helper (Renderer)")
-	if got := parseMacName(b); got != "Google Chrome Helper (Renderer)" {
-		t.Errorf("name: %q", got)
+	if got := parseMacProcess(b); got != (macProcess{"Google Chrome Helper (Renderer)", 0x1234}) {
+		t.Errorf("name: %+v", got)
 	}
-	if got := parseMacName(b[:50]); got != "" {
-		t.Errorf("short buffer: %q", got)
+	if got := parseMacProcess(b[:50]); got != (macProcess{}) {
+		t.Errorf("short buffer: %+v", got)
 	}
 }
 

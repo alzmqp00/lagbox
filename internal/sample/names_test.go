@@ -1,6 +1,9 @@
 package sample
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestDisplay(t *testing.T) {
 	for file, want := range map[string]string{
@@ -13,5 +16,13 @@ func TestDisplay(t *testing.T) {
 	}
 	if !PartOfSystem("Windows Update") || !PartOfSystem("Linux desktop") || !PartOfSystem("macOS Finder") || PartOfSystem("Chrome") {
 		t.Error("PartOfSystem")
+	}
+	if !Antivirus(display("MsMpEng.exe")) || !Antivirus(display("avp.exe")) || Antivirus("Windows Search") || Antivirus("Chrome") {
+		t.Error("Antivirus")
+	}
+	for file, name := range friendly {
+		if file != strings.ToLower(file) {
+			t.Errorf("%q (%s) is never found, because of its capital letters", file, name)
+		}
 	}
 }

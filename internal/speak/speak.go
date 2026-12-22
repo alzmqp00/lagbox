@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/alzmqp00/lagbox/internal/diagnose"
 )
@@ -21,6 +23,7 @@ type Language struct {
 	latin     bool              // it is written with the same letters as English
 	sentences []rule            // tried in this order
 	again     string            // for "If it happens again, " before an advice
+	small     bool              // what follows it begins with a small letter
 	and       string            // between the last two of a list, with its spaces; empty means the same as between the others
 	names     map[string]string // programs that belong to the system, and what is measured
 	values    []rule
@@ -121,7 +124,12 @@ func (l Language) Sentence(text string) string {
 		return text
 	}
 	if rest, ok := strings.CutPrefix(text, "If it happens again, "); ok {
-		return l.again + l.Sentence(strings.ToUpper(rest[:1])+rest[1:])
+		advice := l.Sentence(strings.ToUpper(rest[:1]) + rest[1:])
+		if l.small {
+			first, size := utf8.DecodeRuneInString(advice)
+			advice = string(unicode.ToLower(first)) + advice[size:]
+		}
+		return l.again + advice
 	}
 	for _, r := range l.sentences {
 		text = r.apply(text, l)

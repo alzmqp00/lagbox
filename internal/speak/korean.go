@@ -31,7 +31,7 @@ var korean = Language{
 	and:   " 및 ",
 	names: map[string]string{
 		"Windows antivirus": "Windows 바이러스 백신", "Windows desktop": "Windows 바탕 화면", "Windows services": "Windows 서비스", "Windows itself": "Windows 시스템", "Windows telemetry": "Windows 원격 분석",
-		"File Explorer": "파일 탐색기", "Linux desktop": "Linux 바탕 화면", "Linux services": "Linux 서비스", "macOS desktop": "macOS 바탕 화면", "Virtual machine": "가상 머신",
+		"File Explorer": "파일 탐색기", "Task Manager": "작업 관리자", "Linux desktop": "Linux 바탕 화면", "Linux services": "Linux 서비스", "macOS desktop": "macOS 바탕 화면", "Virtual machine": "가상 머신",
 		"Go compiler": "Go 컴파일러", "C compiler": "C 컴파일러", "C++ compiler": "C++ 컴파일러", "Rust compiler": "Rust 컴파일러",
 
 		"memory free": "사용 가능한 메모리", "committed memory": "커밋된 메모리", "memory and swap used": "메모리 및 스왑 사용량", "moved to and from disk": "메모리와 디스크 간 전송량",
@@ -51,10 +51,25 @@ var korean = Language{
 		`^([\d.]+) times as long$`, `$1배`,
 		`^not responding$`, `응답 없음`,
 		`^no progress$`, `진행 없음`, `^healthy$`, `정상`, `^failing$`, `고장 징후`, `^read-only$`, `읽기 전용`, `^worn out$`, `수명 다함`,
-		`^about (.+)$`, `약 $1`, `^(.+) before$`, `이전 $1`, `^reserved (.+)$`, `커밋됨 $1`, `^waits for (\d+) pages per second$`, `초당 $1페이지 대기`,
+		`^about (.+)$`, `약 $1`, `^(.+) before$`, `이전 $1`, `^reserved (.+)$`, `커밋됨 $1`, `^(\d+) file requests per second$`, `초당 파일 요청 $1건`, `^waits for (\d+) pages per second$`, `초당 $1페이지 대기`,
 		`^over (.+)$`, `$1 초과`, `^under (.+)$`, `$1 미만`, `^near 0$`, `0에 가까움`, `^(\S+ %) or more$`, `$1 이상`, `^1\.0 times$`, `1.0배`,
 	),
 	sentences: rules(
+		// the antivirus, and who started a program
+		`It is checking the files that (.+?) uses\.`, `이 프로그램은 $1에서 사용하는 파일을 검사하고 있습니다.`,
+		`It was checking the files that (.+?) used\.`, `이 프로그램은 $1에서 사용하는 파일을 검사하고 있었습니다.`,
+		`^(.+) is checking the files that (.+) uses\.`, `$1 프로그램이 $2에서 사용하는 파일을 검사하고 있습니다.`,
+		`^(.+) was checking the files that (.+) used\.`, `$1 프로그램이 $2에서 사용하는 파일을 검사하고 있었습니다.`,
+		`^(.+) is checking files\.`, `$1 프로그램이 파일을 검사하고 있습니다.`,
+		`^(.+) was checking files\.`, `$1 프로그램이 파일을 검사하고 있었습니다.`,
+		`The checks keep (\d+) of (\d+) cores busy, and a program that opens a file has to wait until its check is complete\.`, `검사가 $2개 코어 중 $1개를 사용하고 있으며, 프로그램은 파일을 열 때마다 검사가 끝나기를 기다려야 합니다.`,
+		`The checks kept (\d+) of (\d+) cores busy, and a program that opened a file had to wait until its check was complete\.`, `검사가 $2개 코어 중 $1개를 사용하고 있었으며, 프로그램은 파일을 열 때마다 검사가 끝나기를 기다려야 했습니다.`,
+		`Let (.+) finish, and the checks end as well\.`, `$1 프로그램의 작업이 끝날 때까지 기다리세요. 검사도 함께 끝납니다.`,
+		`If you often work with many small files, such as source code, keep them on a Dev Drive of Windows 11, where programs do not wait for the checks\.`, `소스 코드처럼 작은 파일을 자주 많이 다룬다면 Windows 11의 개발 드라이브(Dev Drive)에 보관하세요. 그곳에서는 프로그램이 검사를 기다리지 않습니다.`,
+		`Let it finish\. If this often happens at a bad time, choose another time for its scheduled scans\.`, `끝날 때까지 기다리세요. 불편한 시간에 자주 실행되면 예약 검사 시간을 변경하세요.`,
+		`The program was started by (.+)\.$`, `이 프로그램은 $1에서 시작되었습니다.`,
+		`Do not close it, because it protects your computer\. It usually finishes by itself; if it does not, restart the computer\.`, `컴퓨터를 보호하는 프로그램이므로 닫지 마세요. 보통은 저절로 끝납니다. 끝나지 않으면 컴퓨터를 다시 시작하세요.`,
+
 		// what it is
 		`Your computer is out of memory\.`, `메모리가 부족합니다.`,
 		`Your computer was out of memory\.`, `메모리가 부족했습니다.`,

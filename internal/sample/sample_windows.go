@@ -19,6 +19,7 @@ var (
 	ntdll       = syscall.NewLazyDLL("ntdll.dll")
 	memoryState = kernel32.NewProc("GlobalMemoryStatusEx")
 	systemTimes = kernel32.NewProc("GetSystemTimes")
+	systemTime  = kernel32.NewProc("GetSystemTimeAsFileTime")
 	systemInfo  = ntdll.NewProc("NtQuerySystemInformation")
 )
 
@@ -71,6 +72,7 @@ type times struct {
 	read    int64 // bytes
 	write   int64
 	faults  uint32 // pages that it had to wait for, ever
+	asked   int64  // requests to files and devices, ever
 }
 
 type windowsReader struct {
@@ -78,6 +80,7 @@ type windowsReader struct {
 	disks   map[int]diskCounters
 	pages   pageCounters
 	last    map[uintptr]times
+	before  []process // the ones in last, with what they used
 	threads map[uintptr]threadTime
 	idle    int64 // of all cores together
 	total   int64
@@ -159,6 +162,13 @@ func (r *windowsReader) Read() (Snapshot, error) {
 		for i, use := range a.gpuOf {
 			all[i].gpu = use
 		}
+		if s.CPU >= 0 {
+			missing := s.CPU*float64(s.Cores) - a.interrupts // which belong to no program
+			for _, p := range all {
+				missing -= p.cpu
+			}
+			r.before, all = all, credit(r.before, all, missing)
+		}
 	}
 	s.Programs = merge(all, 6)
 	return s, nil
@@ -196,26 +206,38 @@ func (r *windowsReader) processes() ([]process, error) {
 	}
 	now := clock()
 	elapsed := (now - r.at).Seconds()
+	var wall int64 // now, as in the times when programs began
+	systemTime.Call(uintptr(unsafe.Pointer(&wall)))
 	seen := make(map[uintptr]times, len(r.last))
 	threads := make(map[uintptr]threadTime, len(r.threads))
 	var out []process
 	for offset := uintptr(0); ; {
 		p := (*processInfo)(unsafe.Pointer(&r.buffer[offset]))
-		t := times{created: p.created, cpu: p.user + p.kernel, read: p.bytesRead, write: p.bytesWritten, faults: p.hardFaults}
+		t := times{created: p.created, cpu: p.user + p.kernel, read: p.bytesRead, write: p.bytesWritten, faults: p.hardFaults, asked: p.reads + p.writes + p.others}
 		if p.id != 0 { // number 0 stands for the time that nobody uses
 			seen[p.id] = t
-			q := process{id: uint64(p.id), name: display(text(p.name, int(p.nameLength)/2)), memory: uint64(p.workingSetPrivate), reserved: uint64(p.private)}
+			q := process{id: uint64(p.id), parent: uint64(p.parent), born: p.created, name: display(text(p.name, int(p.nameLength)/2)), memory: uint64(p.workingSetPrivate), reserved: uint64(p.private)}
 			// The number of a finished process is used again, so compare the start time too.
-			if old, ok := r.last[p.id]; ok && old.created == t.created && elapsed > 0 {
+			old, ok := r.last[p.id]
+			if !ok || old.created != t.created { // it began after the last reading, so all of this is new
+				old = times{}
+				q.pace = pace(float64(t.cpu)/1e7, float64(wall-t.created)/1e7, int(p.threads))
+			}
+			if r.last != nil && elapsed > 0 {
 				q.cpu = float64(t.cpu-old.cpu) / 1e7 / elapsed
 				q.read, q.write = float64(t.read-old.read)/elapsed, float64(t.write-old.write)/elapsed
 				q.faults = float64(t.faults-old.faults) / elapsed // the count wraps around
+				q.requests = float64(t.asked-old.asked) / elapsed
 			}
 			first := unsafe.Add(unsafe.Pointer(p), unsafe.Sizeof(*p))
 			for _, thread := range unsafe.Slice((*threadInfo)(first), p.threads) {
 				now := threadTime{thread.created, thread.kernel + thread.user}
 				threads[thread.id] = now
-				if old, ok := r.threads[thread.id]; ok && old.created == now.created && elapsed > 0 {
+				old, ok := r.threads[thread.id]
+				if !ok || old.created != now.created {
+					old = threadTime{}
+				}
+				if r.last != nil && elapsed > 0 {
 					use := float64(now.cpu-old.cpu) / 1e7 / elapsed
 					q.peak = max(q.peak, use)
 					if use > 0.9 {

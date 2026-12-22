@@ -18,6 +18,7 @@ const ticksPerSecond = 100
 
 type cpuTimes struct {
 	busy, total uint64 // ticks, all cores together
+	programs    uint64 // the part of busy that programs used, and not interrupts or other virtual machines
 	cores       int
 }
 
@@ -33,6 +34,8 @@ type diskTimes struct {
 type processStat struct {
 	name    string
 	kernel  bool
+	parent  int
+	threads int
 	ticks   uint64
 	started uint64
 }
@@ -50,6 +53,7 @@ type linuxReader struct {
 	disks  map[string]diskTimes
 	stalls [3]int64 // microseconds of waiting for the processor, memory and disk
 	last   map[int]times
+	before []process // the ones in last, with what they used
 	at     time.Time
 	deep   *deepReader
 	gpu    *graphicsReader
@@ -79,8 +83,10 @@ func (r *linuxReader) Read() (Snapshot, error) {
 		return Snapshot{}, fmt.Errorf("cannot understand /proc/stat")
 	}
 	s := Snapshot{Time: now, Cores: cpu.cores, CPU: -1, Speed: speed(), PageIns: -1, PageOuts: -1, GPU: -1}
+	used := 0.0 // by programs, in cores
 	if cpu.total > r.cpu.total && cpu.busy >= r.cpu.busy {
 		s.CPU = min(float64(cpu.busy-r.cpu.busy)/float64(cpu.total-r.cpu.total), 1)
+		used = float64(cpu.programs-min(r.cpu.programs, cpu.programs)) / float64(cpu.total-r.cpu.total) * float64(cpu.cores)
 	}
 	r.cpu = cpu
 
@@ -114,7 +120,7 @@ func (r *linuxReader) Read() (Snapshot, error) {
 
 	s.Pressure = r.pressure(elapsed)
 
-	all, err := r.processes(elapsed)
+	all, kernel, err := r.processes(elapsed)
 	if err != nil {
 		return Snapshot{}, err
 	}
@@ -123,6 +129,11 @@ func (r *linuxReader) Read() (Snapshot, error) {
 		since = 0
 	}
 	s.GPU, s.Card = r.gpu.read(now, since, all)
+	used -= kernel
+	for _, p := range all {
+		used -= p.cpu
+	}
+	r.before, all = all, credit(r.before, all, used)
 	s.Programs = merge(all, 6)
 	s.Blocked = r.deep.turn()
 	r.deep.read(&s.Deep, now, since, stat, meminfo, vmstat, disk, busy)
@@ -147,16 +158,17 @@ func (r *linuxReader) pressure(elapsed float64) *Pressure {
 	return &Pressure{CPU: share(0), Memory: share(1), Disk: share(2)}
 }
 
-// processes reads the process table and returns rates over the elapsed seconds.
-// A process that ends while we read it is left out.
-func (r *linuxReader) processes(elapsed float64) ([]process, error) {
+// processes reads the process table and returns rates over the elapsed seconds, and how
+// many cores the threads of the kernel used. A process that ends while we read it is left out.
+func (r *linuxReader) processes(elapsed float64) (all []process, kernel float64, err error) {
 	entries, err := os.ReadDir("/proc")
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
+	text, _ := read("/proc/uptime")
+	up, _ := strconv.ParseFloat(strings.TrimSpace(strings.SplitN(text, " ", 2)[0]), 64)
 	pageSize := uint64(os.Getpagesize())
 	seen := map[int]times{}
-	var out []process
 	for _, entry := range entries {
 		pid, err := strconv.Atoi(entry.Name())
 		if err != nil {
@@ -168,7 +180,14 @@ func (r *linuxReader) processes(elapsed float64) ([]process, error) {
 			continue
 		}
 		p, ok := parseProcess(pid, text)
-		if !ok || p.kernel {
+		if !ok {
+			continue
+		}
+		if p.kernel {
+			seen[pid] = times{started: p.started, ticks: p.ticks}
+			if old, ok := r.last[pid]; ok && old.started == p.started && elapsed > 0 {
+				kernel += float64(p.ticks-min(old.ticks, p.ticks)) / ticksPerSecond / elapsed
+			}
 			continue
 		}
 		stat := text
@@ -176,7 +195,7 @@ func (r *linuxReader) processes(elapsed float64) ([]process, error) {
 		if err != nil {
 			continue
 		}
-		q := process{id: uint64(pid), name: display(p.name), memory: parseStatm(text, pageSize)}
+		q := process{id: uint64(pid), parent: uint64(p.parent), born: int64(p.started), name: display(p.name), memory: parseStatm(text, pageSize)}
 
 		t := times{started: p.started, ticks: p.ticks, read: -1, write: -1}
 		// Only the owner of a process may read its traffic.
@@ -186,7 +205,14 @@ func (r *linuxReader) processes(elapsed float64) ([]process, error) {
 		seen[pid] = t
 		q.faults = r.deep.process(pid, stat, t, elapsed)
 		// The number of a finished process is used again, so compare the start time too.
-		if old, ok := r.last[pid]; ok && old.started == t.started && elapsed > 0 {
+		old, ok := r.last[pid]
+		if !ok || old.started != t.started { // it began after the last reading, so all of this is new
+			old = times{}
+			if age := up - float64(t.started)/ticksPerSecond; age >= 0 {
+				q.pace = pace(float64(t.ticks)/ticksPerSecond, age, p.threads)
+			}
+		}
+		if r.last != nil && elapsed > 0 {
 			if t.ticks >= old.ticks {
 				q.cpu = float64(t.ticks-old.ticks) / ticksPerSecond / elapsed
 			}
@@ -195,10 +221,10 @@ func (r *linuxReader) processes(elapsed float64) ([]process, error) {
 			}
 		}
 		q.peak = q.cpu
-		out = append(out, q)
+		all = append(all, q)
 	}
 	r.last = seen
-	return out, nil
+	return all, kernel, nil
 }
 
 func read(path string) (string, error) {
@@ -276,6 +302,9 @@ func parseStat(text string) (cpuTimes, bool) {
 			t.total += number(f[i])
 			if i != 4 && i != 5 {
 				t.busy += number(f[i])
+			}
+			if i <= 3 {
+				t.programs += number(f[i])
 			}
 		}
 	}
@@ -457,6 +486,8 @@ func parseProcess(pid int, text string) (processStat, bool) {
 	return processStat{
 		name:    text[start+1 : end],
 		kernel:  pid == 2 || number(f[1]) == 2,
+		parent:  int(number(f[1])),
+		threads: int(number(f[17])),
 		ticks:   number(f[11]) + number(f[12]),
 		started: number(f[19]),
 	}, true

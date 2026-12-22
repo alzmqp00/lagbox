@@ -27,7 +27,7 @@ var simplified = Language{
 	again: "如果再次出现这种情况，",
 	names: map[string]string{
 		"Windows antivirus": "Windows 防病毒程序", "Windows desktop": "Windows 桌面", "Windows services": "Windows 服务", "Windows itself": "Windows 系统", "Windows telemetry": "Windows 遥测",
-		"File Explorer": "文件资源管理器", "Linux desktop": "Linux 桌面", "Linux services": "Linux 服务", "macOS desktop": "macOS 桌面", "Virtual machine": "虚拟机",
+		"File Explorer": "文件资源管理器", "Task Manager": "任务管理器", "Linux desktop": "Linux 桌面", "Linux services": "Linux 服务", "macOS desktop": "macOS 桌面", "Virtual machine": "虚拟机",
 		"Go compiler": "Go 编译器", "C compiler": "C 编译器", "C++ compiler": "C++ 编译器", "Rust compiler": "Rust 编译器",
 
 		"memory free": "可用内存", "committed memory": "已提交的内存", "memory and swap used": "内存和交换空间使用量", "moved to and from disk": "内存与磁盘间的传输量",
@@ -47,10 +47,25 @@ var simplified = Language{
 		`^([\d.]+) times as long$`, `$1 倍`,
 		`^not responding$`, `未响应`,
 		`^no progress$`, `无进展`, `^healthy$`, `正常`, `^failing$`, `即将损坏`, `^read-only$`, `只读`, `^worn out$`, `寿命耗尽`,
-		`^about (.+)$`, `约 $1`, `^(.+) before$`, `此前为 $1`, `^reserved (.+)$`, `已提交 $1`, `^waits for (\d+) pages per second$`, `每秒等待 $1 页`,
+		`^about (.+)$`, `约 $1`, `^(.+) before$`, `此前为 $1`, `^reserved (.+)$`, `已提交 $1`, `^(\d+) file requests per second$`, `每秒 $1 次文件请求`, `^waits for (\d+) pages per second$`, `每秒等待 $1 页`,
 		`^over (.+)$`, `高于 $1`, `^under (.+)$`, `低于 $1`, `^near 0$`, `接近 0`, `^(\S+ %) or more$`, `$1 或更高`, `^1\.0 times$`, `1.0 倍`,
 	),
 	sentences: rules(
+		// the antivirus, and who started a program
+		`It is checking the files that (.+?) uses\.`, `它正在检查 $1 使用的文件。`,
+		`It was checking the files that (.+?) used\.`, `它当时正在检查 $1 使用的文件。`,
+		`^(.+) is checking the files that (.+) uses\.`, `$1 正在检查 $2 使用的文件。`,
+		`^(.+) was checking the files that (.+) used\.`, `当时 $1 正在检查 $2 使用的文件。`,
+		`^(.+) is checking files\.`, `$1 正在检查文件。`,
+		`^(.+) was checking files\.`, `当时 $1 正在检查文件。`,
+		`The checks keep (\d+) of (\d+) cores busy, and a program that opens a file has to wait until its check is complete\.`, `检查工作占用了 $2 个核心中的 $1 个，程序打开文件时必须等待检查完成。`,
+		`The checks kept (\d+) of (\d+) cores busy, and a program that opened a file had to wait until its check was complete\.`, `检查工作占用了 $2 个核心中的 $1 个，程序打开文件时必须等待检查完成。`,
+		`Let (.+) finish, and the checks end as well\.`, `请等待 $1 完成，检查也会随之结束。`,
+		`If you often work with many small files, such as source code, keep them on a Dev Drive of Windows 11, where programs do not wait for the checks\.`, `如果经常处理大量小文件（例如源代码），可以把它们放在 Windows 11 的开发驱动器（Dev Drive）上，程序在那里不必等待检查。`,
+		`Let it finish\. If this often happens at a bad time, choose another time for its scheduled scans\.`, `请等待它完成。如果经常在不方便的时间发生，请为计划扫描选择其他时间。`,
+		`The program was started by (.+)\.$`, `这个程序是由 $1 启动的。`,
+		`Do not close it, because it protects your computer\. It usually finishes by itself; if it does not, restart the computer\.`, `请不要关闭它，因为它在保护您的电脑。它通常会自行完成；如果一直没有完成，请重启电脑。`,
+
 		// what it is
 		`Your computer is out of memory\.`, `内存不足。`,
 		`Your computer was out of memory\.`, `当时内存不足。`,
@@ -272,8 +287,8 @@ var simplified = Language{
 
 		// Chinese puts no space between sentences, nor between Chinese words
 		`(。) +`, `$1`,
-		`(Windows (?:防病毒程序|桌面|服务|系统|遥测)|(?:Linux|macOS) (?:桌面|服务)|文件资源管理器|虚拟机|编译器) (\p{Han})`, `$1$2`,
-		`(\p{Han}) (文件资源管理器|虚拟机)`, `$1$2`,
+		`(Windows (?:防病毒程序|桌面|服务|系统|遥测)|(?:Linux|macOS) (?:桌面|服务)|文件资源管理器|任务管理器|虚拟机|编译器) (\p{Han})`, `$1$2`,
+		`(\p{Han}) (文件资源管理器|任务管理器|虚拟机)`, `$1$2`,
 	),
 	words: map[string]string{
 		", ": "、",

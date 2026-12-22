@@ -5,6 +5,8 @@
 #           touches the disk: through a pipe, or from the cache in memory
 # Two causes at once are tested in test/vm, where the disk has a fixed speed.
 #
+#   brief   programs that work for a moment only, one after the other on every core
+#   files   only by name, and only with an antivirus: many small new files
 #   traffic half of the threads move data in memory: the processor is half idle, and
 #           everything that needs the memory waits. No task manager shows this
 #   promise only by name, Windows: all virtual memory is promised, and none of it used
@@ -14,7 +16,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 rounds=${1:-1}; shift || true
-[ $# -gt 0 ] || set -- cpu onecore disk hang half misled none traffic
+[ $# -gt 0 ] || set -- cpu brief onecore disk hang half misled none traffic
 end=""; [ "$(go env GOOS)" = windows ] && end=.exe
 CGO_ENABLED=0 go build -trimpath -o "dist/lagbox$end" ./cmd/lagbox
 go build -o "dist/induce$end" ./test/induce
@@ -66,7 +68,7 @@ for _ in $(seq "$rounds"); do
     # every verdict as "cause culprit", the first one first
     got=$(awk -F'"' '/"cause"/ { if (c) print c " " w; c = $4; w = "" } /"culprit"/ { w = $4 } END { print c " " w }' <<<"$answer")
     case $cause in
-      cpu) want="program induce";; onecore) want="one-core induce";; disk | misled) want="disk induce";;
+      cpu | brief) want="program induce";; files) want="antivirus Windows antivirus";; onecore) want="one-core induce";; disk | misled) want="disk induce";;
       hang) want="frozen induce";; traffic) want="memory-traffic induce";; promise) want="promised induce";; memory) want="memory induce";; *) want="none ";;
     esac
     [ "$cause$half" != half1 ] || want="one-core induce" # half of two or three processors is one

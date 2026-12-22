@@ -61,7 +61,7 @@ const (
 	slowDisk    = 20 * time.Millisecond // an SSD answers in well under one
 	lowSpeed    = 0.65                  // of the nominal clock
 	mostOfIt    = 0.5                   // one program's share, to be called the culprit
-	oneCoreFull = 0.92
+	oneCoreFull = 0.85                  // 5.7 hours of a real record had no more programs above this than above 0.92
 	fullCard    = 0.90
 
 	// How many times longer a small piece of work takes than alone. Measured with 16
@@ -87,7 +87,7 @@ func Explain(s []sample.Snapshot, system string) []Verdict {
 	}
 	m := average(s)
 	var out []Verdict
-	for _, rule := range []func(sample.Snapshot, string) *Verdict{failing, memory, promised, disk, noRoom, slowed, processor, traffic, drivers, host, blocked, frozen, stutter, graphics, cardMemory, oneCore, network} {
+	for _, rule := range []func(sample.Snapshot, string) *Verdict{failing, memory, promised, disk, noRoom, slowed, processor, traffic, drivers, host, blocked, frozen, stutter, graphics, cardMemory, scanning, oneCore, network} {
 		if v := rule(m, system); v != nil {
 			out = append(out, *v)
 		}
@@ -120,11 +120,27 @@ func Explain(s []sample.Snapshot, system string) []Verdict {
 		}
 	}
 	for i := range out {
+		whoStarted(&out[i], m)
 		if out[i].Facts == nil {
 			out[i].Facts = []Fact{} // an empty list in JSON, not null
 		}
 	}
 	return out
+}
+
+// whoStarted adds where a program comes from. "Edge WebView" means nothing to the person
+// who reads it, but the program that uses it does.
+func whoStarted(v *Verdict, m sample.Snapshot) {
+	switch v.Cause {
+	case Program, OneCore, Disk, Memory, Graphics:
+	default:
+		return
+	}
+	for _, p := range m.Programs {
+		if p.Name == v.Culprit && p.By != "" {
+			v.Because += fmt.Sprintf(" The program was started by %s.", p.By)
+		}
+	}
 }
 
 func drop(v []Verdict, c Cause) []Verdict {
@@ -389,6 +405,13 @@ func processor(m sample.Snapshot, _ string) *Verdict {
 		}
 		if mild {
 			v.Weight = 0.6
+		}
+		if sample.Antivirus(top.Name) {
+			who := whoseFiles(m)
+			if v.Advice = afterTheChecks(top, who); who != nil {
+				v.Because += fmt.Sprintf(" It is checking the files that %s uses.", who.Name)
+				v.Facts = append(v.Facts, Fact{who.Name, fmt.Sprintf("%.0f file requests per second", who.Requests), ""})
+			}
 		}
 		return v
 	}
@@ -684,6 +707,10 @@ func average(s []sample.Snapshot) sample.Snapshot {
 			t.Peak += p.Peak
 			t.GPU += p.GPU
 			t.Faults += p.Faults
+			t.Requests += p.Requests
+			if p.By != "" {
+				t.By = p.By
+			}
 			t.Reserved = max(t.Reserved, p.Reserved)
 			t.Read += p.Read
 			t.Write += p.Write
@@ -695,7 +722,7 @@ func average(s []sample.Snapshot) sample.Snapshot {
 	out.Programs = nil
 	n := float64(len(s)) // a program that was only there for a moment counts less
 	for _, p := range sums {
-		p.CPU, p.Peak, p.Read, p.Write, p.GPU, p.Faults = p.CPU/n, p.Peak/n, p.Read/n, p.Write/n, p.GPU/n, p.Faults/n
+		p.CPU, p.Peak, p.Read, p.Write, p.GPU, p.Faults, p.Requests = p.CPU/n, p.Peak/n, p.Read/n, p.Write/n, p.GPU/n, p.Faults/n, p.Requests/n
 		out.Programs = append(out.Programs, *p)
 	}
 	sort.Slice(out.Programs, func(i, j int) bool { return out.Programs[i].Name < out.Programs[j].Name })
@@ -712,8 +739,12 @@ func most(programs []sample.Program, by func(sample.Program) float64) *sample.Pr
 	return best
 }
 
-// closeIt keeps us from telling somebody to close a part of the operating system.
+// closeIt keeps us from telling somebody to close a part of the operating system, or
+// what protects it.
 func closeIt(name, advice string) string {
+	if sample.Antivirus(name) {
+		return "Do not close it, because it protects your computer. It usually finishes by itself; if it does not, restart the computer."
+	}
 	if sample.PartOfSystem(name) {
 		return "Do not close it, because it is part of the system. It usually finishes by itself; if it does not, restart the computer."
 	}
@@ -849,6 +880,10 @@ func inPast(v Verdict) Verdict {
 		" is using a full processor core", " was using a full processor core",
 		"One part of it keeps", "One part of it kept",
 		"cannot share", "could not share",
+		" is checking ", " was checking ",
+		" uses.", " used.",
+		"The checks keep ", "The checks kept ",
+		"a program that opens a file has to wait until its check is complete", "a program that opened a file had to wait until its check was complete",
 	)
 	v.Headline, v.Because = r.Replace(v.Headline), r.Replace(v.Because)
 	if !strings.HasPrefix(v.Advice, "If ") && !strings.HasPrefix(v.Advice, "No ") && !strings.HasPrefix(v.Advice, "Once ") {

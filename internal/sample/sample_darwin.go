@@ -85,14 +85,18 @@ func (r *darwinReader) Read() (Snapshot, error) {
 	compared := false
 	for _, pid := range pids {
 		// Fails for processes of other users and for those that just ended.
-		name, usage, ok := inspect(pid)
+		who, usage, ok := inspect(pid)
 		if !ok {
 			continue
 		}
 		seen[pid] = usage
-		p := process{name: macName(name), memory: usage.memory}
+		p := process{id: uint64(pid), parent: who.parent, born: int64(usage.started), name: macName(who.name), memory: usage.memory}
 		// The number of a finished process is used again, so compare the start time too.
-		if old, ok := r.last[pid]; ok && old.started == usage.started && elapsed > 0 {
+		old, ok := r.last[pid]
+		if !ok || old.started != usage.started { // it began after the last reading, so all of this is new
+			old = macUsage{}
+		}
+		if r.last != nil && elapsed > 0 {
 			compared = true
 			if r.tickRate > 0 && usage.ticks >= old.ticks {
 				p.cpu = float64(usage.ticks-old.ticks) / r.tickRate / elapsed
@@ -144,19 +148,19 @@ func listPids() ([]int32, error) {
 
 // inspect returns the name and the counters of one process. It never asks for
 // its arguments or its path.
-func inspect(pid int32) (string, macUsage, bool) {
+func inspect(pid int32) (macProcess, macUsage, bool) {
 	if pid <= 0 {
-		return "", macUsage{}, false
+		return macProcess{}, macUsage{}, false
 	}
 	var info [macBSDInfoSize]byte
 	n, _, errno := syscall.Syscall6(sysProcInfo, callPidInfo, uintptr(pid), bsdInfo, 0, uintptr(unsafe.Pointer(&info[0])), uintptr(len(info)))
 	if errno != 0 || n != macBSDInfoSize {
-		return "", macUsage{}, false
+		return macProcess{}, macUsage{}, false
 	}
 	var raw [macRusageSize]byte
 	if _, _, errno := syscall.Syscall6(sysProcInfo, callRusage, uintptr(pid), rusageV2, 0, uintptr(unsafe.Pointer(&raw[0])), 0); errno != 0 {
-		return "", macUsage{}, false
+		return macProcess{}, macUsage{}, false
 	}
 	usage, ok := parseMacRusage(raw[:])
-	return parseMacName(info[:]), usage, ok
+	return parseMacProcess(info[:]), usage, ok
 }

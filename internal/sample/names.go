@@ -10,12 +10,22 @@ var friendly = map[string]string{
 	"chrome": "Chrome", "msedge": "Edge", "msedgewebview2": "Edge WebView", "firefox": "Firefox", "brave": "Brave", "opera": "Opera",
 	"code": "VS Code", "cursor": "Cursor", "devenv": "Visual Studio", "idea64": "IntelliJ IDEA", "pycharm64": "PyCharm", "java": "Java", "javaw": "Java",
 	"compile": "Go compiler", "rustc": "Rust compiler", "cc1": "C compiler", "cc1plus": "C++ compiler", "cl": "Microsoft C++ compiler", "msbuild": "MSBuild", "ffmpeg": "FFmpeg", "llama-server": "llama-server",
+	"go": "Go", "git": "Git", "cargo": "Cargo", "ninja": "Ninja", "rg": "ripgrep", "dotnet": ".NET", "7z": "7-Zip", "7zg": "7-Zip", "7zfm": "7-Zip", "winrar": "WinRAR",
 	"node": "Node.js", "python": "Python", "pythonw": "Python", "python3": "Python",
 	"claude": "Claude", "powershell": "PowerShell", "pwsh": "PowerShell", "discord": "Discord", "slack": "Slack", "ms-teams": "Teams", "teams": "Teams", "zoom": "Zoom", "spotify": "Spotify", "steam": "Steam", "obs64": "OBS",
 	"winword": "Word", "excel": "Excel", "powerpnt": "PowerPoint", "outlook": "Outlook", "onedrive": "OneDrive", "dropbox": "Dropbox",
 	"vmmem": "WSL", "vmmemwsl": "WSL", "vmwp": "Virtual machine", "com.docker.backend": "Docker",
-	"msmpeng": "Windows antivirus", "searchindexer": "Windows Search", "searchhost": "Windows Search", "tiworker": "Windows Update", "trustedinstaller": "Windows Update",
-	"dwm": "Windows desktop", "explorer": "File Explorer", "svchost": "Windows services", "system": "Windows itself", "registry": "Windows itself",
+	"msmpeng": "Windows antivirus", "nissrv": "Windows antivirus", "mpdefendercoreservice": "Windows antivirus", "mpcmdrun": "Windows antivirus", "mssense": "Windows antivirus",
+	"searchindexer": "Windows Search", "searchhost": "Windows Search", "searchapp": "Windows Search", "searchprotocolhost": "Windows Search", "searchfilterhost": "Windows Search",
+	"tiworker": "Windows Update", "trustedinstaller": "Windows Update", "mousocoreworker": "Windows Update", "usoclient": "Windows Update", "wuauclt": "Windows Update",
+	"dwm": "Windows desktop", "startmenuexperiencehost": "Windows desktop", "shellexperiencehost": "Windows desktop", "shellhost": "Windows desktop", "textinputhost": "Windows desktop", "applicationframehost": "Windows desktop", "lockapp": "Windows desktop",
+	"explorer": "File Explorer", "system": "Windows itself", "registry": "Windows itself", "taskmgr": "Task Manager",
+	"svchost": "Windows services", "services": "Windows services", "wininit": "Windows services", "winlogon": "Windows services", "csrss": "Windows services", "smss": "Windows services", "lsass": "Windows services", "lsaiso": "Windows services",
+	"fontdrvhost": "Windows services", "sihost": "Windows services", "taskhostw": "Windows services", "dllhost": "Windows services", "spoolsv": "Windows services", "audiodg": "Windows services", "wudfhost": "Windows services", "ctfmon": "Windows services",
+	"runtimebroker": "Windows services", "backgroundtaskhost": "Windows services", "dashost": "Windows services", "werfault": "Windows services", "mscorsvw": "Windows services", "ngentask": "Windows services",
+	"avp": "Kaspersky", "avastsvc": "Avast", "avgsvc": "AVG", "vsserv": "Bitdefender", "bdservicehost": "Bitdefender", "mcshield": "McAfee", "ekrn": "ESET", "mbamservice": "Malwarebytes", "coreserviceshell": "Trend Micro", "ntrtscan": "Trend Micro",
+	"nortonsecurity": "Norton", "nortonsvc": "Norton", "ccsvchst": "Symantec", "csfalconservice": "CrowdStrike", "falcon-sensor": "CrowdStrike", "sentinelagent": "SentinelOne", "sophosfilescanner": "Sophos", "savservice": "Sophos", "avguard": "Avira",
+	"hipsdaemon": "Huorong", "zhudongfangyu": "360 Total Security", "360tray": "360 Total Security", "qqpcrtp": "Tencent PC Manager", "v3svc": "AhnLab V3", "asdsvc": "AhnLab V3", "ayagent": "ALYac", "clamd": "ClamAV", "clamonacc": "ClamAV", "wdavdaemon": "Microsoft Defender",
 	"isolated web co": "Firefox", "web content": "Firefox", "webextensions": "Firefox", "privileged cont": "Firefox", "firefox-bin": "Firefox",
 	"xorg": "Linux desktop", "xwayland": "Linux desktop", "gnome-shell": "Linux desktop", "kwin_wayland": "Linux desktop", "plasmashell": "Linux desktop",
 	"systemd": "Linux services", "systemd-journal": "Linux services", "dbus-daemon": "Linux services", "pipewire": "Linux services",
@@ -29,6 +39,17 @@ func display(file string) string {
 		return known
 	}
 	return name
+}
+
+// Antivirus reports whether a program protects the computer by looking at files. Only
+// the one of Windows has been measured. The others are known by the names of their files.
+func Antivirus(name string) bool {
+	switch name {
+	case "Windows antivirus", "Microsoft Defender", "Kaspersky", "Avast", "AVG", "Bitdefender", "McAfee", "ESET", "Malwarebytes", "Trend Micro", "Norton", "Symantec",
+		"CrowdStrike", "SentinelOne", "Sophos", "Avira", "Huorong", "360 Total Security", "Tencent PC Manager", "AhnLab V3", "ALYac", "ClamAV":
+		return true
+	}
+	return false
 }
 
 // PartOfSystem reports whether a program belongs to the operating system, so

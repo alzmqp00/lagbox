@@ -29,7 +29,7 @@ var japanese = Language{
 	again: "再び発生した場合は、",
 	names: map[string]string{
 		"Windows antivirus": "Windows ウイルス対策", "Windows desktop": "Windows デスクトップ", "Windows services": "Windows サービス", "Windows itself": "Windows 本体", "Windows telemetry": "Windows テレメトリ",
-		"File Explorer": "エクスプローラー", "Linux desktop": "Linux デスクトップ", "Linux services": "Linux サービス", "macOS desktop": "macOS デスクトップ", "Virtual machine": "仮想マシン",
+		"File Explorer": "エクスプローラー", "Task Manager": "タスク マネージャー", "Linux desktop": "Linux デスクトップ", "Linux services": "Linux サービス", "macOS desktop": "macOS デスクトップ", "Virtual machine": "仮想マシン",
 		"Go compiler": "Go コンパイラ", "C compiler": "C コンパイラ", "C++ compiler": "C++ コンパイラ", "Rust compiler": "Rust コンパイラ",
 
 		"memory free": "利用可能なメモリ", "committed memory": "コミット済みメモリ", "memory and swap used": "メモリとスワップの使用量", "moved to and from disk": "メモリとディスク間の転送量",
@@ -49,10 +49,25 @@ var japanese = Language{
 		`^([\d.]+) times as long$`, `$1倍`,
 		`^not responding$`, `応答なし`,
 		`^no progress$`, `進行なし`, `^healthy$`, `正常`, `^failing$`, `故障の兆候あり`, `^read-only$`, `読み取り専用`, `^worn out$`, `寿命`,
-		`^about (.+)$`, `約$1`, `^(.+) before$`, `以前は$1`, `^reserved (.+)$`, `コミット済み $1`, `^waits for (\d+) pages per second$`, `毎秒$1ページを待機`,
+		`^about (.+)$`, `約$1`, `^(.+) before$`, `以前は$1`, `^reserved (.+)$`, `コミット済み $1`, `^(\d+) file requests per second$`, `毎秒$1件のファイル要求`, `^waits for (\d+) pages per second$`, `毎秒$1ページを待機`,
 		`^over (.+)$`, `$1超`, `^under (.+)$`, `$1未満`, `^near 0$`, `ほぼ0`, `^(\S+ %) or more$`, `$1以上`, `^1\.0 times$`, `1.0倍`,
 	),
 	sentences: rules(
+		// the antivirus, and who started a program
+		`It is checking the files that (.+?) uses\.`, `このプログラムは、$1が使用するファイルをスキャンしています。`,
+		`It was checking the files that (.+?) used\.`, `このプログラムは、$1が使用するファイルをスキャンしていました。`,
+		`^(.+) is checking the files that (.+) uses\.`, `$1が、$2の使用するファイルをスキャンしています。`,
+		`^(.+) was checking the files that (.+) used\.`, `$1が、$2の使用するファイルをスキャンしていました。`,
+		`^(.+) is checking files\.`, `$1がファイルをスキャンしています。`,
+		`^(.+) was checking files\.`, `$1がファイルをスキャンしていました。`,
+		`The checks keep (\d+) of (\d+) cores busy, and a program that opens a file has to wait until its check is complete\.`, `スキャンが$2コア中$1コアを使用しており、プログラムはファイルを開くたびにスキャンの完了を待つ必要があります。`,
+		`The checks kept (\d+) of (\d+) cores busy, and a program that opened a file had to wait until its check was complete\.`, `スキャンが$2コア中$1コアを使用しており、プログラムはファイルを開くたびにスキャンの完了を待つ必要がありました。`,
+		`Let (.+) finish, and the checks end as well\.`, `$1の処理が終わるまでお待ちください。スキャンも同時に終わります。`,
+		`If you often work with many small files, such as source code, keep them on a Dev Drive of Windows 11, where programs do not wait for the checks\.`, `ソース コードなど、小さなファイルを大量に扱うことが多い場合は、Windows 11 の開発ドライブ (Dev Drive) に保存してください。そこではプログラムがスキャンを待つ必要がありません。`,
+		`Let it finish\. If this often happens at a bad time, choose another time for its scheduled scans\.`, `完了するまでお待ちください。都合の悪い時間によく実行される場合は、スケジュールされたスキャンの時刻を変更してください。`,
+		`The program was started by (.+)\.$`, `このプログラムは$1によって起動されました。`,
+		`Do not close it, because it protects your computer\. It usually finishes by itself; if it does not, restart the computer\.`, `コンピューターを保護しているプログラムなので、閉じないでください。通常は自然に終了します。終了しない場合は、コンピューターを再起動してください。`,
+
 		// what it is
 		`Your computer is out of memory\.`, `メモリが不足しています。`,
 		`Your computer was out of memory\.`, `メモリが不足していました。`,

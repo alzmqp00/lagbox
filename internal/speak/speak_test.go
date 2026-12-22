@@ -94,6 +94,13 @@ func everything() []diagnose.Verdict {
 		func(x s) { x.GPU, x.Card = 0.98, &sample.Card{Memory: 8 * gb, Heat: 91, TooHot: 90} },
 		func(x s) { x.Sent, x.Resent = 300, 0.12 },
 		func(x s) { x.Blocked = []string{"Code"} },
+		func(x s) { x.CPU, x.Programs[1].CPU, x.Programs[2].Requests = 0.7, 4.5, 30000 },
+		func(x s) { x.CPU, x.Programs[1].CPU = 0.4, 1.5 },
+		func(x s) { x.CPU, x.Programs[1].CPU, x.Programs[2].Requests = 0.97, 7, 30000 },
+		func(x s) { x.CPU, x.Programs[1].CPU = 0.97, 7 },
+		func(x s) { x.Programs[1].Peak, x.Programs[1].CPU = 0.88, 0.89 },
+		func(x s) { x.CPU, x.Programs[2].CPU, x.Programs[2].By = 0.97, 7, "Chrome" },
+		func(x s) { x.Programs[2].Peak, x.Programs[2].CPU, x.Programs[2].By = 0.99, 1.05, "Chrome" },
 		func(x s) { x.Drive = &sample.Drive{Failing: "failing"} },
 		func(x s) { x.Drive = &sample.Drive{Failing: "read-only"} },
 		func(x s) { x.Drive = &sample.Drive{Failing: "worn out"} },
@@ -128,7 +135,7 @@ func everything() []diagnose.Verdict {
 // left finds English that a translation has forgotten. Where the letters are others, any
 // word gives it away; in the others the small words do, which only English has.
 func left(l *Language, text string) string {
-	text = regexp.MustCompile(`Chrome|Code|Windows|Linux|macOS|lagbox|record|chrome|[KMG]B(/s)?|\b[mn]s\b|SSD|USB|WLAN|Wi-Fi|Disk \d|\(?0x[0-9A-F]+\)?|PowerShell|Ctrl\+C`).ReplaceAllString(text, "")
+	text = regexp.MustCompile(`Chrome|Code|Windows|Linux|macOS|lagbox|record|chrome|[KMG]B(/s)?|\b[mn]s\b|SSD|USB|WLAN|Wi-Fi|Disk \d|\(?0x[0-9A-F]+\)?|PowerShell|Ctrl\+C|Dev Drive`).ReplaceAllString(text, "")
 	foreign := regexp.MustCompile(`[A-Za-z]{2,}|[$@]\d`)
 	if l.latin {
 		foreign = regexp.MustCompile(`(?i)\b(the|your|you|were|had|is|are|of|and|that|with|this|which|from|it|to)\b|[$@]\d`)

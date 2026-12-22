@@ -46,7 +46,7 @@ func main() {
 			show([]sample.Snapshot{s})
 			sort.Slice(s.Programs, func(i, j int) bool { return s.Programs[i].Peak > s.Programs[j].Peak })
 			for _, p := range s.Programs[:min(3, len(s.Programs))] {
-				fmt.Printf("   %-16s cpu %.2f peak %.2f full %d memory %d MB read %.1f write %.1f MB/s gpu %.2f\n", p.Name, p.CPU, p.Peak, p.Full, p.Memory>>20, p.Read/1e6, p.Write/1e6, p.GPU)
+				fmt.Printf("   %-16s cpu %.2f peak %.2f full %d memory %d MB read %.1f write %.1f MB/s gpu %.2f %s\n", p.Name, p.CPU, p.Peak, p.Full, p.Memory>>20, p.Read/1e6, p.Write/1e6, p.GPU, p.By)
 			}
 		}
 	}

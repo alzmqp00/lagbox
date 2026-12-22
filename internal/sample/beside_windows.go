@@ -34,6 +34,7 @@ type answer struct {
 	gpuOf      []float64 // for every process of the question
 	hung       []string
 	deep       Deep
+	interrupts float64 // cores
 }
 
 func askBeside() *beside {
@@ -111,7 +112,7 @@ func (b *beside) look(q question) answer {
 	done = timed("devices")
 	b.deep.fill(&q.s, q.busiest, q.disks, b.counters, use)
 	done()
-	a.deep = q.s.Deep
+	a.deep, a.interrupts = q.s.Deep, b.deep.interrupts
 	return a
 }
 

@@ -29,10 +29,13 @@ func TestLayoutOfDeepStructures(t *testing.T) {
 func TestDriversAndMemory(t *testing.T) {
 	before := []coreTimes{{dpc: 100, interrupt: 100}, {dpc: 0}}
 	after := []coreTimes{{dpc: 100 + 1e6, interrupt: 100}, {dpc: 2e6, interrupt: 1e6}}
-	if got := drivers(before, after, 1); !near(got, 0.3) {
+	if got, sum := drivers(before, after, 1); !near(got, 0.3) || !near(sum, 0.4) {
 		t.Errorf("the worst core: %v", got)
 	}
-	if drivers(nil, after, 1) != 0 || drivers(before, after, 0) != 0 {
+	if a, b := drivers(nil, after, 1); a != 0 || b != 0 {
+		t.Error("something without an earlier reading")
+	}
+	if a, b := drivers(before, after, 0); a != 0 || b != 0 {
 		t.Error("without two answers nothing is known")
 	}
 

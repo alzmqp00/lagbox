@@ -41,18 +41,24 @@ func parseMacRusage(b []byte) (macUsage, bool) {
 	}, true
 }
 
-// parseMacName returns pbi_name, or the shorter pbi_comm when that is empty.
-func parseMacName(b []byte) string {
+type macProcess struct {
+	name   string // pbi_name, or the shorter pbi_comm when that is empty
+	parent uint64 // pbi_ppid
+}
+
+func parseMacProcess(b []byte) (p macProcess) {
 	if len(b) < macBSDInfoSize {
-		return ""
+		return p
 	}
+	p.parent = uint64(binary.LittleEndian.Uint32(b[16:]))
 	for _, field := range [][]byte{b[64:96], b[48:64]} {
 		name, _, _ := bytes.Cut(field, []byte{0})
 		if len(name) > 0 {
-			return string(name)
+			p.name = string(name)
+			break
 		}
 	}
-	return ""
+	return p
 }
 
 var macNames = map[string]string{

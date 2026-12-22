@@ -27,7 +27,7 @@ var chinese = Language{
 	again: "若再次發生，",
 	names: map[string]string{
 		"Windows antivirus": "Windows 防毒", "Windows desktop": "Windows 桌面", "Windows services": "Windows 服務", "Windows itself": "Windows 本身", "Windows telemetry": "Windows 遙測",
-		"File Explorer": "檔案總管", "Linux desktop": "Linux 桌面", "Linux services": "Linux 服務", "macOS desktop": "macOS 桌面", "Virtual machine": "虛擬機",
+		"File Explorer": "檔案總管", "Task Manager": "工作管理員", "Linux desktop": "Linux 桌面", "Linux services": "Linux 服務", "macOS desktop": "macOS 桌面", "Virtual machine": "虛擬機",
 		"Go compiler": "Go 編譯器", "C compiler": "C 編譯器", "C++ compiler": "C++ 編譯器", "Rust compiler": "Rust 編譯器",
 
 		"memory free": "可用記憶體", "committed memory": "已認可的虛擬記憶體", "memory and swap used": "記憶體與交換空間使用量", "moved to and from disk": "記憶體與磁碟間的傳輸量",
@@ -47,10 +47,25 @@ var chinese = Language{
 		`^([\d.]+) times as long$`, `$1 倍`,
 		`^not responding$`, `沒有回應`,
 		`^no progress$`, `沒有進展`, `^healthy$`, `正常`, `^failing$`, `即將故障`, `^read-only$`, `唯讀`, `^worn out$`, `壽命即將耗盡`,
-		`^about (.+)$`, `約 $1`, `^(.+) before$`, `先前為 $1`, `^reserved (.+)$`, `已認可 $1`, `^waits for (\d+) pages per second$`, `每秒等候 $1 個分頁`,
+		`^about (.+)$`, `約 $1`, `^(.+) before$`, `先前為 $1`, `^reserved (.+)$`, `已認可 $1`, `^(\d+) file requests per second$`, `每秒 $1 次檔案要求`, `^waits for (\d+) pages per second$`, `每秒等候 $1 個分頁`,
 		`^over (.+)$`, `$1 以上`, `^under (.+)$`, `$1 以下`, `^near 0$`, `接近 0`, `^(\S+ %) or more$`, `$1 以上`, `^1\.0 times$`, `1.0 倍`,
 	),
 	sentences: rules(
+		// the antivirus, and who started a program
+		`It is checking the files that (.+?) uses\.`, `它正在檢查 $1 使用的檔案。`,
+		`It was checking the files that (.+?) used\.`, `它當時正在檢查 $1 使用的檔案。`,
+		`^(.+) is checking the files that (.+) uses\.`, `$1 正在檢查 $2 使用的檔案。`,
+		`^(.+) was checking the files that (.+) used\.`, `當時 $1 正在檢查 $2 使用的檔案。`,
+		`^(.+) is checking files\.`, `$1 正在檢查檔案。`,
+		`^(.+) was checking files\.`, `當時 $1 正在檢查檔案。`,
+		`The checks keep (\d+) of (\d+) cores busy, and a program that opens a file has to wait until its check is complete\.`, `檢查工作占用了 $1 個核心（共 $2 個），程式開啟檔案時必須等待檢查完成。`,
+		`The checks kept (\d+) of (\d+) cores busy, and a program that opened a file had to wait until its check was complete\.`, `檢查工作占用了 $1 個核心（共 $2 個），程式開啟檔案時必須等待檢查完成。`,
+		`Let (.+) finish, and the checks end as well\.`, `請等待 $1 完成，檢查也會隨之結束。`,
+		`If you often work with many small files, such as source code, keep them on a Dev Drive of Windows 11, where programs do not wait for the checks\.`, `若經常處理大量小檔案（例如程式碼），可將它們存放在 Windows 11 的開發人員磁碟機（Dev Drive），程式在那裡不必等待檢查。`,
+		`Let it finish\. If this often happens at a bad time, choose another time for its scheduled scans\.`, `請等待它完成。若經常在不方便的時間發生，請為排程掃描選擇其他時間。`,
+		`The program was started by (.+)\.$`, `這個程式是由 $1 啟動的。`,
+		`Do not close it, because it protects your computer\. It usually finishes by itself; if it does not, restart the computer\.`, `請勿關閉此程式，它負責保護您的電腦。通常會自行完成；若持續未完成，請重新啟動電腦。`,
+
 		// what it is
 		`Your computer is out of memory\.`, `記憶體不足。`,
 		`Your computer was out of memory\.`, `當時記憶體不足。`,
@@ -267,8 +282,10 @@ var chinese = Language{
 		`Do not close it, because it is part of the system\. It usually finishes by itself; if it does not, restart the computer\.`, `請勿關閉此程式，它是系統的一部分。通常會自行完成；若持續未完成，請重新啟動電腦。`,
 		"Run `lagbox record` to start recording\\.", "執行 `lagbox record` 即可開始記錄。",
 
-		// a Chinese name needs no space before the Chinese that follows it
-		`(Windows (?:防毒|桌面|服務|本身|遙測)|(?:Linux|macOS) (?:桌面|服務)|檔案總管|虛擬機|編譯器) (\p{Han})`, `$1$2`,
+		// Chinese puts no space between sentences, nor between Chinese words
+		`(。) +`, `$1`,
+		`(Windows (?:防毒|桌面|服務|本身|遙測)|(?:Linux|macOS) (?:桌面|服務)|檔案總管|工作管理員|虛擬機|編譯器) (\p{Han})`, `$1$2`,
+		`(\p{Han}) (檔案總管|工作管理員|虛擬機)`, `$1$2`,
 	),
 	words: map[string]string{
 		", ": "、",
