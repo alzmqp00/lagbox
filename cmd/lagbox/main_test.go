@@ -1,18 +1,14 @@
 package main
 
 import (
-	"encoding/json"
-	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/alzmqp00/lagbox/internal/diagnose"
-	"github.com/alzmqp00/lagbox/internal/sample"
 )
 
 // The tests read English answers, on every computer.
@@ -91,36 +87,25 @@ func TestTheWordsAreTheSameWithoutAScreen(t *testing.T) {
 	}
 }
 
-func TestAWindowOfItsOwnStaysOpen(t *testing.T) {
-	var out strings.Builder
-	stay(strings.NewReader("\n"), &out, "", "-seconds", "1") // one more look, then the input ends
-	if n := strings.Count(out.String(), "Press Enter to look again"); n != 2 {
-		t.Errorf("asked %d times:\n%s", n, out.String())
+func TestLanguageIsRemembered(t *testing.T) {
+	t.Setenv("LocalAppData", t.TempDir())
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	usualLanguage = ""
+	defer func() { usualLanguage = "en" }()
+	for _, c := range []struct{ language, help string }{{"zh-TW", "電腦"}, {"en", "why a computer is slow"}} {
+		var out strings.Builder
+		if err := run([]string{"language", c.language}, &out); err != nil {
+			t.Fatal(err)
+		}
+		usualLanguage = ""
+		out.Reset()
+		if err := run([]string{"help"}, &out); err != nil || !strings.Contains(out.String(), c.help) {
+			t.Errorf("%s: %v\n%s", c.language, err, out.String())
+		}
+		usualLanguage = ""
 	}
-}
-
-// A lag that happens while the window is open is told when somebody presses Enter.
-func TestTheWindowRemembers(t *testing.T) {
-	folder := filepath.Join(t.TempDir(), "lagbox")
-	keys, press := io.Pipe()
-	var out strings.Builder
-	done := make(chan bool)
-	go func() { stay(keys, &out, folder, "-seconds", "1"); done <- true }()
-	time.Sleep(3 * time.Second)
-	// Another recorder wrote this down; the one of the window has the lock but shares the folder.
-	var lines []byte
-	for i := range 6 {
-		s := sample.Snapshot{Time: time.Now().Add(time.Duration(i-6) * 100 * time.Millisecond), Cores: 8, MemTotal: 16 << 30, MemFree: 1 << 28, Worst: 400 * time.Millisecond}
-		b, _ := json.Marshal(s)
-		lines = append(append(lines, b...), '\n')
-	}
-	if err := os.WriteFile(filepath.Join(folder, fmt.Sprintf("box-%020d.jsonl", time.Now().Add(-2*time.Second).UnixNano())), lines, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	press.Write([]byte("\n"))
-	press.Close()
-	<-done
-	if text := out.String(); !strings.Contains(text, "stood still for a moment") || !strings.Contains(text, "After the next lag, press Enter") {
-		t.Errorf("%s", text)
+	if err := run([]string{"language", "tlh"}, io.Discard); err == nil {
+		t.Error("speaks Klingon")
 	}
 }

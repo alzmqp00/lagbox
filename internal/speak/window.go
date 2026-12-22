@@ -1,0 +1,42 @@
+package speak
+
+// The words of the window.
+func init() {
+	for english, other := range map[string]string{
+		"&File": "檔案(&F)", "&Check now": "立即檢查(&C)", "Copy &report": "複製報告(&R)", "&Delete the record...": "刪除紀錄(&D)...", "E&xit": "結束(&X)",
+		"&View": "檢視(&V)", "Minimise to the notification &area": "最小化至通知區域(&A)",
+		"&Language": "語言 (&Language)", "&System language": "系統語言(&S)",
+		"&Help": "說明(&H)", "&About lagbox": "關於 lagbox(&A)", "&Open lagbox": "開啟 lagbox(&O)",
+		"Last %d minutes": "最近 %d 分鐘", "Last hour": "最近 1 小時", "Last %d hours": "最近 %d 小時",
+
+		"Current state": "目前狀態", "Current state, checked at %s": "目前狀態（%s 檢查）", "%s, duration %s": "%s，持續 %s",
+		"Checking the computer...": "正在檢查電腦...", "This takes about four seconds.": "約需四秒。", "Also: %s": "另外：%s",
+		"%.0f s": "%.0f 秒", "%.0f min": "%.0f 分鐘", "%.1f h": "%.1f 小時",
+
+		"Processor": "處理器", "Memory": "記憶體", "Disk": "磁碟",
+		"Recorded events": "狀況紀錄", "Measurements": "詳細數值", "Windows event log": "Windows 事件記錄",
+		"Date and time": "日期和時間", "Duration": "持續時間", "Event": "狀況", "Program": "程式", "Impact": "影響",
+		"Noticeable": "明顯", "Slight": "輕微",
+		"Item": "項目", "Value": "數值", "Normal range": "正常範圍",
+		"Last occurred": "最近發生時間", "Count": "次數", "Description": "說明",
+
+		"Recording every 5 seconds. All data stays on this computer.":   "每 5 秒記錄一次，所有資料只保存在這台電腦。",
+		"Another lagbox is recording. All data stays on this computer.": "另一個 lagbox 正在記錄，所有資料只保存在這台電腦。",
+		"Not recording":               "未記錄",
+		"Record since %s":             "紀錄始於 %s",
+		"The report has been copied.": "已複製報告。",
+		"Delete everything that has been recorded so far? This cannot be undone.": "要刪除目前為止的所有紀錄嗎？此動作無法復原。",
+		"The record is in use by another lagbox. Close that one first.":           "另一個 lagbox 正在使用紀錄，請先將它關閉。",
+		"lagbox %s\n\nExplains why a computer is slow, also after the fact.\n\nIt does not use the network, changes nothing on the computer and needs no administrator rights. The record holds program names and numbers only.\n\nLicence: MIT\ngithub.com/alzmqp00/lagbox": "lagbox %s\n\n說明電腦變慢的原因，事後也能查詢。\n\n不使用網路、不變更電腦上的任何設定，也不需要系統管理員權限。紀錄只包含程式名稱與數值。\n\n授權條款：MIT\ngithub.com/alzmqp00/lagbox",
+
+		"Processor load": "處理器使用率", "Processor speed (relative to nominal)": "處理器速度（相對於基本速度）", "Guaranteed processor performance": "處理器保證效能", "Processor power": "處理器功耗",
+		"Long-term power limit": "長時間功耗上限", "Processor temperature": "處理器溫度", "Scheduling delay": "排程延遲", "Interrupts and drivers (busiest core)": "中斷與驅動程式（最忙的核心）",
+		"Available memory": "可用記憶體", "Committed virtual memory": "已認可的虛擬記憶體", "Page file in use": "分頁檔使用量", "Pages read from disk": "從磁碟讀入的分頁", "Pages written to disk": "寫入磁碟的分頁",
+		"Memory latency": "記憶體延遲", "Disk active time": "磁碟使用中時間", "Disk response time": "磁碟回應時間", "Disk transfer (read / write)": "磁碟傳輸（讀取 / 寫入）", "Disk temperature": "磁碟溫度",
+		"Free space on the system disk": "系統磁碟可用空間", "Graphics load": "顯示卡使用率", "Graphics memory": "顯示卡記憶體", "Graphics temperature": "顯示卡溫度", "Packets sent again": "重新傳送的封包",
+
+		"lagbox now answers in English.": "lagbox 之後會使用繁體中文。",
+	} {
+		chinese.words[english] = other
+	}
+}

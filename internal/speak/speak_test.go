@@ -170,10 +170,10 @@ func TestNotesInChinese(t *testing.T) {
 
 func TestExamplesInChinese(t *testing.T) {
 	for english, want := range map[string]string{
-		"Node.js holds 844 MB of 968 MB. Linux has to use the disk as extra memory, which is many times slower.":                       "Node.js 佔了 968 MB 裡的 844 MB。Linux 只好拿磁碟來頂替，速度慢了很多倍。",
-		"If it happens again, close Node.js. That gives back up to 844 MB.":                                                            "下次再發生時，關掉 Node.js，最多可以空出 844 MB。",
-		"It kept 11 of 16 cores busy, and everything else took about 6 times as long.":                                                 "16 顆核心被它佔了 11 顆，其他事情大約要花 6 倍的時間。",
-		"No single one is to blame. The biggest are Chrome, Node.js and Windows antivirus. Everything else takes about twice as long.": "不是單一程式害的，用最多的是 Chrome、Node.js、Windows 防毒。其他事情大約要花 2 倍的時間。",
+		"Node.js holds 844 MB of 968 MB. Linux has to use the disk as extra memory, which is many times slower.":                                  "Node.js 使用了 844 MB（共 968 MB）。Linux 必須改用磁碟存放記憶體的內容，速度會慢許多倍。",
+		"If it happens again, close Node.js. That gives back up to 844 MB.":                                                                       "若再次發生，關閉 Node.js 最多可釋放 844 MB。",
+		"It kept 11 of 16 cores busy, and everything else took about 6 times as long.":                                                            "它占用了 16 個核心中的 11 個，其他工作所需時間約為平常的 6 倍。",
+		"No single program is the cause. The largest users are Chrome, Node.js and Windows antivirus. Everything else takes about twice as long.": "沒有單一程式是主要原因，使用最多的是 Chrome、Node.js、Windows 防毒。其他工作所需時間約為平常的 2 倍。",
 	} {
 		if got := chinese.Sentence(english); got != want {
 			t.Errorf("%s\n got %s\nwant %s", english, got, want)

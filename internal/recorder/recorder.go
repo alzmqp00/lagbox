@@ -105,6 +105,17 @@ func (b *Box) next(now time.Time) error {
 	return nil
 }
 
+// Clear deletes everything recorded so far and goes on with an empty record.
+func (b *Box) Clear() error {
+	err := b.closeFile()
+	parts, failed := list(b.dir)
+	err = errors.Join(err, failed)
+	for _, p := range parts {
+		err = errors.Join(err, os.Remove(p))
+	}
+	return err
+}
+
 func (b *Box) Close() error {
 	return errors.Join(b.closeFile(), b.lock.Close())
 }

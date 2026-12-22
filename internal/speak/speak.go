@@ -43,7 +43,7 @@ func Choose(asked string) (Language, error) {
 	case "zh-tw", "zh-hant", "zh-hk", "zh":
 		return chinese, nil
 	}
-	return Language{}, fmt.Errorf("I do not speak %q; try en or zh-TW", asked)
+	return Language{}, fmt.Errorf("%q is not available; use en, zh-TW or system", asked)
 }
 
 func traditional(tag string) bool {

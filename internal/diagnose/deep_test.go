@@ -23,8 +23,8 @@ func TestCausesThatATaskManagerDoesNotShow(t *testing.T) {
 		{"weak charger", func(x s) { x.CPU, x.Speed, x.Power = 0.9, 0.6, &sample.Power{Draining: true} }, Slowed, false, "charger"},
 		{"power limit after the first half minute", func(x s) {
 			x.CPU, x.Speed, x.Slower, x.Power = 0.97, 1.15, 1.2, &sample.Power{Best: 1.7, Watts: 45, Heat: 78}
-		}, Slowed, true, "held at about 45 W"},
-		{"the firmware holds it back and does not say why", func(x s) { x.CPU, x.Speed, x.Power = 0.6, 0.7, &sample.Power{Limit: 0.7} }, Slowed, false, "does not say"},
+		}, Slowed, true, "limited to about 45 W"},
+		{"the firmware holds it back and does not say why", func(x s) { x.CPU, x.Speed, x.Power = 0.6, 0.7, &sample.Power{Limit: 0.7} }, Slowed, false, "does not report"},
 		{"power plan", func(x s) { x.CPU, x.Speed, x.Power = 0.6, 0.5, &sample.Power{Cap: 0.5, Saving: "power plan"} }, Slowed, false, "power plan"},
 		{"virtual memory nearly full", func(x s) { x.Commit, x.CommitLimit = 0.96, 20*gb }, Promised, true, "still free"},
 		{"virtual memory full", func(x s) { x.Commit, x.CommitLimit = 0.99, 20*gb }, Promised, false, "although 7.0 GB"},
@@ -37,14 +37,14 @@ func TestCausesThatATaskManagerDoesNotShow(t *testing.T) {
 		{"no room", func(x s) { x.SystemFree, x.SystemSize = gb/10, 400*gb }, NoRoom, false, "is full"},
 		{"textures that do not fit", func(x s) { x.Card = &sample.Card{Memory: 4 * gb, Used: 39 * gb / 10, Spilled: 2 * gb} }, CardMemory, false, "graphics card is full"},
 		{"bad wireless network", func(x s) { x.Sent, x.Resent = 200, 0.09 }, Network, false, "9 of 100"},
-		{"network drive that is gone", func(x s) { x.Blocked = []string{"Code"} }, Blocked, false, "does not answer"},
+		{"network drive that is gone", func(x s) { x.Blocked = []string{"Code"} }, Blocked, false, "does not respond"},
 		{"hot disk", func(x s) {
 			x.DiskBusy, x.DiskDelay, x.DiskWrite, x.Drive = 1, 40*time.Millisecond, 5e7, &sample.Drive{Heat: 87, TooHot: 86}
 		}, Disk, false, "disk is too hot"},
 		{"full write buffer", func(x s) {
 			x.DiskBusy, x.DiskDelay, x.DiskWrite, x.BestWrite, x.WriteSize = 1, 40*time.Millisecond, 9e7, 1.8e9, 512<<10
 		}, Disk, false, "20 times as fast before"},
-		{"driver that keeps memory", func(x s) { x.MemFree, x.PageIns, x.Kernel = gb/4, 2500, 7*gb }, Memory, false, "does not give memory back"},
+		{"driver that keeps memory", func(x s) { x.MemFree, x.PageIns, x.Kernel = gb/4, 2500, 7*gb }, Memory, false, "does not release memory"},
 
 		// None of these is a problem.
 		{"resting processor", func(x s) { x.CPU, x.Speed, x.Fetch, x.Power = 0.05, 0.3, 240, &sample.Power{Limit: 0.5, Heat: 95} }, NoReason, false, ""},
@@ -56,11 +56,11 @@ func TestCausesThatATaskManagerDoesNotShow(t *testing.T) {
 		{"a slow laptop memory", func(x s) { x.CPU, x.Fetch, x.UsualFetch = 0.5, 165, 130 }, NoReason, false, ""},
 		{"small writes are slow anyway", func(x s) {
 			x.DiskBusy, x.DiskDelay, x.DiskWrite, x.BestWrite, x.WriteSize = 1, 2*time.Millisecond, 9e6, 1.8e9, 4<<10
-		}, Disk, true, "their turn"},
+		}, Disk, true, "wait only briefly"},
 		{"large disk that is 97 % full", func(x s) { x.SystemFree, x.SystemSize = 60*gb, 2000*gb }, NoReason, false, ""},
 		{"waiting behind a slow disk", func(x s) {
 			x.Blocked, x.DiskBusy, x.DiskDelay = []string{"Code"}, 1, 900*time.Millisecond
-		}, Disk, false, "wait in line"},
+		}, Disk, false, "to wait."},
 	} {
 		v := Explain(with(c.change), "Windows")[0]
 		if v.Cause != c.cause || v.Mild != c.mild || !strings.Contains(v.Headline+" "+v.Because, c.says) {
@@ -109,7 +109,7 @@ func TestThrashingWithFreeMemory(t *testing.T) {
 		s.Programs = []sample.Program{{Name: "induce", CPU: 0.22, Memory: 13 * gb / 10, Reserved: 101 * gb / 10, Faults: 24000}, {Name: "Windows itself", CPU: 0.54, Memory: gb / 32}}
 	}
 	v := Explain(with(thrashing), "Windows")[0]
-	if v.Cause != Memory || v.Mild || v.Culprit != "induce" || !strings.Contains(v.Because, "wants 10 GB, and there are only 8.0 GB") {
+	if v.Cause != Memory || v.Mild || v.Culprit != "induce" || !strings.Contains(v.Because, "needs 10 GB, and there are only 8.0 GB") {
 		t.Errorf("%+v", v)
 	}
 	// A program that is being loaded only reads, and copying a file does not make anybody wait for pages.
@@ -123,5 +123,17 @@ func TestThrashingWithFreeMemory(t *testing.T) {
 		if v := Explain(with(thrashing, change), "Windows")[0]; v.Cause == Memory && !v.Mild {
 			t.Errorf("%s: %+v", name, v)
 		}
+	}
+}
+
+// Seen in the window: the first seconds of a traffic jam had no culprit yet, and were
+// listed as an event of their own.
+func TestTheBeginningOfAJamIsNotAnotherJam(t *testing.T) {
+	s := record(6, func(int, *sample.Snapshot) {})
+	for i := 24; i < 42; i++ {
+		s[i].CPU, s[i].Fetch, s[i].UsualFetch, s[i].Programs[0].CPU = 0.69, 232, 62, 5
+	}
+	if got := Episodes(s, "Windows"); len(got) != 1 || got[0].Verdict.Culprit != "Chrome" {
+		t.Errorf("%+v", got)
 	}
 }

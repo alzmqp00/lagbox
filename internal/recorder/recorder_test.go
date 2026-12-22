@@ -190,3 +190,28 @@ func TestDamagedAndHostileRecords(t *testing.T) {
 		t.Errorf("%q reaches the screen", name)
 	}
 }
+
+func TestClearGoesOnWithAnEmptyRecord(t *testing.T) {
+	dir := t.TempDir()
+	other := filepath.Join(dir, "settings.json")
+	os.WriteFile(other, []byte("{}"), 0o600)
+	b, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	for i := range 3 {
+		b.Add(at(i))
+	}
+	if err := b.Clear(); err != nil {
+		t.Fatal(err)
+	}
+	b.Add(at(9))
+	got, err := Between(dir, at(0).Time, at(100).Time)
+	if err != nil || len(got) != 1 || !got[0].Time.Equal(at(9).Time) {
+		t.Errorf("%v %v", got, err)
+	}
+	if _, err := os.Stat(other); err != nil {
+		t.Error("deleted a file that is not part of the record")
+	}
+}

@@ -125,14 +125,14 @@ func TestNobodyIsToldToCloseWindows(t *testing.T) {
 		s.Programs = append(s.Programs, sample.Program{Name: "Windows antivirus", Read: 3e8})
 		s.DiskRead = 3.1e8
 	}), "Windows")[0]
-	if v.Culprit != "Windows antivirus" || !strings.Contains(v.Advice, "do not close it") {
+	if v.Culprit != "Windows antivirus" || !strings.Contains(v.Advice, "Do not close it") {
 		t.Fatalf("%q: %s", v.Culprit, v.Advice)
 	}
 }
 
 func TestNearlyFullMemoryIsMentioned(t *testing.T) {
 	v := Explain(with(func(s *sample.Snapshot) { s.MemFree = 7 * gb / 5 }), "Windows")[0] // 9 % of 16 GB, no paging
-	if v.Cause != Memory || !v.Mild || !strings.Contains(v.Headline, "running out") || !strings.Contains(v.Because, "Chrome") {
+	if v.Cause != Memory || !v.Mild || !strings.Contains(v.Headline, "is low") || !strings.Contains(v.Because, "Chrome") {
 		t.Fatalf("%s %s", v.Headline, v.Because)
 	}
 }
@@ -185,8 +185,8 @@ func slow(p sample.Power) func(*sample.Snapshot) {
 }
 
 func TestThePastIsToldInThePast(t *testing.T) {
-	present := regexp.MustCompile(`\b(is|are|holds|wants|has|keeps|gets|get|need|needs|takes|looks|have|waits|cannot|can|runs|answers)\b`)
-	allowed := strings.NewReplacer("which is many times slower", "", "That is how a computer protects itself from heat or saves its battery", "", "you may hardly have noticed", "", "that is how it protects itself", "", "That is how it protects itself", "", "many computers save energy then", "", "That happens with network drives that are gone and with disks that are breaking", "", "That is typical of an SSD whose fast part is full", "", "a hard disk with moving parts, which manages", "", "which the card reaches many times slower", "", "that this virtual machine runs on", "")
+	present := regexp.MustCompile(`\b(is|are|holds|wants|has|keeps|gets|get|need|needs|takes|looks|appears|have|waits|cannot|can|runs|answers|responds|limits)\b`)
+	allowed := strings.NewReplacer("which is many times slower", "", "A computer does this to protect itself from heat or to save its battery", "", "you may hardly have noticed", "", "many computers save energy then", "", "This happens with network drives that are disconnected and with disks that are failing", "", "That is typical of an SSD whose fast part is full", "", "a hard disk with moving parts, which manages", "", "which the card reaches many times slower", "", "that this virtual machine runs on", "")
 	for _, change := range []func(*sample.Snapshot){
 		func(s *sample.Snapshot) { s.MemFree, s.PageIns, s.Programs[0].Memory = gb/4, 2500, 10*gb },
 		func(s *sample.Snapshot) { s.MemFree, s.PageIns, s.Programs = gb/4, 2500, nil },
@@ -265,7 +265,7 @@ func blind(s *sample.Snapshot) { s.CPU, s.Speed, s.DiskBusy, s.DiskDelay = -1, -
 func TestUnknownIsNotFine(t *testing.T) {
 	v := Explain(with(blind), "macOS")[0]
 	text := v.Headline + v.Because
-	if v.Cause != NoReason || !strings.Contains(text, "the processor and the disk") || strings.Contains(text, "room to spare") {
+	if v.Cause != NoReason || !strings.Contains(text, "the processor and the disk") || strings.Contains(text, "spare capacity") {
 		t.Errorf("%+v", v)
 	}
 	for _, f := range v.Facts {
@@ -330,7 +330,7 @@ func TestBusyIsNotSlow(t *testing.T) {
 
 func TestAdmitsAWaitWithoutACause(t *testing.T) {
 	v := Explain(with(func(s *sample.Snapshot) { s.Late = 20 * time.Millisecond }), "Windows")[0]
-	if v.Cause != Unclear || !strings.Contains(v.Headline, "cannot see why") {
+	if v.Cause != Unclear || !strings.Contains(v.Headline, "could not be identified") {
 		t.Errorf("%+v", v)
 	}
 	slow := record(3, func(m int, s *sample.Snapshot) {
@@ -418,7 +418,7 @@ func TestABusyDiskThatAnswersIsNotSlow(t *testing.T) {
 	v := Explain(with(func(s *sample.Snapshot) {
 		s.DiskBusy, s.DiskDelay, s.Programs[1].Write, s.DiskWrite = 1, 6*time.Millisecond, 2e8, 2.2e8
 	}), "Windows")[0]
-	if v.Cause != Disk || !v.Mild || v.Culprit != "Code" || strings.Contains(v.Because, "room to spare") {
+	if v.Cause != Disk || !v.Mild || v.Culprit != "Code" || strings.Contains(v.Because, "spare capacity") {
 		t.Errorf("%+v", v)
 	}
 }
@@ -564,7 +564,7 @@ func TestMacOSHasAnOpinion(t *testing.T) {
 		}
 	}
 	v := Explain(with(mac(4)), "macOS")[0]
-	if v.Cause != Memory || v.Mild || !strings.Contains(v.Because, "wants 18 GB, and there are only 14 GB") {
+	if v.Cause != Memory || v.Mild || !strings.Contains(v.Because, "needs 18 GB, and there are only 14 GB") {
 		t.Errorf("%+v", v)
 	}
 	if v := Explain(with(mac(2)), "macOS")[0]; v.Cause != Memory || !v.Mild {

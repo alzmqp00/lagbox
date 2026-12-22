@@ -1,0 +1,44 @@
+// Package settings remembers the few choices that a person can make.
+package settings
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+)
+
+// Settings are kept in a small file next to the record.
+type Settings struct {
+	Language    string `json:"language,omitempty"`    // "en" or "zh-TW"; empty is the language of the system
+	TaskbarOnly bool   `json:"taskbarOnly,omitempty"` // a minimised window stays in the taskbar
+	Minutes     int    `json:"minutes,omitempty"`     // how much of the past the window shows
+}
+
+const name = "settings.json"
+
+// Load returns the choices, or the usual ones when there is no file or a damaged one.
+func Load(folder string) Settings {
+	var s Settings
+	b, err := os.ReadFile(filepath.Join(folder, name))
+	if err != nil || json.Unmarshal(b, &s) != nil {
+		return Settings{}
+	}
+	return s
+}
+
+// Save writes a new file before it replaces the old one, so that a full disk cannot
+// leave half a file.
+func Save(folder string, s Settings) error {
+	if err := os.MkdirAll(folder, 0o700); err != nil {
+		return err
+	}
+	b, err := json.MarshalIndent(s, "", "  ")
+	if err != nil {
+		return err
+	}
+	fresh := filepath.Join(folder, name+".new")
+	if err := os.WriteFile(fresh, append(b, '\n'), 0o600); err != nil {
+		return err
+	}
+	return os.Rename(fresh, filepath.Join(folder, name))
+}

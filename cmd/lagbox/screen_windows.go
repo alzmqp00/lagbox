@@ -6,12 +6,13 @@ import (
 	"unsafe"
 )
 
-// startedByDoubleClick tells whether the window was opened only for this program. It
-// would close together with it, before anybody could read the answer.
+// startedByDoubleClick tells whether nobody can read what we print: either there is no
+// terminal at all, or an older Windows has opened one only for this program, which would
+// close together with it.
 func startedByDoubleClick() bool {
 	var programs [4]uint32
 	n, _, _ := syscall.NewLazyDLL("kernel32.dll").NewProc("GetConsoleProcessList").Call(uintptr(unsafe.Pointer(&programs[0])), uintptr(len(programs)))
-	return n == 1
+	return n <= 1
 }
 
 // openScreen prepares the window for decoration, if there is one, and returns how to

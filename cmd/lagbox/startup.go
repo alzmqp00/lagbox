@@ -15,7 +15,7 @@ import (
 // What we print is going to be run, so a path must not be able to add anything to it.
 func startup(system, path string) (string, error) {
 	if strings.ContainsFunc(path, unicode.IsControl) {
-		return "", errors.New("the name of my folder contains a line break or something like it; move me to another one first")
+		return "", errors.New("the name of this folder contains a line break or similar; move lagbox to another folder first")
 	}
 	var do, undo string
 	switch system {
@@ -23,13 +23,12 @@ func startup(system, path string) (string, error) {
 		link := `"$([Environment]::GetFolderPath('Startup'))\lagbox.lnk"`
 		do = fmt.Sprintf(`$s = (New-Object -ComObject WScript.Shell).CreateShortcut(%s)
 $s.TargetPath = '%s'
-$s.Arguments = 'record'
-$s.WindowStyle = 7
+$s.Arguments = 'window -hidden'
 $s.Save()`, link, inPowerShellQuotes.Replace(path))
 		undo = "Remove-Item " + link
 	case "Linux":
 		if strings.ContainsAny(path, "\"'\\") {
-			return "", errors.New("systemd does not start programs from a folder with a quote or a backslash in its name; move me to another one first")
+			return "", errors.New("systemd does not start programs from a folder with a quote or a backslash in its name; move lagbox to another folder first")
 		}
 		quoted := strings.ReplaceAll(path, "%", "%%") // a dollar sign means nothing in the name of the program
 		do = fmt.Sprintf(`mkdir -p ~/.config/systemd/user
@@ -65,7 +64,7 @@ rm ~/Library/LaunchAgents/lagbox.plist`
 			where = "PowerShell"
 		}
 	}
-	return fmt.Sprintf(language.Words("\n  lagbox changes nothing on your computer, so this step is yours.\n  Paste this into %s, and the recorder starts whenever you log in:\n\n%s\n\n  To undo it:\n\n%s\n\n  Do not move the program afterwards. It is here now:\n  %s\n\n"),
+	return fmt.Sprintf(language.Words("\n  lagbox does not change your computer by itself.\n  Run this in %s to start recording whenever you log in:\n\n%s\n\n  To undo it:\n\n%s\n\n  Do not move the program afterwards. It is stored here:\n  %s\n\n"),
 		where, indent(do), indent(undo), path), nil
 }
 

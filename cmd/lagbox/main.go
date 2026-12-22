@@ -2,7 +2,6 @@
 package main
 
 import (
-	"bufio"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -15,46 +14,53 @@ import (
 	"time"
 
 	"github.com/alzmqp00/lagbox/internal/diagnose"
+	"github.com/alzmqp00/lagbox/internal/look"
 	"github.com/alzmqp00/lagbox/internal/notes"
 	"github.com/alzmqp00/lagbox/internal/recorder"
 	"github.com/alzmqp00/lagbox/internal/sample"
+	"github.com/alzmqp00/lagbox/internal/settings"
 	"github.com/alzmqp00/lagbox/internal/speak"
+	"github.com/alzmqp00/lagbox/internal/window"
 )
 
-const usage = `lagbox says why your computer is slow.
+const usage = `lagbox explains why a computer is slow.
 
-  lagbox              look at the next three seconds and answer
-  lagbox record       keep a record of the last day, until you press Ctrl+C
-  lagbox back 10m     what went wrong in the last ten minutes?
-  lagbox at 14:32     what went wrong around that time?
-  lagbox events       heat, crashes and disk errors that Windows wrote down
+  lagbox              check the computer now (takes four seconds)
+  lagbox record       record until Ctrl+C is pressed; the last 24 hours are kept
+  lagbox back 10m     show what happened in the last ten minutes
+  lagbox at 14:32     show what happened around that time
+  lagbox events       overheating, crashes and disk errors recorded by Windows
   lagbox forget       delete the record
-  lagbox startup      how to start recording whenever you log in
+  lagbox window       open the window (Windows; the same as a double click)
+  lagbox language en  answer in English from now on; or zh-TW, or system
+  lagbox startup      show how to start recording at login
 
-  -json               print the answer for programs, always in English
-  -lang zh-TW         answer in Traditional Chinese; en for English
+  -json               machine-readable output, always in English
+  -lang zh-TW         answer in Traditional Chinese this time; en for English
   -version            print the version
 
-The record holds program names and numbers, stays on this computer, never grows
-past 20 MB, and is here:
+The record contains only program names and numbers. It stays on this computer, takes
+at most 20 MB, and is stored in:
   %s
 `
 
-const usageChinese = `lagbox 告訴你電腦為什麼慢。
+const usageChinese = `lagbox 說明電腦變慢的原因。
 
-  lagbox              看三秒，然後回答
-  lagbox record       一直記錄最近一天，按 Ctrl+C 停止
-  lagbox back 10m     剛才十分鐘怎麼了？
-  lagbox at 14:32     那個時候怎麼了？
-  lagbox events       Windows 自己記下的過熱、當機和磁碟錯誤
-  lagbox forget       刪掉紀錄
-  lagbox startup      怎麼設定成登入就開始記錄
+  lagbox              立即檢查（約四秒）
+  lagbox record       持續記錄，按 Ctrl+C 停止；保留最近 24 小時
+  lagbox back 10m     顯示最近十分鐘發生的狀況
+  lagbox at 14:32     顯示該時間前後發生的狀況
+  lagbox events       Windows 記錄的過熱、當機與磁碟錯誤
+  lagbox forget       刪除紀錄
+  lagbox window       開啟視窗（Windows，與雙擊程式相同）
+  lagbox language en  之後都使用英文；也可以是 zh-TW 或 system
+  lagbox startup      說明如何在登入時自動開始記錄
 
-  -json               給程式讀的格式，一律用英文
-  -lang en            用英文回答；zh-TW 是中文
+  -json               供程式讀取的格式，一律使用英文
+  -lang en            這次使用英文；zh-TW 為繁體中文
   -version            顯示版本
 
-紀錄只有程式名稱和數字，只存在這台電腦，最多 20 MB，放在這裡：
+紀錄只包含程式名稱與數值，只保存在這台電腦，最多 20 MB，位於：
   %s
 `
 
@@ -70,9 +76,7 @@ var version = "development"
 func main() {
 	restore := openScreen()
 	if len(os.Args) == 1 && startedByDoubleClick() {
-		folder, _ := recorder.Folder() // without one it still looks, but cannot remember
-		stay(os.Stdin, os.Stdout, folder)
-		return
+		os.Args = append(os.Args, "window")
 	}
 	err := run(os.Args[1:], os.Stdout)
 	restore()
@@ -80,45 +84,6 @@ func main() {
 		fmt.Fprintln(os.Stderr, "lagbox:", err)
 		os.Exit(1)
 	}
-}
-
-// stay is for people who do not use a terminal: a window of its own that answers,
-// remembers what happens from then on, and says what it was when somebody comes back
-// after a lag and presses Enter. Closing the window ends it.
-func stay(in io.Reader, w io.Writer, folder string, args ...string) {
-	keys := bufio.NewReader(in)
-	stop := make(chan os.Signal)
-	defer close(stop)
-	remembers := folder != ""
-	if remembers {
-		go record(io.Discard, folder, stop) // another window may be recording already, which is just as good
-	}
-	since := time.Now()
-	answer := func() error { return run(args, w) }
-	for {
-		if err := answer(); err != nil {
-			fmt.Fprintln(w, "\n  lagbox:", err)
-		}
-		hint := language.Words("Press Enter to look again, or close this window.")
-		if remembers {
-			hint = language.Words("Leave this window open. After the next lag, press Enter, and I will say what it was.")
-		}
-		fmt.Fprintf(w, "  %s\n", faint(hint))
-		if _, err := keys.ReadString('\n'); err != nil {
-			return
-		}
-		from, to := since, time.Now()
-		since = to
-		answer = func() error { return run(args, w) }
-		if seen, err := recorder.Between(folder, from, to); remembers && err == nil && felt(diagnose.Episodes(seen, sample.System)) {
-			answer = func() error { return look(w, folder, from, to, false) }
-		}
-	}
-}
-
-// felt tells whether something happened that a person will have noticed.
-func felt(found []diagnose.Episode) bool {
-	return slices.ContainsFunc(found, func(e diagnose.Episode) bool { return !e.Verdict.Mild })
 }
 
 func run(args []string, w io.Writer) error {
@@ -133,7 +98,15 @@ func run(args []string, w io.Writer) error {
 	asJSON := flags.Bool("json", false, "")
 	showVersion := flags.Bool("version", false, "")
 	seconds := flags.Int("seconds", 3, "")
+	chosen := settings.Settings{}
+	if noFolder == nil {
+		chosen = settings.Load(folder)
+	}
+	if usualLanguage == "" {
+		usualLanguage = chosen.Language
+	}
 	lang := flags.String("lang", usualLanguage, "")
+	hidden := flags.Bool("hidden", false, "") // for the start at login: only the icon next to the clock
 	var words []string
 	for { // flags may come before or after the command
 		if err := flags.Parse(args); err != nil {
@@ -190,13 +163,13 @@ func run(args []string, w io.Writer) error {
 			return fmt.Errorf("%q is not a time span; try 10m or 2h", argument)
 		}
 		to := time.Now()
-		return look(w, folder, to.Add(-span), to, *asJSON)
+		return past(w, folder, to.Add(-span), to, *asJSON)
 	case "at":
 		moment, err := clock(argument, time.Now())
 		if err != nil {
 			return err
 		}
-		return look(w, folder, moment.Add(-90*time.Second), moment.Add(150*time.Second), *asJSON)
+		return past(w, folder, moment.Add(-90*time.Second), moment.Add(150*time.Second), *asJSON)
 	case "forget":
 		n, err := recorder.Forget(folder)
 		if err == recorder.ErrRecording {
@@ -208,6 +181,27 @@ func run(args []string, w io.Writer) error {
 			fmt.Fprintln(w, language.Words("The record is deleted."))
 		}
 		return err
+	case "window":
+		if noFolder != nil {
+			return noFolder
+		}
+		return window.Run(folder, version, *hidden)
+	case "language":
+		if noFolder != nil {
+			return noFolder
+		}
+		if argument == "system" {
+			argument = ""
+		}
+		if language, err = speak.Choose(argument); err != nil {
+			return err
+		}
+		chosen.Language = argument
+		if err := settings.Save(folder, chosen); err != nil {
+			return err
+		}
+		fmt.Fprintln(w, language.Words("lagbox now answers in English."))
+		return nil
 	case "startup":
 		path, err := os.Executable()
 		if err != nil {
@@ -217,7 +211,7 @@ func run(args []string, w io.Writer) error {
 		fmt.Fprint(w, text)
 		return err
 	}
-	return fmt.Errorf("I do not know %q; try lagbox help", command)
+	return fmt.Errorf("unknown command %q; see lagbox help", command)
 }
 
 // clock finds the last time that a clock showed this.
@@ -246,7 +240,7 @@ func record(w io.Writer, folder string, stop <-chan os.Signal) error {
 		return err
 	}
 	defer r.Close()
-	fmt.Fprintln(w, language.Words("Recording. When something lags, open another window and run: lagbox back 10m"))
+	fmt.Fprintln(w, language.Words("Recording. After a slowdown, open another terminal and run: lagbox back 10m"))
 	tick := time.NewTicker(every)
 	defer tick.Stop()
 	complained := false
@@ -261,14 +255,14 @@ func record(w io.Writer, folder string, stop <-chan os.Signal) error {
 			}
 			// A full disk must not end the recording: that is a moment to remember.
 			if err != nil && !complained {
-				fmt.Fprintln(w, language.Words("I could not record this moment, but I keep trying:"), err)
+				fmt.Fprintln(w, language.Words("This moment could not be recorded. Trying again:"), err)
 			}
 			complained = err != nil
 		}
 	}
 }
 
-func look(w io.Writer, folder string, from, to time.Time, asJSON bool) error {
+func past(w io.Writer, folder string, from, to time.Time, asJSON bool) error {
 	seen, err := recorder.Between(folder, from, to)
 	if err != nil {
 		return err
@@ -281,13 +275,13 @@ func look(w io.Writer, folder string, from, to time.Time, asJSON bool) error {
 		return encode(w, found)
 	}
 	if len(seen) == 0 {
-		fmt.Fprint(w, language.Words("\n  I have no record of that time.\n\n  Leave `lagbox record` running, and the next lag will not get away.\n\n"))
+		fmt.Fprint(w, language.Words("\n  There is no record of that time.\n\n  Keep `lagbox record` running to capture the next slowdown.\n\n"))
 		return nil
 	}
 	if len(found) == 0 {
-		hidden := language.Words("If something felt slow, it may have been the network, the graphics card or the program itself. I cannot see those.")
+		hidden := language.Words("If something felt slow, the cause may have been the network, the graphics card or the program itself. These cannot be checked here.")
 		if seen[len(seen)-1].GPU > 0 {
-			hidden = language.Words("If something felt slow, it may have been the network or the program itself. I cannot see those.")
+			hidden = language.Words("If something felt slow, the cause may have been the network or the program itself. These cannot be checked here.")
 		}
 		fmt.Fprintf(w, language.Words("\n  Nothing was overloaded between %s and %s.\n\n"), hour(seen[0].Time), hour(seen[len(seen)-1].Time))
 		for _, line := range wrap(hidden, 68) {
@@ -342,10 +336,10 @@ func events(w io.Writer, asJSON bool) error {
 		return encode(w, found)
 	}
 	if len(found) == 0 {
-		fmt.Fprint(w, language.Words("\n  Windows wrote down no overheating, no crashes and no disk errors in the last three months.\n\n"))
+		fmt.Fprint(w, language.Words("\n  Windows has recorded no overheating, crashes or disk errors in the last three months.\n\n"))
 		return nil
 	}
-	fmt.Fprintf(w, "\n  %s\n\n", bold(language.Words("What Windows wrote down in the last three months")))
+	fmt.Fprintf(w, "\n  %s\n\n", bold(language.Words("Recorded by Windows in the last three months")))
 	for _, n := range found {
 		lines := wrap(language.Sentence(n.Text), 54)
 		if n.Count > 1 && n.Kind != notes.Crash && n.Kind != notes.Hang {
@@ -360,7 +354,7 @@ func events(w io.Writer, asJSON bool) error {
 		}
 	}
 	if slices.ContainsFunc(found, func(n notes.Note) bool { return n.Serious }) {
-		fmt.Fprintf(w, "\n  %s\n", language.Words("Some of this can cost you data. Keep a copy of what matters to you."))
+		fmt.Fprintf(w, "\n  %s\n", language.Words("Some of these events can lead to data loss. Back up important files."))
 	}
 	fmt.Fprintln(w)
 	return nil
@@ -377,11 +371,6 @@ func lately() (notes.Note, bool) {
 }
 
 func now(w io.Writer, folder string, seconds int, asJSON bool) error {
-	r, err := sample.Open()
-	if err != nil {
-		return err
-	}
-	defer r.Close()
 	type warning struct {
 		notes.Note
 		ok bool
@@ -391,31 +380,17 @@ func now(w io.Writer, folder string, seconds int, asJSON bool) error {
 		n, ok := lately()
 		noted <- warning{n, ok}
 	}()
-	past, _ := recorder.Between(folder, time.Now().Add(-time.Hour), time.Now()) // without a record there is just less to compare with
 	seconds = max(seconds, 1)
 	if styled && !asJSON {
-		fmt.Fprint(w, faint(fmt.Sprintf(language.Words("\n  Looking at this computer for %d seconds"), seconds)))
+		fmt.Fprint(w, faint(fmt.Sprintf(language.Words("\n  Checking this computer for %d seconds"), seconds)))
 	}
-	// Starting takes a good part of one core for a moment. On a small computer that is
-	// enough to change the answer, so the first look is thrown away.
-	time.Sleep(sample.WarmUp)
-	if _, err := r.Read(); err != nil {
+	verdicts, _, err := look.Now(folder, seconds)
+	if err != nil {
 		return err
-	}
-	var seen []sample.Snapshot
-	for range seconds {
-		time.Sleep(time.Second)
-		s, err := r.Read()
-		if err != nil {
-			return err
-		}
-		seen = append(seen, s)
 	}
 	if styled && !asJSON {
 		fmt.Fprint(w, "\r\x1b[2K\x1b[1A") // the answer takes the place of that line
 	}
-	diagnose.Remember(past, seen)
-	verdicts := diagnose.Explain(seen, sample.System)
 	if asJSON {
 		return encode(w, verdicts)
 	}
@@ -423,11 +398,11 @@ func now(w io.Writer, folder string, seconds int, asJSON bool) error {
 	select {
 	case n := <-noted:
 		if n.ok {
-			text := fmt.Sprintf(language.Words("%s, Windows wrote: %s"), n.Time.Local().Format("2006-01-02 15:04"), language.Sentence(n.Text))
+			text := fmt.Sprintf(language.Words("%s, recorded by Windows: %s"), n.Time.Local().Format("2006-01-02 15:04"), language.Sentence(n.Text))
 			for _, line := range wrap(text, 68) {
 				fmt.Fprintf(w, "  %s\n", line)
 			}
-			fmt.Fprintf(w, "  %s\n\n", faint(language.Words("More of this: lagbox events")))
+			fmt.Fprintf(w, "  %s\n\n", faint(language.Words("See also: lagbox events")))
 		}
 	default: // a log that takes this long is not worth waiting for
 	}
