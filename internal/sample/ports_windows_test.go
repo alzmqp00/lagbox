@@ -1,29 +1,52 @@
 package sample
 
 import (
+	"bufio"
 	"encoding/binary"
-	"net"
+	"fmt"
+	"io"
 	"os"
+	"os/exec"
+	"syscall"
 	"testing"
 )
 
+// TestCountingPorts lets another process take the ports. In this one the network library must
+// not be loaded, which is what TestDeepValuesOfThisComputer looks at.
 func TestCountingPorts(t *testing.T) {
-	_, before := askPorts()
-	const many = 300
-	for range many {
-		c, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
-		if err != nil {
-			t.Fatal(err)
+	const variable, many = "LAGBOX_TEST_PORTS", 300
+	if os.Getenv(variable) != "" {
+		// Package net would load the network library already when it is linked in.
+		var data syscall.WSAData
+		syscall.WSAStartup(0x202, &data)
+		for range many {
+			h, err := syscall.Socket(syscall.AF_INET, syscall.SOCK_DGRAM, 0)
+			if err != nil || syscall.Bind(h, &syscall.SockaddrInet4{Addr: [4]byte{127, 0, 0, 1}}) != nil {
+				os.Exit(1)
+			}
 		}
-		defer c.Close()
+		fmt.Println("ready")
+		io.Copy(io.Discard, os.Stdin) // until the other side has counted
+		return
 	}
-	udp := map[uint64]int{}
-	taken := map[uint16]bool{}
+	c := exec.Command(os.Args[0], "-test.run", "^TestCountingPorts$")
+	c.Env = append(os.Environ(), variable+"=1")
+	in, _ := c.StdinPipe()
+	out, _ := c.StdoutPipe()
+	if err := c.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer c.Wait()
+	defer in.Close()
+	if line, err := bufio.NewReader(out).ReadString('\n'); err != nil || line != "ready\n" {
+		t.Fatal(line, err)
+	}
+	taken, held := map[uint16]bool{}, map[uint64]int{}
 	for _, table := range portTables[1] {
-		table.count(table.read(), taken, udp)
+		table.count(table.read(), taken, held)
 	}
-	if got := udp[uint64(os.Getpid())]; got < many || got > many+5 {
-		t.Errorf("counted %d of %d ports; before that %v", got, many, before)
+	if got := held[uint64(c.Process.Pid)]; got != many {
+		t.Errorf("counted %d of %d ports", got, many)
 	}
 	if share, _ := askPorts(); share < float64(many)/AllPorts || share > 1 {
 		t.Error(share)
