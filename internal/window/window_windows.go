@@ -201,6 +201,7 @@ func (a *app) watch(stop <-chan struct{}) {
 	record = nil
 	a.tell()
 
+	sample.StayInMemory()
 	r, err := sample.Open()
 	if err != nil {
 		a.mu.Lock()

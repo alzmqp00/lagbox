@@ -235,6 +235,7 @@ func record(w io.Writer, folder string, stop <-chan os.Signal) error {
 		return err
 	}
 	defer box.Close()
+	sample.StayInMemory()
 	r, err := sample.Open()
 	if err != nil {
 		return err

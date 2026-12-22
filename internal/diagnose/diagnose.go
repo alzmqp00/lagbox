@@ -509,7 +509,7 @@ func stutter(m sample.Snapshot, _ string) *Verdict {
 		Headline: "Your computer paused briefly.",
 		Because:  fmt.Sprintf("At the worst point, a program had to wait %.0f ms for its turn.", float64(m.Worst)/float64(time.Millisecond)),
 		Advice:   "Once is not a concern. If it keeps happening, check what is busy each time.",
-		Weight:   0.8,
+		Weight:   0.45, // whatever goes on all the time matters more than one moment
 		Facts:    []Fact{{"longest wait", fmt.Sprintf("%.0f ms", float64(m.Worst)/float64(time.Millisecond)), "under 20 ms"}},
 	}
 	v.Facts = append(v.Facts, users(m)...)
@@ -903,6 +903,7 @@ func Episodes(s []sample.Snapshot, system string) []Episode {
 			continue
 		}
 		if v := stutter(average(s[i:i+1]), system); v != nil {
+			v.Weight = 0.8 // here nothing else is said about that moment
 			out = append(out, Episode{s[i-1].Time, s[i].Time, *v})
 		}
 	}

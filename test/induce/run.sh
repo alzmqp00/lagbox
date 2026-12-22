@@ -52,6 +52,8 @@ for _ in $(seq "$rounds"); do
     if [ -n "$recorder" ]; then
       kill "$recorder"
       answer=$("./dist/lagbox$end" -json back 2m | tr -d '\r')
+      # what was recorded, and whether there is a hole in it
+      echo "       recorded: $(cat dist/box/lagbox/box-*.jsonl | sed -E 's/.*T[0-9]+:([0-9:]+)\.[^"]*".*"memFree":([0-9]+)[0-9]{6},.*"pageIns":([0-9]+),"pageOuts":([0-9]+).*/\1 \2MB \3\/\4/' | paste -sd'|' -)"
     else
       answer=$("./dist/lagbox$end" -json -seconds 4 | tr -d '\r')
     fi

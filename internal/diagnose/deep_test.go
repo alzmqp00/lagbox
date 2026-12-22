@@ -137,3 +137,14 @@ func TestTheBeginningOfAJamIsNotAnotherJam(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 }
+
+// Seen on a rented computer with two processors, which stood still for a moment while
+// one program kept a core busy.
+func TestAMomentDoesNotHideWhatGoesOn(t *testing.T) {
+	v := Explain(with(func(s *sample.Snapshot) {
+		s.Cores, s.CPU, s.Worst, s.Programs[1].Peak, s.Programs[1].CPU = 2, 0.6, 141*time.Millisecond, 0.98, 0.98
+	}), "Windows")
+	if v[0].Cause != OneCore || len(v) < 2 || v[1].Cause != Stutter {
+		t.Errorf("%+v", v)
+	}
+}
