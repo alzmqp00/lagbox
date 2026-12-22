@@ -126,7 +126,7 @@ missing, or in the worst case stop lagbox.
 
 | function | what for |
 |----------|----------|
-| `NtQuerySystemInformation` | the process table, paging, interrupts and the page file, all in one question and without opening any process |
+| `NtQuerySystemInformation`, `NtQuerySystemInformationEx` | the process table, the time of each processor, paging, interrupts and the page file, all in one question and without opening any process |
 | `D3DKMTEnumAdapters2`, `D3DKMTOpenAdapterFromLuid`, `D3DKMTQueryAdapterInfo`, `D3DKMTCloseAdapter` | the memory and temperature of the graphics card; they are meant for graphics drivers and their tools |
 | `uxtheme.dll` ordinals 133, 135 and 136, which have no names | dark menus, buttons and lists in the window (`internal/window/dark_windows.go`); they affect only lagbox |
 | window messages `0x91` and `0x92` | painting the menu bar in the dark |

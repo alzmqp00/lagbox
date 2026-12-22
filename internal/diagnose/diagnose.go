@@ -274,7 +274,7 @@ func waitForPages(m sample.Snapshot) float64 {
 	return 1 // unknown, so it does not count against it
 }
 
-func disk(m sample.Snapshot, _ string) *Verdict {
+func disk(m sample.Snapshot, system string) *Verdict {
 	if m.DiskBusy < busyDisk {
 		return nil
 	}
@@ -296,7 +296,7 @@ func disk(m sample.Snapshot, _ string) *Verdict {
 		v.Advice = "If you are copying or installing files, wait until it finishes."
 	}
 	defer func() { whyTheDisk(v, m) }()
-	top := whoUsesTheDisk(m)
+	top := whoUsesTheDisk(m, system)
 	if top == nil {
 		return v
 	}
@@ -315,7 +315,15 @@ func disk(m sample.Snapshot, _ string) *Verdict {
 // Windows counts everything that a program reads and writes, also from the cache in
 // memory and through pipes to other programs. So somebody who moves far more than the
 // disk did cannot be the one who keeps it busy, however large the number is.
-func whoUsesTheDisk(m sample.Snapshot) *sample.Program {
+//
+// Linux and macOS count only what really reached the disk. There the disk may do several
+// times as much as the program asked for: a Mac wrote 227 MB for 48 MB of small writes.
+func whoUsesTheDisk(m sample.Snapshot, system string) *sample.Program {
+	least := 0.1
+	if system == "Windows" {
+		least = 0.25
+	}
+
 	near := func(a, b float64) float64 {
 		if a <= 0 || b <= 0 {
 			return 0
@@ -339,7 +347,7 @@ func whoUsesTheDisk(m sample.Snapshot) *sample.Program {
 		}
 	}
 	// The file system adds its own notes to small writes, so half is a lot.
-	if f := fits(*best); f >= 0.5 || f >= 0.25 && f >= 3*second {
+	if f := fits(*best); f >= 0.5 || f >= least && f >= 3*second {
 		return best
 	}
 	return nil

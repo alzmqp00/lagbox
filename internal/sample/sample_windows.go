@@ -15,12 +15,13 @@ const System = "Windows"
 // The standard library is enough. golang.org/x/sys/windows would be more
 // comfortable, but it links the network package into the program.
 var (
-	kernel32    = syscall.NewLazyDLL("kernel32.dll") // these two are part of every process already
-	ntdll       = syscall.NewLazyDLL("ntdll.dll")
-	memoryState = kernel32.NewProc("GlobalMemoryStatusEx")
-	systemTimes = kernel32.NewProc("GetSystemTimes")
-	systemTime  = kernel32.NewProc("GetSystemTimeAsFileTime")
-	systemInfo  = ntdll.NewProc("NtQuerySystemInformation")
+	kernel32     = syscall.NewLazyDLL("kernel32.dll") // these two are part of every process already
+	ntdll        = syscall.NewLazyDLL("ntdll.dll")
+	memoryState  = kernel32.NewProc("GlobalMemoryStatusEx")
+	systemTime   = kernel32.NewProc("GetSystemTimeAsFileTime")
+	groupCount   = kernel32.NewProc("GetActiveProcessorGroupCount")
+	systemInfo   = ntdll.NewProc("NtQuerySystemInformation")
+	systemInfoEx = ntdll.NewProc("NtQuerySystemInformationEx")
 )
 
 // systemFile gives the full path of a system library, so that a file with the
@@ -82,6 +83,7 @@ type windowsReader struct {
 	last    map[uintptr]times
 	before  []process // the ones in last, with what they used
 	threads map[uintptr]threadTime
+	cores   int
 	idle    int64 // of all cores together
 	total   int64
 	at      time.Duration
@@ -125,7 +127,8 @@ func (r *windowsReader) Read() (Snapshot, error) {
 		return Snapshot{}, err
 	}
 	elapsed := (r.at - before).Seconds()
-	s := Snapshot{Time: time.Now(), Cores: runtime.NumCPU(), CPU: r.busy(), Speed: -1, GPU: -1, PageIns: -1, PageOuts: -1}
+	busy := r.busy()
+	s := Snapshot{Time: time.Now(), Cores: r.cores, CPU: busy, Speed: -1, GPU: -1, PageIns: -1, PageOuts: -1}
 
 	done = timed("disks")
 	disks := askDisks()
@@ -177,12 +180,19 @@ func (r *windowsReader) Read() (Snapshot, error) {
 // busy is the share of processor time that was used since the last call. It uses
 // no clock: a computer that sleeps for a night is not busy, although time passes.
 func (r *windowsReader) busy() float64 {
-	var idle, kernel, user int64 // the time of the kernel includes the idle time
-	if ok, _, _ := systemTimes.Call(uintptr(unsafe.Pointer(&idle)), uintptr(unsafe.Pointer(&kernel)), uintptr(unsafe.Pointer(&user))); ok == 0 {
+	cores := coreUse()
+	if len(cores) == 0 {
+		r.cores = runtime.NumCPU()
 		return -1
 	}
-	passed, unused := kernel+user-r.total, idle-r.idle
-	r.total, r.idle = kernel+user, idle
+	r.cores = len(cores)
+	var idle, total int64
+	for _, c := range cores {
+		idle += c.idle
+		total += c.kernel + c.user // the time of the kernel includes the idle time
+	}
+	passed, unused := total-r.total, idle-r.idle
+	r.total, r.idle = total, idle
 	if passed <= 0 {
 		return -1
 	}

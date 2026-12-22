@@ -121,3 +121,26 @@ func BenchmarkRead(b *testing.B) {
 		}
 	})
 }
+
+// Windows has a simple function for the same question. It knows only one group of
+// processors, which is all of them on a computer with 64 or fewer.
+func TestLoadOfAllProcessors(t *testing.T) {
+	if n, _, _ := groupCount.Call(); n != 1 {
+		t.Skip("this computer has more than one group of processors")
+	}
+	ask := func() (idle, total int64) {
+		var kernel, user int64
+		kernel32.NewProc("GetSystemTimes").Call(uintptr(unsafe.Pointer(&idle)), uintptr(unsafe.Pointer(&kernel)), uintptr(unsafe.Pointer(&user)))
+		return idle, kernel + user
+	}
+	r := &windowsReader{}
+	r.busy()
+	idle, total := ask()
+	time.Sleep(700 * time.Millisecond)
+	got := r.busy()
+	idle2, total2 := ask()
+	want := 1 - float64(idle2-idle)/float64(total2-total)
+	if r.cores != runtime.NumCPU() || got < want-0.05 || got > want+0.05 {
+		t.Errorf("%d processors, %.3f busy; Windows says %d and %.3f", r.cores, got, runtime.NumCPU(), want)
+	}
+}

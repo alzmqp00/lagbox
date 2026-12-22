@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"time"
@@ -32,8 +33,14 @@ var language speak.Language
 // usualLanguage is what is used when nobody asks for one: the language of the system.
 var usualLanguage = ""
 
-// version is set when a release is built.
+// version is set when a release is built. Otherwise it is the one that Go knows.
 var version = "development"
+
+func init() {
+	if info, ok := debug.ReadBuildInfo(); ok && version == "development" && strings.HasPrefix(info.Main.Version, "v") {
+		version = info.Main.Version
+	}
+}
 
 func main() {
 	restore := openScreen()

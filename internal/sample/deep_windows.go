@@ -104,16 +104,23 @@ type coreTimes struct {
 	_                                  uint32
 }
 
+// coreUse asks about every processor. Windows sorts them into groups of up to 64, and
+// most of its functions only know the group that the program itself is in.
 func coreUse() []coreTimes {
-	var cores [256]coreTimes
-	var size uint32
-	const processorPerformance = 8
-	status, _, _ := systemInfo.Call(processorPerformance, uintptr(unsafe.Pointer(&cores[0])), unsafe.Sizeof(cores), uintptr(unsafe.Pointer(&size)))
-	n := int(uintptr(size) / unsafe.Sizeof(cores[0]))
-	if status != 0 || n > len(cores) {
-		return nil
+	groups, _, _ := groupCount.Call()
+	var all []coreTimes
+	for group := range uint16(max(groups, 1)) {
+		var cores [64]coreTimes
+		var size uint32
+		const processorPerformance = 8
+		status, _, _ := systemInfoEx.Call(processorPerformance, uintptr(unsafe.Pointer(&group)), unsafe.Sizeof(group), uintptr(unsafe.Pointer(&cores[0])), unsafe.Sizeof(cores), uintptr(unsafe.Pointer(&size)))
+		n := int(uintptr(size) / unsafe.Sizeof(cores[0]))
+		if status != 0 || n > len(cores) {
+			return nil
+		}
+		all = append(all, cores[:n]...)
 	}
-	return append([]coreTimes(nil), cores[:n]...)
+	return all
 }
 
 // drivers looks at each core alone, because one core that does nothing but serve

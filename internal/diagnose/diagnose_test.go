@@ -576,3 +576,21 @@ func TestMacOSHasAnOpinion(t *testing.T) {
 }
 
 type diagnosis = func(*sample.Snapshot)
+
+func TestTheDiskMayDoMoreThanItWasAskedFor(t *testing.T) {
+	// Measured on a Mac, with 64 threads that force small writes onto the disk.
+	small := with(func(s *sample.Snapshot) {
+		s.DiskBusy, s.DiskDelay, s.DiskRead, s.DiskWrite = 1, 100*time.Microsecond, 12.2e6, 227e6
+		s.Programs = append(s.Programs, sample.Program{Name: "database", CPU: 0.3, Read: 11.4e6, Write: 48e6})
+	})
+	if v := Explain(small, "macOS")[0]; v.Cause != Disk || v.Culprit != "database" {
+		t.Errorf("macOS: %+v", v)
+	}
+	if v := Explain(small, "Windows")[0]; v.Culprit != "" { // there the numbers of a program can mean something else
+		t.Errorf("Windows: %+v", v)
+	}
+	small[0].Programs[0].Write, small[1].Programs[0].Write, small[2].Programs[0].Write = 30e6, 30e6, 30e6
+	if v := Explain(small, "macOS")[0]; v.Culprit != "" {
+		t.Errorf("two programs write nearly as much, and it blames %s", v.Culprit)
+	}
+}
