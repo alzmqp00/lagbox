@@ -305,6 +305,11 @@ func (t Text) Current(verdicts []diagnose.Verdict, checked time.Time) Answer {
 	return a
 }
 
+// Failed tells why there is no answer. The words are those of the system.
+func (t Text) Failed(err error) Answer {
+	return Answer{When: t.Words("Current state"), Headline: err.Error(), Degree: Noticeable}
+}
+
 func (t Text) answer(when string, v diagnose.Verdict) Answer {
 	return Answer{When: when, Headline: t.Sentence(v.Headline), Because: t.Sentence(v.Because), Advice: t.Sentence(v.Advice), Degree: DegreeOf(v)}
 }

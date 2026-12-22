@@ -6,6 +6,8 @@ import "os"
 
 func startedByDoubleClick() bool { return false } // there the terminal stays open
 
+func startedAtLogin() bool { return false } // see startup
+
 // openScreen finds out whether a person is reading.
 func openScreen() (restore func()) {
 	info, err := os.Stdout.Stat()

@@ -46,6 +46,9 @@ func main() {
 	restore := openScreen()
 	if len(os.Args) == 1 && startedByDoubleClick() {
 		os.Args = append(os.Args, "window")
+		if startedAtLogin() {
+			os.Args = append(os.Args, "-hidden")
+		}
 	}
 	err := run(os.Args[1:], os.Stdout)
 	restore()
@@ -92,7 +95,12 @@ func run(args []string, w io.Writer) error {
 	}
 	var err error
 	if language, err = speak.Choose(*lang); err != nil {
-		return err
+		asked := false
+		flags.Visit(func(f *flag.Flag) { asked = asked || f.Name == "lang" })
+		if asked {
+			return err
+		}
+		language, _ = speak.Choose("") // the settings are damaged, or those of a newer lagbox
 	}
 	if help || len(words) > 0 && words[0] == "help" {
 		fmt.Fprintf(w, language.Usage(), folder)

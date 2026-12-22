@@ -38,15 +38,7 @@ func (a *app) tellAboutTray() {
 	}
 	a.settings.KnowsTray = true
 	settings.Save(a.folder, a.settings) // not worth a message when it fails
-	n := notifyIcon{window: a.window, id: 1, flags: 0x10, infoFlags: 1}
-	n.size = uint32(unsafe.Sizeof(n))
-	put := func(to []uint16, s string) {
-		u, _ := syscall.UTF16FromString(s)
-		copy(to[:len(to)-1], u)
-	}
-	put(n.infoTitle[:], a.tr("lagbox is still recording"))
-	put(n.info[:], a.tr("Click this icon to open the window again."))
-	call(shell32, "Shell_NotifyIconW", 1, ptr(&n))
+	a.balloon(a.tr("lagbox is still recording"), a.tr("Click this icon to open the window again."), balloonInfo)
 }
 
 func (a *app) trayMenu() {

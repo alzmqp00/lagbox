@@ -21,6 +21,8 @@ import (
 
 var className = "lagbox" // the tests use another one, because lagbox may be running
 
+var taskbarIsNew uint32 // the message that Windows sends when the taskbar has been started again
+
 // Commands of the menu and numbers of the controls.
 const (
 	cmdCheck = 100 + iota
@@ -35,6 +37,8 @@ const (
 	cmdLookSystem
 	cmdLookLight
 	cmdLookDark
+	cmdNotify
+	cmdLogin
 	cmdSpan     = 150 // followed by one for each span
 	cmdLanguage = 170 // followed by one for each language
 )
@@ -82,7 +86,10 @@ type app struct {
 	rows      []diagnose.Episode // what the list shows
 	current   []diagnose.Verdict // of the last check
 	checked   time.Time
+	failed    error             // why there is no answer yet
 	selection *diagnose.Episode // an episode of the past instead of the current state
+	warned    time.Time         // slowdowns until then need no message any more
+	told      *diagnose.Episode // what the last message was about
 
 	watcher *watch.Watcher // measures and records all the time
 
@@ -113,7 +120,8 @@ func Run(folder, version string, hidden bool) error {
 		return nil
 	}
 
-	a := &app{folder: folder, version: version, settings: settings.Load(folder), hover: -1}
+	a := &app{folder: folder, version: version, settings: settings.Load(folder), hover: -1, warned: time.Now()}
+	taskbarIsNew = uint32(user("RegisterWindowMessageW", ptr(wide("TaskbarCreated"))))
 	the = a
 	a.speak()
 	controls := struct{ size, which uint32 }{8, 1 | 4 | 8} // lists, status bars, tabs
@@ -229,6 +237,7 @@ func (a *app) arrived() {
 	if n.verdicts != nil || n.failed != nil {
 		a.checking = false
 		user("EnableWindow", a.check, 1)
+		a.failed = n.failed
 		if n.verdicts != nil {
 			a.current, a.checked = n.verdicts, time.Now()
 			a.watcher.See(func(s *watch.State) { s.Last = n.last })
@@ -244,6 +253,9 @@ func (a *app) arrived() {
 	}
 	a.statusLine()
 	a.repaint()
+	if n.history {
+		a.warn()
+	}
 }
 
 func (a *app) choose(e *diagnose.Episode) {
@@ -294,6 +306,12 @@ func (a *app) command(id int) {
 		a.settings.TaskbarOnly = !a.settings.TaskbarOnly
 		a.save()
 		a.name()
+	case cmdNotify:
+		a.settings.Quiet = !a.settings.Quiet
+		a.save()
+		a.name()
+	case cmdLogin:
+		a.explainLogin()
 	case cmdSystemLanguage:
 		a.setLanguage("")
 	case cmdAbout:
@@ -418,6 +436,10 @@ func procedure(window uintptr, number uint32, w, l uintptr) uintptr {
 	if a.window == 0 || a.list == 0 {
 		return other()
 	}
+	if number == taskbarIsNew && number != 0 { // it has forgotten all icons
+		a.tray(true)
+		return 0
+	}
 	x, y := int32(int16(l)), int32(int16(l>>16))
 	switch number {
 	case msgPaint:
@@ -500,7 +522,7 @@ func procedure(window uintptr, number uint32, w, l uintptr) uintptr {
 		case h.from == a.list && h.code == itemChanged && a.page == pageEpisodes && !a.filling:
 			c := (*listChange)(*(*unsafe.Pointer)(unsafe.Pointer(&l)))
 			const selected = 2
-			if c.newState&selected != 0 && c.oldState&selected == 0 && int(c.item) < len(a.rows) {
+			if c.newState&selected != 0 && c.oldState&selected == 0 && c.item >= 0 && int(c.item) < len(a.rows) {
 				e := a.rows[c.item]
 				a.choose(&e)
 			}
@@ -539,6 +561,8 @@ func procedure(window uintptr, number uint32, w, l uintptr) uintptr {
 			a.show()
 		case 0x0205: // right button
 			a.trayMenu()
+		case balloonClicked:
+			a.answerBalloon()
 		}
 	case msgShow:
 		a.show()

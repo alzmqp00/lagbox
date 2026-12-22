@@ -40,6 +40,7 @@ func Run(folder string, text view.Text, colour bool) error {
 	type result struct {
 		verdicts []diagnose.Verdict
 		last     sample.Snapshot
+		failed   error
 	}
 	checked := make(chan result, 1)
 	check := func() {
@@ -48,8 +49,8 @@ func Run(folder string, text view.Text, colour bool) error {
 		}
 		l.checking, l.chosen = true, nil
 		go func() {
-			verdicts, last, _ := look.Now(folder, 3)
-			checked <- result{verdicts, last}
+			verdicts, last, err := look.Now(folder, 3)
+			checked <- result{verdicts, last, err}
 		}()
 	}
 	check()
@@ -80,7 +81,7 @@ func Run(folder string, text view.Text, colour bool) error {
 			}
 		case <-news:
 		case r := <-checked:
-			l.checking = false
+			l.checking, l.failed = false, r.failed
 			if r.verdicts != nil {
 				l.current, l.checked = r.verdicts, time.Now()
 				l.watcher.See(func(s *watch.State) { s.Last = r.last })
@@ -118,6 +119,7 @@ type live struct {
 	current  []diagnose.Verdict
 	checked  time.Time
 	checking bool
+	failed   error // why there is no answer yet
 	notes    []notes.Note
 }
 
@@ -211,6 +213,8 @@ func (l *live) answer() view.Answer {
 		return l.text.About(*l.chosen)
 	case l.checking:
 		return l.text.Current(nil, l.checked)
+	case l.current == nil && l.failed != nil:
+		return l.text.Failed(l.failed)
 	}
 	return l.text.Current(l.current, l.checked)
 }

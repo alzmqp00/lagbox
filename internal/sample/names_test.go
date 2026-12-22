@@ -7,7 +7,7 @@ import (
 
 func TestDisplay(t *testing.T) {
 	for file, want := range map[string]string{
-		"chrome.exe": "Chrome", "MsMpEng.exe": "Windows antivirus", "Isolated Web Co": "Firefox", "my tool.EXE": "my tool", "": "", "cut\xc3": "cut",
+		"chrome.exe": "Chrome", "MsMpEng.exe": "Windows antivirus", "Isolated Web Co": "Firefox", "my tool.EXE": "my tool", "": "", "cut\xc3": "cut", strings.Repeat("x", 255) + ".exe": strings.Repeat("x", 59) + "…",
 		"evil\x1b[2J\x1b]0;hi\x07\u202egpj.exe": "evil[2J]0;higpj", // a program may choose its own name, but not our screen
 	} {
 		if got := display(file); got != want {

@@ -1,6 +1,9 @@
 package sample
 
-import "unsafe"
+import (
+	"sync"
+	"unsafe"
+)
 
 // host is what macOS says about the whole computer. All of it may be read by everybody,
 // unlike the numbers of programs that belong to the system.
@@ -12,7 +15,8 @@ type host struct {
 	performance, utilization, activity                                      reference
 }
 
-func askHost() *host {
+// askHost is asked only once, because what it gets from macOS is never given back.
+var askHost = sync.OnceValue(func() *host {
 	h := &host{
 		port: uint32(machHostSelf.call()), thermal: -1,
 		statistics: name("Statistics"), reads: name("Operations (Read)"), writes: name("Operations (Write)"),
@@ -24,7 +28,7 @@ func askHost() *host {
 		h.thermal = *token
 	}
 	return h
-}
+})
 
 // load returns the time of all cores together since the computer was started, in ticks
 // that begin again from zero after some weeks.

@@ -23,3 +23,9 @@ func lock(path string) (io.Closer, error) {
 	}
 	return os.NewFile(uintptr(h), path), nil
 }
+
+// unlock deletes the file as well. Windows does not delete one that somebody holds.
+func unlock(held io.Closer, path string) {
+	held.Close()
+	os.Remove(path)
+}

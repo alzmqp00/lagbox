@@ -367,6 +367,8 @@ var japanese = Language{
 
 		// the window
 		"&File": "ファイル(&F)", "&Check now": "今すぐ確認(&C)", "Copy &report": "レポートのコピー(&R)", "&Delete the record...": "記録の削除(&D)...", "E&xit": "終了(&X)",
+		"Start at &login...": "サインイン時に起動(&L)...", "&Notify me after a severe slowdown": "重大な問題の後に通知する(&N)",
+		"lagbox does not change your computer by itself. To let Windows start it when you log in:\n\n1. Press Windows+R, type shell:startup and press Enter. A folder opens.\n2. Hold the Alt key and drag %[1]s into that folder. This creates a shortcut.\n\nFrom the next login on, lagbox records next to the clock. To undo it, delete the shortcut.\n\n%[1]s is here and should stay here:\n%[2]s": "lagbox はコンピューターの設定を自動では変更しません。Windows へのサインイン時に起動するには:\n\n1. Windows+R キーを押し、shell:startup と入力して Enter キーを押します。フォルダーが開きます。\n2. Alt キーを押しながら %[1]s をそのフォルダーにドラッグします。ショートカットが作成されます。\n\n次回のサインインから、lagbox は通知領域で記録を行います。元に戻すには、ショートカットを削除してください。\n\n%[1]s は次の場所にあります。移動しないでください:\n%[2]s",
 		"&View": "表示(&V)", "Minimise to the notification &area": "通知領域に最小化(&A)",
 		"&Language": "言語 (&Language)", "&System language": "システムの言語(&S)",
 		"&Help": "ヘルプ(&H)", "&About lagbox": "lagbox のバージョン情報(&A)", "&Open lagbox": "lagbox を開く(&O)",

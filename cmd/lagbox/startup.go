@@ -76,3 +76,9 @@ func indent(commands string) string {
 	}
 	return "    " + strings.ReplaceAll(commands, "\n", "\n    ")
 }
+
+// inStartupFolder knows both folders, that of the person and that of everybody. Windows
+// translates their names only for the screen.
+func inStartupFolder(shortcut string) bool {
+	return strings.Contains(strings.ToLower(shortcut), `\start menu\programs\startup\`)
+}

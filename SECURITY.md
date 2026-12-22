@@ -14,7 +14,8 @@ runs the tests. A test only shows what it looks for, so the limits are listed to
 - `TestOurCodeOnlyLooks` in the same file searches the code of lagbox for the socket
   calls of package `syscall` and for the names of the Windows network libraries.
 - `TestOnlyKnownLibraries` lists the libraries of the system that lagbox may open. On
-  macOS, where one library holds nearly everything, it lists every function by name.
+  macOS, where one library holds nearly everything, it lists every function by name, and
+  the two that are bound before the program starts.
 - The name `ws2_32.dll`, the network library of Windows, is in the Windows file, because
   Go's own file code mentions it. `TestNetworkLibraryIsNotLoaded` in
   `cmd/lagbox/promise_windows_test.go` runs a check and fails if the library was loaded,
@@ -36,7 +37,8 @@ that manifest. Nothing needs to be installed, and there is no driver and no serv
 you start it as an administrator, it has those rights, and there is no reason to do so.
 
 **It does not change your settings or add itself to the startup programs.** It writes no
-registry value. It asks two things of Windows for its own process only: not to be moved
+registry value. "Start at login" in the window and `lagbox startup` only explain how you can
+do that yourself. It asks two things of Windows for its own process only: not to be moved
 to the slow cores (`internal/sample/sample_windows.go`), and, while it records, to keep
 up to 48 MB of itself in memory (`internal/sample/stay_windows.go`).
 
@@ -73,8 +75,8 @@ application data folder, which normally means you, the system account and
 administrators.
 
 **Deleting.** `lagbox forget`, or "Delete the record" in the window, removes the record.
-It removes only files that it made (`TestForgetDeletesOnlyItsOwnFiles`) and leaves
-`settings.json`. Delete the folder to remove everything.
+It removes only the files of a record, `box-*.jsonl` and `lock`
+(`TestForgetDeletesOnlyItsOwnFiles`), and leaves `settings.json`. Delete the folder to remove everything.
 
 Outside this folder, "Copy report" in the window puts a text on the clipboard. Windows
 itself remembers some things about any program, such as the icon next to the clock.
@@ -100,8 +102,8 @@ them to somebody.
 
 ## The Windows event log
 
-`lagbox events`, the plain check and the window read the System and Application logs,
-which an ordinary user may read. They only query (`EvtQuery`, `EvtNext`, `EvtRender`)
+`lagbox events`, `lagbox live`, the plain check and the window read the System and
+Application logs, which an ordinary user may read. They only query (`EvtQuery`, `EvtNext`, `EvtRender`)
 and ask for a fixed list of event numbers (`internal/notes/notes_windows.go`).
 
 A log entry can name users, the computer and full paths. Only chosen fields are copied

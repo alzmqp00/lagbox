@@ -53,7 +53,9 @@ If the numbers do not point anywhere, it says so. A wrong culprit is worse than 
 By the time a task manager is open, a slowdown is usually over and every number looks
 normal. So lagbox can record. On Windows, start `lagbox.exe` with a double click: it checks
 the computer and records from then on, also while it is minimised next to the clock. The
-slow moments are marked in the graph, and a click on one shows its cause.
+slow moments are marked in the graph, and a click on one shows its cause. After a severe
+slowdown it shows one message, which can be turned off. "Start at login" in the File menu
+explains how to keep it running every day.
 
 Recording takes about 0.6% of one core and 34 MB of memory, or 45 MB with the window. It
 keeps the last 24 hours, in at most 20 MB.
@@ -123,6 +125,9 @@ fills the disk; two things going wrong at once.
 The Linux ones are small virtual machines (`test/vm`), so that the memory can be filled until
 it really spills onto the disk. On Windows and macOS that happens on rented machines that are
 thrown away afterwards.
+
+All other tests, also those of the window, have passed on Windows 11, on Windows 11 for ARM,
+on Windows Server 2022 and 2025, on Ubuntu and on macOS 26.
 
 The first versions got 4 of 8 and 3 of 6, and every wrong answer became a test. These are
 clear cases, though, made on purpose. Heat, weak batteries and real games are still to come.

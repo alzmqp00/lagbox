@@ -5,6 +5,8 @@ func init() {
 	add(&chinese)
 	for english, other := range map[string]string{
 		"&File": "檔案(&F)", "&Check now": "立即檢查(&C)", "Copy &report": "複製報告(&R)", "&Delete the record...": "刪除紀錄(&D)...", "E&xit": "結束(&X)",
+		"Start at &login...": "登入時啟動(&L)...", "&Notify me after a severe slowdown": "嚴重變慢後通知我(&N)",
+		"lagbox does not change your computer by itself. To let Windows start it when you log in:\n\n1. Press Windows+R, type shell:startup and press Enter. A folder opens.\n2. Hold the Alt key and drag %[1]s into that folder. This creates a shortcut.\n\nFrom the next login on, lagbox records next to the clock. To undo it, delete the shortcut.\n\n%[1]s is here and should stay here:\n%[2]s": "lagbox 不會自行變更您的電腦。若要在登入 Windows 時自動啟動：\n\n1. 按 Windows+R，輸入 shell:startup 後按 Enter，會開啟一個資料夾。\n2. 按住 Alt 鍵，將 %[1]s 拖曳到該資料夾，就會建立捷徑。\n\n從下次登入起，lagbox 會在通知區域自動記錄。如要取消，請刪除該捷徑。\n\n%[1]s 位於下列位置，之後請勿移動：\n%[2]s",
 		"&View": "檢視(&V)", "Minimise to the notification &area": "最小化至通知區域(&A)",
 		"&Language": "語言 (&Language)", "&System language": "系統語言(&S)",
 		"&Help": "說明(&H)", "&About lagbox": "關於 lagbox(&A)", "&Open lagbox": "開啟 lagbox(&O)",

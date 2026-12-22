@@ -66,10 +66,14 @@ func (b *Box) Add(s sample.Snapshot) error {
 	if err != nil {
 		return err
 	}
+	now := s.Time.Round(0) // by the clock on the wall, as in the names of the files
+	if b.file == nil {
+		b.resume(now)
+	}
 	// Somebody may have set the clock back. A file never holds anything that is older
 	// than its name says, because it would not be found there.
-	if b.file == nil || b.size+int64(len(line)) > partSize || s.Time.Before(b.from) {
-		if err := b.next(s.Time); err != nil {
+	if b.file == nil || b.size+int64(len(line)) > partSize || now.Before(b.from) {
+		if err := b.next(now); err != nil {
 			return err
 		}
 	}
@@ -80,6 +84,37 @@ func (b *Box) Add(s sample.Snapshot) error {
 	b.size += int64(n)
 	b.torn = err != nil && (n > 0 || b.torn)
 	return err
+}
+
+// resume goes on with the newest file, if it can. Otherwise somebody who starts lagbox
+// twenty times a day would soon have twenty tiny files, and lose everything before them.
+func (b *Box) resume(now time.Time) {
+	parts, err := list(b.dir)
+	if err != nil || len(parts) == 0 {
+		return
+	}
+	newest := parts[len(parts)-1]
+	from := started(newest)
+	if from.After(now) || now.Sub(from) > maxAge {
+		return
+	}
+	f, err := os.OpenFile(newest, os.O_RDWR|os.O_APPEND, 0o600)
+	if err != nil {
+		return
+	}
+	info, err := f.Stat()
+	if err != nil {
+		f.Close()
+		return
+	}
+	last := []byte{'\n'}
+	if info.Size() > 0 {
+		if _, err := f.ReadAt(last, info.Size()-1); err != nil {
+			f.Close()
+			return
+		}
+	}
+	b.file, b.size, b.from, b.torn = f, info.Size(), from, last[0] != '\n'
 }
 
 func (b *Box) next(now time.Time) error {
@@ -136,11 +171,11 @@ func small(s sample.Snapshot) sample.Snapshot {
 	for _, p := range s.Programs {
 		traffic := p.Read + p.Write
 		if p.CPU >= 0.25 || p.GPU >= 0.25 || traffic >= 2<<20 || s.DiskBusy > 0.5 && traffic >= 0.2*(s.DiskRead+s.DiskWrite) || float64(p.Memory) >= 0.05*float64(s.MemTotal) ||
-			p.Faults >= 100 || s.CommitLimit > 0 && s.Commit > 0.9 && p.Reserved >= s.CommitLimit/20 {
+			p.Faults >= 100 || p.Requests >= 1000 || s.CommitLimit > 0 && s.Commit > 0.9 && p.Reserved >= s.CommitLimit/20 {
 			p.GPU = short(p.GPU)
 			p.CPU, p.Peak, p.Memory = short(p.CPU), short(p.Peak), p.Memory>>20<<20
 			p.Read, p.Write = tens(p.Read), tens(p.Write)
-			p.Faults, p.Reserved = math.Round(p.Faults), p.Reserved>>20<<20
+			p.Faults, p.Reserved, p.Requests = math.Round(p.Faults), p.Reserved>>20<<20, math.Round(p.Requests)
 			keep = append(keep, p)
 		}
 	}
@@ -199,12 +234,7 @@ func Between(dir string, from, to time.Time) ([]sample.Snapshot, error) {
 			if json.Unmarshal(lines.Bytes(), &s) != nil || s.Time.Before(from) || s.Time.After(to) || s.Cores <= 0 || s.MemTotal == 0 {
 				continue
 			}
-			for i := range s.Programs { // nothing from a file may take over the screen
-				s.Programs[i].Name = sample.Printable(s.Programs[i].Name)
-			}
-			for i := range s.Hung {
-				s.Hung[i] = sample.Printable(s.Hung[i])
-			}
+			harmless(&s)
 			out = append(out, s)
 		}
 		f.Close()
@@ -213,19 +243,35 @@ func Between(dir string, from, to time.Time) ([]sample.Snapshot, error) {
 	return out, nil
 }
 
+// harmless cleans every text that ends up on a screen: nothing from a file may take over
+// the terminal.
+func harmless(s *sample.Snapshot) {
+	for i := range s.Programs {
+		s.Programs[i].Name, s.Programs[i].By = sample.Printable(s.Programs[i].Name), sample.Printable(s.Programs[i].By)
+	}
+	for _, names := range [][]string{s.Hung, s.Blocked} {
+		for i := range names {
+			names[i] = sample.Printable(names[i])
+		}
+	}
+	if s.Drive != nil {
+		s.Drive.Failing = sample.Printable(s.Drive.Failing)
+	}
+}
+
 // Forget deletes the record and nothing else, even if somebody put other files there.
 // It refuses while a recorder is running, which would go on writing.
 func Forget(dir string) (int, error) {
 	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
 	}
-	held, err := lock(filepath.Join(dir, lockName))
+	path := filepath.Join(dir, lockName)
+	held, err := lock(path)
 	if err != nil {
 		return 0, err
 	}
 	defer func() {
-		held.Close()
-		os.Remove(filepath.Join(dir, lockName))
+		unlock(held, path)
 		os.Remove(dir) // succeeds only when the folder is empty
 	}()
 	parts, err := list(dir)

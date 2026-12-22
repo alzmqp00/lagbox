@@ -121,6 +121,35 @@ func TestTheWindow(t *testing.T) {
 	page(pageEvents)
 	look("events-zh")
 	page(pageEpisodes)
+
+	var said []string
+	real := notify
+	notify = func(n *notifyIcon) {
+		said = append(said, syscall.UTF16ToString(n.infoTitle[:])+" "+syscall.UTF16ToString(n.info[:]))
+	}
+	news := func() {
+		a.mu.Lock()
+		a.news.history = true
+		a.mu.Unlock()
+		do(msgNews, 0, 0)
+	}
+	before := a.hidden
+	a.hidden = true
+	if news(); len(said) > 0 {
+		t.Errorf("a message about something from before the window was opened: %q", said)
+	}
+	a.warned = time.Now().Add(-2 * time.Hour)
+	news()
+	news()
+	if len(said) != 1 || !strings.Contains(said[0], "記憶體不足") || !strings.Contains(said[0], "Node.js") || a.told == nil {
+		t.Errorf("one message about the severe slowdown was due, not %q", said)
+	}
+	a.warned, a.settings.Quiet = time.Now().Add(-2*time.Hour), true
+	if news(); len(said) != 1 {
+		t.Errorf("a message that nobody wants: %q", said)
+	}
+	a.hidden, a.settings.Quiet, notify = before, false, real
+
 	do(msgLeftDown, 0, at(52*time.Minute))
 	language("en")
 	if got := settings.Load(folder); got.Language != "en" {

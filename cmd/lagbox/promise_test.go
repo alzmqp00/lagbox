@@ -75,11 +75,17 @@ func TestOnlyKnownLibraries(t *testing.T) {
 	asks := regexp.MustCompile(`(?:NewLazyDLL|openLibrary|\.find)\((?:\w+\()?"([^"]+)"`)
 	any := regexp.MustCompile(`(?:NewLazyDLL|openLibrary|\.find|LoadLibrary\w*)\(`)
 	seen := map[string]bool{}
-	err := filepath.WalkDir("../../internal", func(path string, d fs.DirEntry, err error) error {
+	bound := regexp.MustCompile(`(?m)^//go:cgo_import_dynamic \S+ (\S+) "([^"]+)"`) // before the program starts
+	look := func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return err
 		}
 		code, err := os.ReadFile(path)
+		for _, m := range bound.FindAllStringSubmatch(string(code), -1) {
+			if m[1] != "dlopen" && m[1] != "dlsym" || !allowed[m[2]] {
+				t.Errorf("%s is bound to %s of %s", path, m[1], m[2])
+			}
+		}
 		for _, m := range asks.FindAllStringSubmatch(string(code), -1) {
 			if seen[m[1]] = true; !allowed[m[1]] {
 				t.Errorf("%s asks for %s", path, m[1])
@@ -91,9 +97,11 @@ func TestOnlyKnownLibraries(t *testing.T) {
 			}
 		}
 		return err
-	})
-	if err != nil {
-		t.Fatal(err)
+	}
+	for _, folder := range []string{"../../internal", "."} {
+		if err := filepath.WalkDir(folder, look); err != nil {
+			t.Fatal(err)
+		}
 	}
 	for name := range allowed {
 		if !seen[name] {

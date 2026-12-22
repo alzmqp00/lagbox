@@ -364,6 +364,8 @@ var korean = Language{
 
 		// the window
 		"&File": "파일(&F)", "&Check now": "지금 검사(&C)", "Copy &report": "보고서 복사(&R)", "&Delete the record...": "기록 삭제(&D)...", "E&xit": "끝내기(&X)",
+		"Start at &login...": "로그인할 때 시작(&L)...", "&Notify me after a severe slowdown": "심각한 문제 후 알림(&N)",
+		"lagbox does not change your computer by itself. To let Windows start it when you log in:\n\n1. Press Windows+R, type shell:startup and press Enter. A folder opens.\n2. Hold the Alt key and drag %[1]s into that folder. This creates a shortcut.\n\nFrom the next login on, lagbox records next to the clock. To undo it, delete the shortcut.\n\n%[1]s is here and should stay here:\n%[2]s": "lagbox는 컴퓨터 설정을 스스로 바꾸지 않습니다. Windows에 로그인할 때 시작하려면:\n\n1. Windows+R을 누르고 shell:startup을 입력한 다음 Enter를 누르세요. 폴더가 열립니다.\n2. Alt 키를 누른 채 %[1]s 파일을 그 폴더로 끌어다 놓으세요. 바로 가기가 만들어집니다.\n\n다음 로그인부터 lagbox가 알림 영역에서 기록합니다. 취소하려면 바로 가기를 삭제하세요.\n\n%[1]s 파일은 다음 위치에 있으며, 옮기지 마세요:\n%[2]s",
 		"&View": "보기(&V)", "Minimise to the notification &area": "알림 영역으로 최소화(&A)",
 		"&Language": "언어 (&Language)", "&System language": "시스템 언어(&S)",
 		"&Help": "도움말(&H)", "&About lagbox": "lagbox 정보(&A)", "&Open lagbox": "lagbox 열기(&O)",

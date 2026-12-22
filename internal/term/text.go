@@ -33,6 +33,14 @@ func Wrap(text string, limit int) []string {
 	var lines []string
 	line, used := "", 0
 	add := func(word string, space bool) {
+		for Width(word) > limit && len(word) > 1 { // no line can hold it
+			if line != "" {
+				lines = append(lines, line)
+				line, used = "", 0
+			}
+			piece := begin(word, limit)
+			lines, word = append(lines, piece), word[len(piece):]
+		}
 		if space && line != "" {
 			word = " " + word
 		}
@@ -65,6 +73,17 @@ func Wrap(text string, limit int) []string {
 		}
 	}
 	return append(lines, line)
+}
+
+// begin returns as much of a text as fits, and at least one letter.
+func begin(text string, limit int) string {
+	used := 0
+	for i, r := range text {
+		if used += cells(r); used > limit && i > 0 {
+			return text[:i]
+		}
+	}
+	return text
 }
 
 // Pad fills a text with spaces.

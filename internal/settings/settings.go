@@ -14,6 +14,7 @@ type Settings struct {
 	TaskbarOnly bool   `json:"taskbarOnly,omitempty"` // a minimised window stays in the taskbar
 	Minutes     int    `json:"minutes,omitempty"`     // how much of the past the window shows; 0 lets it choose
 	KnowsTray   bool   `json:"knowsTray,omitempty"`   // has been told once where a minimised window goes
+	Quiet       bool   `json:"quiet,omitempty"`       // does not want a message after a severe slowdown
 }
 
 const name = "settings.json"

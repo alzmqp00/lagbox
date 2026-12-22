@@ -390,6 +390,8 @@ ordinateur, occupe au maximum 20 Mo et se trouve ici :
 
 		// the window
 		"&File": "&Fichier", "&Check now": "&Vérifier", "Copy &report": "Copier le &rapport", "&Delete the record...": "&Supprimer l'historique...", "E&xit": "&Quitter",
+		"Start at &login...": "&Lancer à l'ouverture de session...", "&Notify me after a severe slowdown": "&Me prévenir après un ralentissement grave",
+		"lagbox does not change your computer by itself. To let Windows start it when you log in:\n\n1. Press Windows+R, type shell:startup and press Enter. A folder opens.\n2. Hold the Alt key and drag %[1]s into that folder. This creates a shortcut.\n\nFrom the next login on, lagbox records next to the clock. To undo it, delete the shortcut.\n\n%[1]s is here and should stay here:\n%[2]s": "lagbox ne modifie pas votre ordinateur de lui-même. Pour que Windows le lance à l'ouverture de session :\n\n1. Appuyez sur Windows+R, saisissez shell:startup et appuyez sur Entrée. Un dossier s'ouvre.\n2. Maintenez la touche Alt enfoncée et faites glisser %[1]s dans ce dossier. Un raccourci est créé.\n\nDès la prochaine ouverture de session, lagbox enregistre dans la zone de notification. Pour annuler, supprimez le raccourci.\n\n%[1]s se trouve ici et doit y rester :\n%[2]s",
 		"&View": "&Affichage", "Minimise to the notification &area": "Réduire dans la &zone de notification",
 		"&Language": "Langue (&Language)", "&System language": "Langue du &système",
 		"&Help": "Ai&de", "&About lagbox": "À &propos de lagbox", "&Open lagbox": "&Ouvrir lagbox",

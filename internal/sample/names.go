@@ -38,8 +38,13 @@ func display(file string) string {
 	if known, ok := friendly[strings.ToLower(name)]; ok {
 		return known
 	}
+	if letters := []rune(name); len(letters) > longest {
+		return string(letters[:longest-1]) + "…"
+	}
 	return name
 }
+
+const longest = 60 // letters. Windows allows names of 255, which no sentence can hold
 
 // Antivirus reports whether a program protects the computer by looking at files. Only
 // the one of Windows has been measured. The others are known by the names of their files.

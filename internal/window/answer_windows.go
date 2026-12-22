@@ -12,6 +12,9 @@ func (a *app) shown() view.Answer {
 	if a.checking {
 		return a.text.Current(nil, a.checked)
 	}
+	if a.current == nil && a.failed != nil {
+		return a.text.Failed(a.failed)
+	}
 	return a.text.Current(a.current, a.checked)
 }
 

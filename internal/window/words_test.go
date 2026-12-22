@@ -77,8 +77,8 @@ func TestEveryKeyOfAMenuIsUnique(t *testing.T) {
 		}
 		for _, together := range [][]string{
 			{"&File", "&View", "&Language", "&Help", "&Check now", "&Back to now"},
-			{"&Check now", "Copy &report", "&Delete the record...", "E&xit"},
-			{"&Back to the current state", "A&ppearance", "Minimise to the notification &area"},
+			{"&Check now", "Copy &report", "Start at &login...", "&Delete the record...", "E&xit"},
+			{"&Back to the current state", "A&ppearance", "Minimise to the notification &area", "&Notify me after a severe slowdown"},
 			{"Like &Windows", "&Light", "&Dark"},
 			{"&Open lagbox", "E&xit"},
 		} {

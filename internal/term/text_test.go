@@ -9,6 +9,8 @@ func TestLinesFitTheScreen(t *testing.T) {
 	for text, limit := range map[string]int{
 		"Node.js 佔了 968 MB 裡的 844 MB。Linux 只好拿磁碟來頂替，速度慢了很多倍。下次再發生時，關掉它。": 30,
 		"a program that nobody can stop from talking about itself":       20,
+		"the program " + strings.Repeat("x", 90) + " is busy":            25,
+		strings.Repeat("記", 40): 21,
 	} {
 		lines := Wrap(text, limit)
 		for _, line := range lines {

@@ -1,6 +1,7 @@
 package recorder
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,6 +16,12 @@ var noon = time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
 func at(i int) sample.Snapshot {
 	return sample.Snapshot{Time: noon.Add(time.Duration(i) * 5 * time.Second), Cores: 8, CPU: 0.5, MemTotal: 16 << 30, MemFree: 4 << 30,
 		Programs: []sample.Program{{Name: "Chrome", CPU: 2, Memory: 3 << 30}, {Name: "idle thing", CPU: 0.01, Memory: 1 << 20}}}
+}
+
+func snapshot(when time.Time) sample.Snapshot {
+	s := at(0)
+	s.Time = when
+	return s
 }
 
 func TestReadsBackWhatMatters(t *testing.T) {
@@ -257,5 +264,92 @@ func TestAWriterThatIsStuckDoesNotStopTheOthers(t *testing.T) {
 	}
 	if took := time.Since(start); took > time.Second || len(w.queue) != waiting {
 		t.Errorf("%v, %d waiting", took, len(w.queue))
+	}
+}
+
+// Found by a reviewer: every start made a new file, and only twenty of them are kept.
+func TestManyStartsLoseNothing(t *testing.T) {
+	dir := t.TempDir()
+	begin := time.Now().Add(-time.Hour).Round(time.Second)
+	const starts = 30
+	for i := range starts {
+		b, err := Open(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := snapshot(begin.Add(time.Duration(i) * time.Minute))
+		if err := b.Add(s); err != nil {
+			t.Fatal(err)
+		}
+		if err := b.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if i == 10 { // the power failed in the middle of a line
+			parts, _ := list(dir)
+			f, err := os.OpenFile(parts[len(parts)-1], os.O_APPEND|os.O_WRONLY, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.WriteString(`{"time":"2026-`)
+			f.Close()
+		}
+	}
+	got, err := Between(dir, begin.Add(-time.Minute), time.Now())
+	if parts, _ := list(dir); err != nil || len(got) != starts || len(parts) != 1 {
+		t.Errorf("%d of %d snapshots in %d files, %v", len(got), starts, len(parts), err)
+	}
+}
+
+func TestAnOldFileIsNotContinued(t *testing.T) {
+	dir := t.TempDir()
+	for _, at := range []time.Time{time.Now().Add(-25 * time.Hour), time.Now().Add(-time.Minute)} {
+		b, err := Open(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.Add(snapshot(at))
+		b.Close()
+	}
+	if parts, _ := list(dir); len(parts) != 2 {
+		t.Errorf("%d files: what is older than a day could never be deleted", len(parts))
+	}
+}
+
+// A time from the clock of the program also counts the seconds since it was started. With
+// those, nobody would ever notice that the clock on the wall was set back.
+func TestFilesFollowTheClockOnTheWall(t *testing.T) {
+	b, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	if err := b.Add(snapshot(time.Now())); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(b.from.String(), "m=") {
+		t.Error("the beginning of the file has a monotonic time")
+	}
+}
+
+func TestNothingFromAFileReachesTheTerminal(t *testing.T) {
+	dir := t.TempDir()
+	b, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const evil = "\x1b]0;evil\x07"
+	s := snapshot(time.Now())
+	s.Programs = []sample.Program{{Name: "a" + evil, By: "b" + evil, CPU: 2}}
+	s.Hung, s.Blocked, s.Drive = []string{evil}, []string{evil}, &sample.Drive{Failing: evil}
+	if err := b.Add(s); err != nil {
+		t.Fatal(err)
+	}
+	b.Close()
+	got, err := Between(dir, time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
+	if err != nil || len(got) != 1 {
+		t.Fatal(len(got), err)
+	}
+	if text := fmt.Sprintf("%+v %+v", got[0], *got[0].Drive); strings.ContainsAny(text, "\x1b\x07") {
+		t.Errorf("%q", text)
 	}
 }

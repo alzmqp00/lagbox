@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/alzmqp00/lagbox/internal/diagnose"
+	"github.com/alzmqp00/lagbox/internal/recorder"
+	"github.com/alzmqp00/lagbox/internal/settings"
 )
 
 // The tests read English answers, on every computer.
@@ -87,5 +89,43 @@ func TestLanguageIsRemembered(t *testing.T) {
 	}
 	if err := run([]string{"language", "tlh"}, io.Discard); err == nil {
 		t.Error("speaks Klingon")
+	}
+}
+
+// A damaged file, or one of a newer lagbox, must not make every command fail.
+func TestSettingsWithALanguageThatNobodyKnows(t *testing.T) {
+	folder := t.TempDir()
+	for _, name := range []string{"LOCALAPPDATA", "XDG_CACHE_HOME", "HOME"} {
+		t.Setenv(name, folder)
+	}
+	where, err := recorder.Folder()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := settings.Save(where, settings.Settings{Language: "tlh"}); err != nil {
+		t.Fatal(err)
+	}
+	old := usualLanguage
+	usualLanguage = ""
+	defer func() { usualLanguage = old }()
+	var out strings.Builder
+	if err := run([]string{"-version"}, &out); err != nil || !strings.Contains(out.String(), "lagbox") {
+		t.Errorf("%q, %v", out.String(), err)
+	}
+	usualLanguage = ""
+	if err := run([]string{"-version", "-lang", "tlh"}, &out); err == nil {
+		t.Error("speaks Klingon when it is asked to")
+	}
+}
+
+func TestStartedAtLogin(t *testing.T) {
+	for path, want := range map[string]bool{
+		`C:\Users\ä\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\lagbox.exe - Shortcut.lnk`: true,
+		`C:\ProgramData\Microsoft\Windows\Start Menu\Programs\StartUp\lagbox.lnk`:                            true,
+		`C:\Users\ä\Desktop\lagbox.lnk`: false, "": false,
+	} {
+		if got := inStartupFolder(path); got != want {
+			t.Errorf("%s: %v", path, got)
+		}
 	}
 }

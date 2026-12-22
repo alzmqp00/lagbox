@@ -324,6 +324,8 @@ var simplified = Language{
 
 		// the window
 		"&File": "文件(&F)", "&Check now": "立即检查(&C)", "Copy &report": "复制报告(&R)", "&Delete the record...": "删除记录(&D)...", "E&xit": "退出(&X)",
+		"Start at &login...": "登录时启动(&L)...", "&Notify me after a severe slowdown": "严重变慢后通知我(&N)",
+		"lagbox does not change your computer by itself. To let Windows start it when you log in:\n\n1. Press Windows+R, type shell:startup and press Enter. A folder opens.\n2. Hold the Alt key and drag %[1]s into that folder. This creates a shortcut.\n\nFrom the next login on, lagbox records next to the clock. To undo it, delete the shortcut.\n\n%[1]s is here and should stay here:\n%[2]s": "lagbox 不会自行更改您的电脑。如果要在登录 Windows 时自动启动：\n\n1. 按 Windows+R，输入 shell:startup 并按 Enter，会打开一个文件夹。\n2. 按住 Alt 键，把 %[1]s 拖到该文件夹，就会创建快捷方式。\n\n从下次登录起，lagbox 会在通知区域自动记录。如需取消，请删除该快捷方式。\n\n%[1]s 位于以下位置，之后请不要移动：\n%[2]s",
 		"&View": "查看(&V)", "Minimise to the notification &area": "最小化到通知区域(&A)",
 		"&Language": "语言 (&Language)", "&System language": "系统语言(&S)",
 		"&Help": "帮助(&H)", "&About lagbox": "关于 lagbox(&A)", "&Open lagbox": "打开 lagbox(&O)",

@@ -135,7 +135,8 @@ func (a *app) menu() uintptr {
 			{id: cmdLookLight, caption: a.tr("&Light"), on: look == "light", one: true},
 			{id: cmdLookDark, caption: a.tr("&Dark"), on: look == "dark", one: true},
 		}},
-		entry{id: cmdTray, caption: a.tr("Minimise to the notification &area"), on: !a.settings.TaskbarOnly})
+		entry{id: cmdTray, caption: a.tr("Minimise to the notification &area"), on: !a.settings.TaskbarOnly},
+		entry{id: cmdNotify, caption: a.tr("&Notify me after a severe slowdown"), on: !a.settings.Quiet})
 	languages := []entry{{id: cmdSystemLanguage, caption: a.tr("&System language"), on: language == "", one: true}, line}
 	for i, l := range speak.Languages() {
 		languages = append(languages, entry{id: cmdLanguage + i, caption: l.Own, on: language == l.Tag, one: true})
@@ -144,6 +145,7 @@ func (a *app) menu() uintptr {
 		{caption: a.tr("&File"), more: []entry{
 			{id: cmdCheck, caption: a.tr("&Check now") + "\tF5"},
 			{id: cmdCopy, caption: a.tr("Copy &report") + "\tCtrl+C"}, line,
+			{id: cmdLogin, caption: a.tr("Start at &login...")}, line,
 			{id: cmdForget, caption: a.tr("&Delete the record...")}, line,
 			{id: cmdExit, caption: a.tr("E&xit")},
 		}},

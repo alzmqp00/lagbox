@@ -384,6 +384,8 @@ belegt höchstens 20 MB und wird hier gespeichert:
 
 		// the window
 		"&File": "&Datei", "&Check now": "Jetzt &prüfen", "Copy &report": "Bericht &kopieren", "&Delete the record...": "Aufzeichnung &löschen...", "E&xit": "&Beenden",
+		"Start at &login...": "Bei der &Anmeldung starten...", "&Notify me after a severe slowdown": "&Nach starker Verlangsamung benachrichtigen",
+		"lagbox does not change your computer by itself. To let Windows start it when you log in:\n\n1. Press Windows+R, type shell:startup and press Enter. A folder opens.\n2. Hold the Alt key and drag %[1]s into that folder. This creates a shortcut.\n\nFrom the next login on, lagbox records next to the clock. To undo it, delete the shortcut.\n\n%[1]s is here and should stay here:\n%[2]s": "lagbox ändert nichts von selbst an Ihrem Computer. So startet Windows das Programm bei der Anmeldung:\n\n1. Drücken Sie Windows+R, geben Sie shell:startup ein und drücken Sie die Eingabetaste. Ein Ordner wird geöffnet.\n2. Halten Sie die Alt-Taste gedrückt und ziehen Sie %[1]s in diesen Ordner. Dadurch entsteht eine Verknüpfung.\n\nAb der nächsten Anmeldung zeichnet lagbox im Infobereich auf. Um das rückgängig zu machen, löschen Sie die Verknüpfung.\n\n%[1]s liegt hier und sollte hier bleiben:\n%[2]s",
 		"&View": "&Ansicht", "Minimise to the notification &area": "In den Info&bereich minimieren",
 		"&Language": "Sprache (&Language)", "&System language": "&Systemsprache",
 		"&Help": "&Hilfe", "&About lagbox": "Ü&ber lagbox", "&Open lagbox": "lagbox ö&ffnen",

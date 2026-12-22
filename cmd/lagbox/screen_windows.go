@@ -15,6 +15,17 @@ func startedByDoubleClick() bool {
 	return n <= 1
 }
 
+// startedAtLogin tells whether Windows has started lagbox through a shortcut in the startup
+// folder. Then nobody has asked for a window, and it goes next to the clock at once.
+func startedAtLogin() bool {
+	var info syscall.StartupInfo
+	const titleIsShortcut = 0x800
+	if syscall.GetStartupInfo(&info) != nil || info.Flags&titleIsShortcut == 0 || info.Title == nil {
+		return false
+	}
+	return inStartupFolder(syscall.UTF16ToString((*[1 << 15]uint16)(unsafe.Pointer(info.Title))[:]))
+}
+
 // openScreen prepares the window for decoration, if there is one, and returns how to
 // leave it as it was.
 func openScreen() (restore func()) {
