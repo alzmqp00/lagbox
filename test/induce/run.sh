@@ -15,6 +15,7 @@ rounds=${1:-1}; shift || true
 end=""; [ "$(go env GOOS)" = windows ] && end=.exe
 CGO_ENABLED=0 go build -trimpath -o "dist/lagbox$end" ./cmd/lagbox
 go build -o "dist/induce$end" ./test/induce
+go build -o "dist/raw$end" ./cmd/raw
 cp "dist/induce$end" "dist/noise$end" # the same program under another name
 processors=$(nproc 2> /dev/null || sysctl -n hw.logicalcpu)
 half=$((processors / 2))
@@ -32,7 +33,11 @@ for _ in $(seq "$rounds"); do
     [ ${#noise[@]} = 0 ] || "./dist/noise$end" "${noise[@]}" -seconds "$seconds" &
     [ "$cause" = none ] || "./dist/induce$end" "${load[@]}" -seconds "$seconds" &
     [ "$cause" = none ] || sleep "$before"
+    "./dist/raw$end" -seconds 4 > dist/raw.txt & # what the system says in the same seconds
     answer=$("./dist/lagbox$end" -json -seconds 4 | tr -d '\r')
+    if [ "$cause" = memory ] && [ "$(uname)" = Darwin ]; then
+      { sysctl kern.memorystatus_level kern.memorystatus_vm_pressure_level vm.swapusage vm.page_free_count vm.page_pageable_internal_count; vm_stat 1 2> /dev/null & sleep 4; kill $!; } > dist/system.txt 2>&1 || true
+    fi
     wait
     # every verdict as "cause culprit", the first one first
     got=$(awk -F'"' '/"cause"/ { if (c) print c " " w; c = $4; w = "" } /"culprit"/ { w = $4 } END { print c " " w }' <<<"$answer")
@@ -44,7 +49,7 @@ for _ in $(seq "$rounds"); do
     mark=WRONG; [ "$(head -n 1 <<<"$got")" = "$want" ] && mark=ok
     total=$((total + 1)); [ $mark = ok ] && right=$((right + 1))
     printf '%-6s %-8s %-6s -> %s\n' "$mark" "$cause" "${noise[1]:-}" "$(paste -sd, - <<<"$got")"
-    if [ $mark = WRONG ] || [ "$cause" = memory ]; then echo "$answer"; fi
+    if [ $mark = WRONG ] || [ "$cause" = memory ]; then echo "$answer"; cat dist/raw.txt dist/system.txt 2> /dev/null || true; fi
     sleep 1
   done
 done
