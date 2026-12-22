@@ -24,6 +24,9 @@ Later you ask:
 `lagbox startup` shows how to start the recording whenever you log in, and how to undo
 that.
 
+Not a friend of terminals? On Windows, double-click it. The window answers, stays open and
+remembers. After the next lag, press Enter in it.
+
 ## Why
 
 It began with a computer on which almost nothing worked any more. A program had filled

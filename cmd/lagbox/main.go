@@ -2,6 +2,7 @@
 package main
 
 import (
+	"bufio"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -40,12 +41,56 @@ var version = "development"
 
 func main() {
 	restore := openScreen()
+	if len(os.Args) == 1 && startedByDoubleClick() {
+		folder, _ := recorder.Folder() // without one it still looks, but cannot remember
+		stay(os.Stdin, os.Stdout, folder)
+		return
+	}
 	err := run(os.Args[1:], os.Stdout)
 	restore()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "lagbox:", err)
 		os.Exit(1)
 	}
+}
+
+// stay is for people who do not use a terminal: a window of its own that answers,
+// remembers what happens from then on, and says what it was when somebody comes back
+// after a lag and presses Enter. Closing the window ends it.
+func stay(in io.Reader, w io.Writer, folder string, args ...string) {
+	keys := bufio.NewReader(in)
+	stop := make(chan os.Signal)
+	defer close(stop)
+	remembers := folder != ""
+	if remembers {
+		go record(io.Discard, folder, stop) // another window may be recording already, which is just as good
+	}
+	since := time.Now()
+	answer := func() error { return run(args, w) }
+	for {
+		if err := answer(); err != nil {
+			fmt.Fprintln(w, "\n  lagbox:", err)
+		}
+		hint := "Press Enter to look again, or close this window."
+		if remembers {
+			hint = "Leave this window open. After the next lag, press Enter, and I will say what it was."
+		}
+		fmt.Fprintf(w, "  %s\n", faint(hint))
+		if _, err := keys.ReadString('\n'); err != nil {
+			return
+		}
+		from, to := since, time.Now()
+		since = to
+		answer = func() error { return run(args, w) }
+		if seen, err := recorder.Between(folder, from, to); remembers && err == nil && felt(diagnose.Episodes(seen, sample.System)) {
+			answer = func() error { return look(w, folder, from, to, false) }
+		}
+	}
+}
+
+// felt tells whether something happened that a person will have noticed.
+func felt(found []diagnose.Episode) bool {
+	return slices.ContainsFunc(found, func(e diagnose.Episode) bool { return !e.Verdict.Mild })
 }
 
 func run(args []string, w io.Writer) error {
@@ -88,7 +133,9 @@ func run(args []string, w io.Writer) error {
 	case "":
 		return now(w, *seconds, *asJSON)
 	case "record":
-		return record(w, folder)
+		stop := make(chan os.Signal, 1)
+		signal.Notify(stop, os.Interrupt)
+		return record(w, folder, stop)
 	case "back":
 		if argument == "" {
 			argument = "10m"
@@ -146,7 +193,7 @@ func clock(text string, now time.Time) (time.Time, error) {
 
 const every = 5 * time.Second
 
-func record(w io.Writer, folder string) error {
+func record(w io.Writer, folder string, stop <-chan os.Signal) error {
 	box, err := recorder.Open(folder)
 	if err != nil {
 		return err
@@ -157,8 +204,6 @@ func record(w io.Writer, folder string) error {
 		return err
 	}
 	defer r.Close()
-	stop := make(chan os.Signal, 1)
-	signal.Notify(stop, os.Interrupt)
 	fmt.Fprintln(w, "Recording. When something lags, open another window and run: lagbox back 10m")
 	tick := time.NewTicker(every)
 	defer tick.Stop()
