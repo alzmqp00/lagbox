@@ -265,3 +265,65 @@ func list(dir string) ([]string, error) {
 	sort.Strings(parts)
 	return parts, nil
 }
+
+// Writer writes the record in the background. While memory is full, the disk is full of
+// pages, and a single write can wait for half a minute. Measuring has to go on.
+type Writer struct {
+	box    *Box
+	queue  chan sample.Snapshot
+	clear  chan chan error
+	stop   chan struct{}
+	done   chan error
+	report func(error)
+}
+
+const waiting = 240 // snapshots, twenty minutes
+
+// InBackground hands the box over to a writer. Report is called after every write, with
+// nil when it went well.
+func (b *Box) InBackground(report func(error)) *Writer {
+	w := &Writer{b, make(chan sample.Snapshot, waiting), make(chan chan error), make(chan struct{}), make(chan error, 1), report}
+	go w.run()
+	return w
+}
+
+func (w *Writer) run() {
+	for {
+		select {
+		case s := <-w.queue:
+			w.report(w.box.Add(s))
+		case answer := <-w.clear:
+			for len(w.queue) > 0 { // these belong to what is to be forgotten
+				<-w.queue
+			}
+			answer <- w.box.Clear()
+		case <-w.stop:
+			for len(w.queue) > 0 {
+				w.report(w.box.Add(<-w.queue))
+			}
+			w.done <- w.box.Close()
+			return
+		}
+	}
+}
+
+// Add never waits. If nothing could be written for twenty minutes, new snapshots get lost.
+func (w *Writer) Add(s sample.Snapshot) {
+	select {
+	case w.queue <- s:
+	default:
+	}
+}
+
+// Clear deletes everything recorded so far, also what has not been written yet.
+func (w *Writer) Clear() error {
+	answer := make(chan error)
+	w.clear <- answer
+	return <-answer
+}
+
+// Close writes what is left.
+func (w *Writer) Close() error {
+	close(w.stop)
+	return <-w.done
+}

@@ -103,7 +103,8 @@ func BenchmarkRead(b *testing.B) {
 	}
 	defer r.Close()
 	w := r.(*windowsReader)
-	w.counters = <-w.loading
+	loaded := <-w.beside.loading // wait for the counters, and put them back
+	w.beside.loading <- loaded
 	b.Run("everything", func(b *testing.B) {
 		for b.Loop() {
 			r.Read()
@@ -116,7 +117,7 @@ func BenchmarkRead(b *testing.B) {
 	})
 	b.Run("counters", func(b *testing.B) {
 		for b.Loop() {
-			w.counters.collect()
+			w.beside.counters.collect()
 		}
 	})
 }

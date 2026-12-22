@@ -234,31 +234,34 @@ func record(w io.Writer, folder string, stop <-chan os.Signal) error {
 	if err != nil {
 		return err
 	}
-	defer box.Close()
 	sample.StayInMemory()
 	r, err := sample.Open()
 	if err != nil {
+		box.Close()
 		return err
 	}
 	defer r.Close()
+	complained := false
+	complain := func(err error) {
+		// A full disk must not end the recording: that is a moment to remember.
+		if err != nil && !complained {
+			fmt.Fprintln(w, language.Words("This moment could not be recorded. Trying again:"), err)
+		}
+		complained = err != nil
+	}
+	writer := box.InBackground(complain)
+	defer writer.Close()
 	fmt.Fprintln(w, language.Words("Recording. After a slowdown, open another terminal and run: lagbox back 10m"))
 	tick := time.NewTicker(every)
 	defer tick.Stop()
-	complained := false
 	for {
 		select {
 		case <-stop:
 			return nil
 		case <-tick.C:
-			s, err := r.Read()
-			if err == nil {
-				err = box.Add(s)
+			if s, err := r.Read(); err == nil {
+				writer.Add(s)
 			}
-			// A full disk must not end the recording: that is a moment to remember.
-			if err != nil && !complained {
-				fmt.Fprintln(w, language.Words("This moment could not be recorded. Trying again:"), err)
-			}
-			complained = err != nil
 		}
 	}
 }

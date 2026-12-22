@@ -215,3 +215,47 @@ func TestClearGoesOnWithAnEmptyRecord(t *testing.T) {
 		t.Error("deleted a file that is not part of the record")
 	}
 }
+
+func TestWritingInTheBackground(t *testing.T) {
+	dir := t.TempDir()
+	b, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reports := 0
+	w := b.InBackground(func(err error) {
+		if reports++; err != nil {
+			t.Error(err)
+		}
+	})
+	w.Add(at(0))
+	w.Add(at(1))
+	if err := w.Clear(); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 20 {
+		w.Add(at(i + 5))
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Between(dir, at(0).Time, at(100).Time)
+	if err != nil || len(got) != 20 || !got[0].Time.Equal(at(5).Time) || reports < 20 {
+		t.Errorf("%d snapshots, %d reports, %v", len(got), reports, err)
+	}
+	if b, err = Open(dir); err != nil { // the lock is gone
+		t.Fatal(err)
+	}
+	b.Close()
+}
+
+func TestAWriterThatIsStuckDoesNotStopTheOthers(t *testing.T) {
+	w := &Writer{queue: make(chan sample.Snapshot, waiting)} // nobody writes
+	start := time.Now()
+	for i := range 3 * waiting {
+		w.Add(at(i))
+	}
+	if took := time.Since(start); took > time.Second || len(w.queue) != waiting {
+		t.Errorf("%v, %d waiting", took, len(w.queue))
+	}
+}

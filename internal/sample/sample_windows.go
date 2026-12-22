@@ -3,7 +3,6 @@ package sample
 import (
 	"fmt"
 	"runtime"
-	"slices"
 	"syscall"
 	"time"
 	"unicode/utf16"
@@ -75,30 +74,27 @@ type times struct {
 }
 
 type windowsReader struct {
-	loading  chan *counters
-	counters *counters // nil until they are loaded
-	disks    map[int]diskCounters
-	pages    pageCounters
-	last     map[uintptr]times
-	threads  map[uintptr]threadTime
-	idle     int64 // of all cores together
-	total    int64
-	at       time.Duration
-	buffer   []byte
-	deep     deepState
+	beside  *beside
+	disks   map[int]diskCounters
+	pages   pageCounters
+	last    map[uintptr]times
+	threads map[uintptr]threadTime
+	idle    int64 // of all cores together
+	total   int64
+	at      time.Duration
+	buffer  []byte
 }
 
 func New() (Reader, error) {
 	runAtFullSpeed()
-	r := &windowsReader{loading: make(chan *counters, 1), buffer: make([]byte, 1<<20)}
-	go func() { r.loading <- loadCounters() }()
+	r := &windowsReader{buffer: make([]byte, 1<<20)}
 	if _, err := r.processes(); err != nil {
 		return nil, err
 	}
 	r.busy()
 	r.disks = askDisks()
 	r.pages, _ = askPages()
-	r.deep.start()
+	r.beside = askBeside()
 	return r, nil
 }
 
@@ -113,23 +109,24 @@ func runAtFullSpeed() {
 }
 
 func (r *windowsReader) Close() error {
-	if r.counters == nil {
-		r.counters = <-r.loading
-	}
-	r.counters.close()
+	r.beside.close()
 	return nil
 }
 
 func (r *windowsReader) Read() (Snapshot, error) {
 	before := r.at
+	done := timed("programs")
 	all, err := r.processes()
+	done()
 	if err != nil {
 		return Snapshot{}, err
 	}
 	elapsed := (r.at - before).Seconds()
 	s := Snapshot{Time: time.Now(), Cores: runtime.NumCPU(), CPU: r.busy(), Speed: -1, GPU: -1, PageIns: -1, PageOuts: -1}
 
+	done = timed("disks")
 	disks := askDisks()
+	done()
 	busiest := compareDisks(r.disks, disks, &s)
 	r.disks = disks
 	if pages, ok := askPages(); ok {
@@ -143,30 +140,6 @@ func (r *windowsReader) Read() (Snapshot, error) {
 		}
 		r.pages = pages
 	}
-
-	if r.counters == nil {
-		select {
-		case r.counters = <-r.loading:
-		default:
-		}
-	}
-	var use map[string]float64 // of the graphics engines
-	if r.counters != nil {
-		r.counters.collect()
-		s.Speed = first(r.counters.values("speed"), 100)
-		if use = r.counters.values("gpu"); use != nil {
-			s.GPU = graphics(use, all)
-		}
-	}
-	s.Programs = merge(all, 6)
-	for _, id := range hung() {
-		for _, p := range all {
-			if p.id == id && !slices.Contains(s.Hung, p.name) {
-				s.Hung = append(s.Hung, p.name)
-			}
-		}
-	}
-
 	m := struct {
 		size, load                                                       uint32
 		total, free, pageTotal, pageFree, virtualTotal, virtualFree, ext uint64
@@ -179,7 +152,15 @@ func (r *windowsReader) Read() (Snapshot, error) {
 	if m.pageTotal > 0 {
 		s.Commit = 1 - float64(m.pageFree)/float64(m.pageTotal)
 	}
-	r.deep.fill(&s, elapsed, busiest, disks, r.counters, use)
+
+	// Everything above needs only the kernel. The rest may be late.
+	if a, ok := r.beside.ask(question{s, all, busiest, disks}); ok {
+		s.Speed, s.GPU, s.Hung, s.Deep = a.speed, a.gpu, a.hung, a.deep
+		for i, use := range a.gpuOf {
+			all[i].gpu = use
+		}
+	}
+	s.Programs = merge(all, 6)
 	return s, nil
 }
 

@@ -12,10 +12,17 @@ import (
 	"github.com/alzmqp00/lagbox/internal/sample"
 )
 
+var parts bool
+
 func main() {
 	seconds := flag.Int("seconds", 3, "how many readings, one per second")
 	mean := flag.Bool("mean", false, "print one line with the means instead of every reading")
+	flag.BoolVar(&parts, "parts", false, "print what took longer than 0.3 seconds, on Windows; nothing else")
 	flag.Parse()
+	if parts {
+		sample.StayInMemory()
+		watchParts()
+	}
 	r, err := sample.Open()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -32,6 +39,9 @@ func main() {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
+		if parts {
+			continue
+		}
 		if all = append(all, s); !*mean {
 			show([]sample.Snapshot{s})
 			sort.Slice(s.Programs, func(i, j int) bool { return s.Programs[i].Peak > s.Programs[j].Peak })
@@ -40,7 +50,7 @@ func main() {
 			}
 		}
 	}
-	if *mean {
+	if *mean && !parts {
 		show(all)
 	}
 }

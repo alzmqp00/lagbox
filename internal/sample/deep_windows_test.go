@@ -242,7 +242,8 @@ func TestDeepValuesOfThisComputer(t *testing.T) {
 	}
 	defer r.Close()
 	w := r.(*windowsReader)
-	w.counters = <-w.loading
+	loaded := <-w.beside.loading // wait for the counters, and put them back
+	w.beside.loading <- loaded
 	var s Snapshot
 	for range 2 {
 		time.Sleep(time.Second)
@@ -252,10 +253,10 @@ func TestDeepValuesOfThisComputer(t *testing.T) {
 	}
 	text, _ := json.Marshal(s.Deep)
 	t.Logf("%s", text)
-	for _, a := range w.deep.adapters {
+	for _, a := range w.beside.deep.adapters {
 		t.Logf("adapter %x: %d MB, flags %b", a.id, a.memory>>20, a.flags)
 	}
-	for n, d := range w.deep.disks {
+	for n, d := range w.beside.deep.disks {
 		t.Logf("disk %d: %+v, worn %+v (%v)", n, d.drive, d.worn, d.before)
 	}
 	for _, p := range s.Programs {

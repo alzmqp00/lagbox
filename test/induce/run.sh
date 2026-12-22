@@ -42,6 +42,7 @@ for _ in $(seq "$rounds"); do
       rm -rf dist/box && mkdir -p dist/box
       export LOCALAPPDATA; LOCALAPPDATA=$(cygpath -w "$PWD/dist/box")
       "./dist/lagbox$end" record > /dev/null & recorder=$!
+      "./dist/raw$end" -parts -seconds 60 > dist/parts.txt & # what is slow while nothing moves
       sleep 12
       before=46 seconds=45
     fi
@@ -53,6 +54,7 @@ for _ in $(seq "$rounds"); do
       kill "$recorder"
       answer=$("./dist/lagbox$end" -json back 2m | tr -d '\r')
       # what was recorded, and whether there is a hole in it
+      echo "       slow: $(paste -sd'|' dist/parts.txt)"
       echo "       recorded: $(cat dist/box/lagbox/box-*.jsonl | sed -E 's/.*T[0-9]+:([0-9:]+)\.[^"]*".*"memFree":([0-9]+)[0-9]{6},.*"pageIns":([0-9]+),"pageOuts":([0-9]+).*/\1 \2MB \3\/\4/' | paste -sd'|' -)"
     else
       answer=$("./dist/lagbox$end" -json -seconds 4 | tr -d '\r')

@@ -41,6 +41,7 @@ const (
 )
 
 type deepState struct {
+	at        time.Duration // of the last look
 	cores     []coreTimes
 	installed uint64 // bytes
 
@@ -54,7 +55,7 @@ type deepState struct {
 }
 
 func (d *deepState) start() {
-	d.cores = coreUse()
+	d.cores, d.at = coreUse(), clock()
 	var kb uint64
 	if installedMemory.Find() == nil {
 		if ok, _, _ := installedMemory.Call(uintptr(unsafe.Pointer(&kb))); ok != 0 {
@@ -69,10 +70,10 @@ func (d *deepState) start() {
 // fill adds everything to a snapshot that already has its memory and page numbers.
 // busiest is the number of the busiest disk or -1, c is nil while the performance
 // counters are loading, and use is what they say about the graphics engines.
-func (d *deepState) fill(s *Snapshot, elapsed float64, busiest int, disks map[int]diskCounters, c *counters, use map[string]float64) {
-	cores := coreUse()
-	s.Drivers = drivers(d.cores, cores, elapsed)
-	d.cores = cores
+func (d *deepState) fill(s *Snapshot, busiest int, disks map[int]diskCounters, c *counters, use map[string]float64) {
+	cores, now := coreUse(), clock()
+	s.Drivers = drivers(d.cores, cores, (now - d.at).Seconds()) // the last look may be longer ago than the last snapshot
+	d.cores, d.at = cores, now
 
 	s.SwapSize, s.SwapUsed = swap()
 	s.Kernel = nonPaged()

@@ -178,11 +178,12 @@ const every = 5 * time.Second
 
 // watch measures all the time, and writes the record unless another lagbox does.
 func (a *app) watch(stop <-chan struct{}) {
-	var box *recorder.Box
+	var box *recorder.Writer
 	who := "elsewhere"
 	open := func() {
 		if b, err := recorder.Open(a.folder); err == nil {
-			box, who = b, "here"
+			// A full disk must not end the recording, it is a moment to remember.
+			box, who = b.InBackground(func(error) {}), "here"
 		} else if !errors.Is(err, recorder.ErrRecording) {
 			who = ""
 		}
@@ -236,7 +237,7 @@ func (a *app) watch(stop <-chan struct{}) {
 			continue
 		}
 		if box != nil {
-			box.Add(s) // a full disk must not end the recording, it is a moment to remember
+			box.Add(s)
 		} else if i%12 == 0 {
 			open()
 		}
