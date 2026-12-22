@@ -30,7 +30,6 @@ var japanese = Language{
 	names: map[string]string{
 		"Windows antivirus": "Windows ウイルス対策", "Windows desktop": "Windows デスクトップ", "Windows services": "Windows サービス", "Windows itself": "Windows 本体", "Windows telemetry": "Windows テレメトリ",
 		"File Explorer": "エクスプローラー", "Task Manager": "タスク マネージャー", "Linux desktop": "Linux デスクトップ", "Linux services": "Linux サービス", "macOS desktop": "macOS デスクトップ", "macOS itself": "macOS 本体", "Virtual machine": "仮想マシン",
-		"Go compiler": "Go コンパイラ", "C compiler": "C コンパイラ", "C++ compiler": "C++ コンパイラ", "Microsoft C++ compiler": "Microsoft C++ コンパイラ", "Rust compiler": "Rust コンパイラ",
 
 		"memory free": "利用可能なメモリ", "committed memory": "コミット済みメモリ", "memory and swap used": "メモリとスワップの使用量", "moved to and from disk": "メモリとディスク間の転送量",
 		"disk active time": "ディスクのアクティブな時間", "disk response time": "ディスクの応答時間", "processor speed": "プロセッサの速度", "processor load": "プロセッサ使用率", "other work takes": "他の処理にかかる時間",

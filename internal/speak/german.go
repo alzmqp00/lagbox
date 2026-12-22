@@ -31,7 +31,6 @@ belegt höchstens 20 MB und wird hier gespeichert:
 	names: map[string]string{
 		"Windows antivirus": "Windows-Virenschutz", "Windows desktop": "Windows-Desktop", "Windows services": "Windows-Dienstprozess", "Windows itself": "Windows-System", "Windows telemetry": "Windows-Telemetrie",
 		"File Explorer": "Datei-Explorer", "Task Manager": "Task-Manager", "Linux desktop": "Linux-Desktop", "Linux services": "Linux-Dienstprozess", "macOS desktop": "macOS-Desktop", "macOS itself": "macOS-System", "Virtual machine": "Virtueller Computer",
-		"Go compiler": "Go-Compiler", "C compiler": "C-Compiler", "C++ compiler": "C++-Compiler", "Rust compiler": "Rust-Compiler", "Microsoft C++ compiler": "Microsoft C++-Compiler",
 
 		"memory free": "Verfügbarer Arbeitsspeicher", "committed memory": "Zugesicherter Speicher", "memory and swap used": "Belegung von Arbeits- und Auslagerungsspeicher", "moved to and from disk": "Austausch mit dem Datenträger",
 		"disk active time": "Aktive Zeit des Datenträgers", "disk response time": "Antwortzeit des Datenträgers", "processor speed": "Prozessorgeschwindigkeit", "processor load": "Prozessorauslastung", "other work takes": "Dauer anderer Aufgaben",
@@ -44,8 +43,7 @@ belegt höchstens 20 MB und wird hier gespeichert:
 	articles: map[string]string{
 		"Windows antivirus": "der Windows-Virenschutz", "Windows desktop": "der Windows-Desktop", "Windows services": "der Windows-Dienstprozess", "Windows itself": "das Windows-System",
 		"Windows telemetry": "die Windows-Telemetrie", "File Explorer": "der Datei-Explorer", "Task Manager": "der Task-Manager", "Linux desktop": "der Linux-Desktop",
-		"Linux services": "der Linux-Dienstprozess", "macOS desktop": "der macOS-Desktop", "macOS itself": "das macOS-System", "Virtual machine": "ein virtueller Computer", "Go compiler": "der Go-Compiler",
-		"C compiler": "der C-Compiler", "C++ compiler": "der C++-Compiler", "Rust compiler": "der Rust-Compiler", "Microsoft C++ compiler": "der Microsoft C++-Compiler",
+		"Linux services": "der Linux-Dienstprozess", "macOS desktop": "der macOS-Desktop", "macOS itself": "das macOS-System", "Virtual machine": "ein virtueller Computer",
 	},
 	comma:   true,
 	percent: "\u00a0",

@@ -35,7 +35,6 @@ ordinateur, occupe au maximum 20 Mo et se trouve ici :
 	names: map[string]string{
 		"Windows antivirus": "Antivirus Windows", "Windows desktop": "Bureau Windows", "Windows services": "Processus des services Windows", "Windows itself": "Système Windows", "Windows telemetry": "Télémétrie Windows",
 		"File Explorer": "Explorateur de fichiers", "Task Manager": "Gestionnaire des tâches", "Linux desktop": "Bureau Linux", "Linux services": "Processus des services Linux", "macOS desktop": "Bureau macOS", "macOS itself": "Système macOS", "Virtual machine": "Machine virtuelle",
-		"Go compiler": "Compilateur Go", "C compiler": "Compilateur C", "C++ compiler": "Compilateur C++", "Rust compiler": "Compilateur Rust", "Microsoft C++ compiler": "Compilateur C++ de Microsoft",
 
 		"memory free": "Mémoire disponible", "committed memory": "Mémoire validée", "memory and swap used": "Mémoire et fichier d'échange utilisés", "moved to and from disk": "Échanges entre mémoire et disque",
 		"disk active time": "Temps d'activité du disque", "disk response time": "Temps de réponse du disque", "processor speed": "Vitesse du processeur", "processor load": "Utilisation du processeur", "other work takes": "Durée des autres tâches",
@@ -48,8 +47,7 @@ ordinateur, occupe au maximum 20 Mo et se trouve ici :
 	articles: map[string]string{
 		"Windows antivirus": "l'antivirus Windows", "Windows desktop": "le bureau Windows", "Windows services": "le processus des services Windows", "Windows itself": "le système Windows",
 		"Windows telemetry": "la télémétrie Windows", "File Explorer": "l'Explorateur de fichiers", "Task Manager": "le Gestionnaire des tâches", "Linux desktop": "le bureau Linux",
-		"Linux services": "le processus des services Linux", "macOS desktop": "le bureau macOS", "macOS itself": "le système macOS", "Virtual machine": "une machine virtuelle", "Go compiler": "le compilateur Go",
-		"C compiler": "le compilateur C", "C++ compiler": "le compilateur C++", "Rust compiler": "le compilateur Rust", "Microsoft C++ compiler": "le compilateur C++ de Microsoft",
+		"Linux services": "le processus des services Linux", "macOS desktop": "le bureau macOS", "macOS itself": "le système macOS", "Virtual machine": "une machine virtuelle",
 	},
 	comma:   true,
 	percent: "\u00a0",

@@ -29,7 +29,6 @@ var chinese = Language{
 	names: map[string]string{
 		"Windows antivirus": "Windows 防毒", "Windows desktop": "Windows 桌面", "Windows services": "Windows 服務", "Windows itself": "Windows 本身", "Windows telemetry": "Windows 遙測",
 		"File Explorer": "檔案總管", "Task Manager": "工作管理員", "Linux desktop": "Linux 桌面", "Linux services": "Linux 服務", "macOS desktop": "macOS 桌面", "macOS itself": "macOS 本身", "Virtual machine": "虛擬機",
-		"Go compiler": "Go 編譯器", "C compiler": "C 編譯器", "C++ compiler": "C++ 編譯器", "Microsoft C++ compiler": "Microsoft C++ 編譯器", "Rust compiler": "Rust 編譯器",
 
 		"memory free": "可用記憶體", "committed memory": "已認可的虛擬記憶體", "memory and swap used": "記憶體與交換空間使用量", "moved to and from disk": "記憶體與磁碟間的傳輸量",
 		"disk active time": "磁碟使用中時間", "disk response time": "磁碟回應時間", "processor speed": "處理器速度", "processor load": "處理器使用率", "other work takes": "其他工作所需時間",
@@ -290,7 +289,7 @@ var chinese = Language{
 		// Chinese puts no space between sentences, nor between Chinese words
 		`(。) +`, `$1`,
 		`(\p{Han}) 和 `, `$1和 `, ` 和 (\p{Han})`, ` 和$1`, `(\p{Han})和 (\p{Han})`, `$1和$2`,
-		`(Windows (?:防毒|桌面|服務|本身|遙測)|(?:Linux|macOS) (?:桌面|服務|本身)|檔案總管|工作管理員|虛擬機|編譯器) (\p{Han})`, `$1$2`,
+		`(Windows (?:防毒|桌面|服務|本身|遙測)|(?:Linux|macOS) (?:桌面|服務|本身)|檔案總管|工作管理員|虛擬機) (\p{Han})`, `$1$2`,
 		`(\p{Han}) (檔案總管|工作管理員|虛擬機)`, `$1$2`,
 	),
 	words: map[string]string{

@@ -272,7 +272,7 @@ func (l *live) rows(width int) (rows []row, chosen int, empty string) {
 	case events:
 		var all []diagnose.Episode
 		l.watcher.See(func(s *watch.State) { all = s.History.Episodes })
-		const when, lasting, impact = 16, 9, 12
+		const when, lasting, impact = 11, 9, 12 // the record is a day long, so nobody needs the year
 		program := min(max(width/6, 12), 24)
 		event := width - 2 - when - lasting - program - impact - 8
 		for i, e := range all {
@@ -280,7 +280,7 @@ func (l *live) rows(width int) (rows []row, chosen int, empty string) {
 			if l.chosen != nil && e.From.Equal(l.chosen.From) {
 				chosen = i
 			}
-			text := sign + " " + c[0][:when] + term.PadLeft(c[1], lasting) + "  " +
+			text := sign + " " + c[0][5:5+when] + term.PadLeft(c[1], lasting) + "  " +
 				term.Pad(term.Cut(c[2], event), event) + "  " + term.Pad(term.Cut(c[3], program), program) + "  " + term.Cut(c[4], impact)
 			rows = append(rows, row{text, sign, view.DegreeOf(e.Verdict)})
 		}

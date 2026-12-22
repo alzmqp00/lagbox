@@ -35,11 +35,11 @@ nothing else:
 > usual. Programs that move large amounts of data compete for access to memory and for the
 > processor cache.
 
-A big compile. Most of the compilers live for less than a second, so a task manager hardly
-sees them. lagbox works out what they have used:
+A big compile. Each compiler lives for less than a second, so a task manager hardly sees
+them. lagbox works out what they have used:
 
-> **Your processor is fully used, mostly by Go compiler.** It keeps 10 of 16 cores busy, and
-> other programs wait only briefly, so you may hardly notice it. The program was started by Go.
+> **Go is using your whole processor.** It keeps 10 of 16 cores busy, and other programs
+> wait only briefly, so you may hardly notice it.
 
 And when the computer is not to blame:
 
@@ -75,6 +75,13 @@ The same is available on every system. `lagbox live` is the window for a termina
 A small server with 1 GB of memory, on which a Node.js build ran out of it:
 
 <img src="docs/demo/lagbox.svg" width="800" alt="Somebody types lagbox. After three seconds it answers: Your computer is out of memory. Node.js holds most of it. Later, when everything is fine again, lagbox back 10m says what had happened.">
+
+## Other tools
+
+Task Manager, Process Explorer, htop and btop show what a computer is doing at this moment,
+in far more detail than lagbox. atop and sysstat keep a record as well. With all of them you
+need to know what to look for. lagbox is for everybody who does not, or who was not looking
+when it happened.
 
 ## Busy is not the same as slow
 
@@ -151,8 +158,14 @@ It says so instead of guessing.
 ## Install
 
 Take the file for your system from the [releases](https://github.com/alzmqp00/lagbox/releases)
-and start it. [docs/verify.md](docs/verify.md) explains how to check a download. The files are
-not signed, so Windows and macOS may warn you the first time.
+and start it. In a terminal on Linux or macOS, for example on a Mac with an Apple processor:
+
+    curl -LO https://github.com/alzmqp00/lagbox/releases/latest/download/lagbox-darwin-arm64
+    chmod +x lagbox-darwin-arm64
+    ./lagbox-darwin-arm64
+
+[docs/verify.md](docs/verify.md) explains how to check a download. The files are not signed,
+so Windows may warn you the first time, and so may macOS when a browser downloaded the file.
 
 Or build it, which needs nothing but Go:
 

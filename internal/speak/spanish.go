@@ -32,7 +32,6 @@ ocupa como máximo 20 MB y se guarda en:
 	names: map[string]string{
 		"Windows antivirus": "Antivirus de Windows", "Windows desktop": "Escritorio de Windows", "Windows services": "Proceso de servicios de Windows", "Windows itself": "Sistema de Windows", "Windows telemetry": "Telemetría de Windows",
 		"File Explorer": "Explorador de archivos", "Task Manager": "Administrador de tareas", "Linux desktop": "Escritorio de Linux", "Linux services": "Proceso de servicios de Linux", "macOS desktop": "Escritorio de macOS", "macOS itself": "Sistema de macOS", "Virtual machine": "Máquina virtual",
-		"Go compiler": "Compilador de Go", "C compiler": "Compilador de C", "C++ compiler": "Compilador de C++", "Rust compiler": "Compilador de Rust", "Microsoft C++ compiler": "Compilador de C++ de Microsoft",
 
 		"memory free": "Memoria disponible", "committed memory": "Memoria confirmada", "memory and swap used": "Memoria e intercambio en uso", "moved to and from disk": "Intercambio entre memoria y disco",
 		"disk active time": "Tiempo activo del disco", "disk response time": "Tiempo de respuesta del disco", "processor speed": "Velocidad del procesador", "processor load": "Uso del procesador", "other work takes": "Duración de otras tareas",
@@ -45,8 +44,7 @@ ocupa como máximo 20 MB y se guarda en:
 	articles: map[string]string{
 		"Windows antivirus": "el antivirus de Windows", "Windows desktop": "el escritorio de Windows", "Windows services": "el proceso de servicios de Windows", "Windows itself": "el sistema de Windows",
 		"Windows telemetry": "la telemetría de Windows", "File Explorer": "el Explorador de archivos", "Task Manager": "el Administrador de tareas", "Linux desktop": "el escritorio de Linux",
-		"Linux services": "el proceso de servicios de Linux", "macOS desktop": "el escritorio de macOS", "macOS itself": "el sistema de macOS", "Virtual machine": "una máquina virtual", "Go compiler": "el compilador de Go",
-		"C compiler": "el compilador de C", "C++ compiler": "el compilador de C++", "Rust compiler": "el compilador de Rust", "Microsoft C++ compiler": "el compilador de C++ de Microsoft",
+		"Linux services": "el proceso de servicios de Linux", "macOS desktop": "el escritorio de macOS", "macOS itself": "el sistema de macOS", "Virtual machine": "una máquina virtual",
 	},
 	comma:   true,
 	percent: "\u00a0",

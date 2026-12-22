@@ -32,7 +32,6 @@ var korean = Language{
 	names: map[string]string{
 		"Windows antivirus": "Windows 바이러스 백신", "Windows desktop": "Windows 바탕 화면", "Windows services": "Windows 서비스", "Windows itself": "Windows 시스템", "Windows telemetry": "Windows 원격 분석",
 		"File Explorer": "파일 탐색기", "Task Manager": "작업 관리자", "Linux desktop": "Linux 바탕 화면", "Linux services": "Linux 서비스", "macOS desktop": "macOS 바탕 화면", "macOS itself": "macOS 시스템", "Virtual machine": "가상 머신",
-		"Go compiler": "Go 컴파일러", "C compiler": "C 컴파일러", "C++ compiler": "C++ 컴파일러", "Microsoft C++ compiler": "Microsoft C++ 컴파일러", "Rust compiler": "Rust 컴파일러",
 
 		"memory free": "사용 가능한 메모리", "committed memory": "커밋된 메모리", "memory and swap used": "메모리 및 스왑 사용량", "moved to and from disk": "메모리와 디스크 간 전송량",
 		"disk active time": "디스크 활성 시간", "disk response time": "디스크 응답 시간", "processor speed": "프로세서 속도", "processor load": "프로세서 사용률", "other work takes": "다른 작업에 걸리는 시간",

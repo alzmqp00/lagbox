@@ -29,7 +29,6 @@ var simplified = Language{
 	names: map[string]string{
 		"Windows antivirus": "Windows 防病毒程序", "Windows desktop": "Windows 桌面", "Windows services": "Windows 服务", "Windows itself": "Windows 系统", "Windows telemetry": "Windows 遥测",
 		"File Explorer": "文件资源管理器", "Task Manager": "任务管理器", "Linux desktop": "Linux 桌面", "Linux services": "Linux 服务", "macOS desktop": "macOS 桌面", "macOS itself": "macOS 系统", "Virtual machine": "虚拟机",
-		"Go compiler": "Go 编译器", "C compiler": "C 编译器", "C++ compiler": "C++ 编译器", "Microsoft C++ compiler": "Microsoft C++ 编译器", "Rust compiler": "Rust 编译器",
 
 		"memory free": "可用内存", "committed memory": "已提交的内存", "memory and swap used": "内存和交换空间使用量", "moved to and from disk": "内存与磁盘间的传输量",
 		"disk active time": "磁盘活动时间", "disk response time": "磁盘响应时间", "processor speed": "处理器速度", "processor load": "处理器使用率", "other work takes": "其他任务耗时",
@@ -293,7 +292,7 @@ var simplified = Language{
 		// Chinese puts no space between sentences, nor between Chinese words
 		`(。) +`, `$1`,
 		`(\p{Han}) 和 `, `$1和 `, ` 和 (\p{Han})`, ` 和$1`, `(\p{Han})和 (\p{Han})`, `$1和$2`,
-		`(Windows (?:防病毒程序|桌面|服务|系统|遥测)|(?:Linux|macOS) (?:桌面|服务|系统)|文件资源管理器|任务管理器|虚拟机|编译器) (\p{Han})`, `$1$2`,
+		`(Windows (?:防病毒程序|桌面|服务|系统|遥测)|(?:Linux|macOS) (?:桌面|服务|系统)|文件资源管理器|任务管理器|虚拟机) (\p{Han})`, `$1$2`,
 		`(\p{Han}) (文件资源管理器|任务管理器|虚拟机)`, `$1$2`,
 	),
 	words: map[string]string{

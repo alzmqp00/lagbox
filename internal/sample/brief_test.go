@@ -60,7 +60,7 @@ func TestStarters(t *testing.T) {
 		{id: 7, parent: 2, born: 7, name: "WindowsTerminal"},
 		{id: 8, parent: 7, born: 8, name: "bash"},
 		{id: 9, parent: 8, born: 9, name: "make"},
-		{id: 10, parent: 9, born: 10, name: "C++ compiler"},
+		{id: 10, parent: 9, born: 10, name: "GCC"},
 		{id: 11, parent: 6, born: 5, name: "older than its parent"},
 		{id: 12, parent: 13, born: 12, name: "circle"},
 		{id: 13, parent: 12, born: 12, name: "circle"},

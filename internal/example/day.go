@@ -29,7 +29,7 @@ var lags = []lag{
 	}},
 	{31 * time.Minute, 4 * time.Minute, func(s *sample.Snapshot) { // a compiler that nobody notices
 		s.CPU, s.Slower = 0.97, 1.2
-		s.Programs = append(s.Programs, sample.Program{Name: "C++ compiler", CPU: 14.6, Peak: 1, Full: 12, Memory: gb})
+		s.Programs = append(s.Programs, sample.Program{Name: "MSVC", CPU: 14.6, Peak: 1, Full: 12, Memory: gb})
 	}},
 	{12 * time.Minute, 70 * time.Second, func(s *sample.Snapshot) { // memory traffic, measured with eight threads
 		s.CPU, s.Fetch, s.UsualFetch = 0.69, 232, 62

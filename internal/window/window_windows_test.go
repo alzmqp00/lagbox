@@ -64,13 +64,8 @@ func TestTheWindow(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	a := the
-	checked := func() { // waits until the answer is there
-		for end := time.Now().Add(30 * time.Second); a.checking && time.Now().Before(end); {
-			time.Sleep(50 * time.Millisecond)
-		}
-	}
+	checked := func() { answered(a) }
 	checked()
-	time.Sleep(5 * time.Second)                                                              // the first check
 	if program, err := filepath.Abs("../../dist/lagbox.exe"); err == nil && pictures != "" { // a test program has no icon
 		send(a.window, 0x80, 0, ask("shell32.dll", "ExtractIconW", 0, ptr(wide(program)), 0))
 	}
@@ -188,6 +183,13 @@ func TestTheWindow(t *testing.T) {
 	}
 }
 
+// answered waits until the window knows how the computer is.
+func answered(a *app) {
+	for end := time.Now().Add(30 * time.Second); (a.checking || a.current == nil) && time.Now().Before(end); {
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
 // dressLikeTheProgram gives this thread the manifest of lagbox, which a test program
 // does not have. Without it Windows draws its controls as it did twenty years ago.
 func dressLikeTheProgram(t *testing.T) {
@@ -273,9 +275,9 @@ func firstStart(t *testing.T, pictures string) {
 			t.Error(err)
 		}
 	}
-	time.Sleep(1500 * time.Millisecond)
+	time.Sleep(700 * time.Millisecond)
 	take("first-1-zh")
-	time.Sleep(6 * time.Second)
+	answered(the)
 	take("first-2-zh")
 	if the.selection != nil || len(the.current) == 0 {
 		t.Errorf("no answer: %+v", the.current)
