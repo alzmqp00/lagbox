@@ -116,7 +116,9 @@ func Run(folder, version string, hidden bool) error {
 	const perMonitor = -4
 	user("SetProcessDpiAwarenessContext", perMonitor)
 	if other := user("FindWindowW", ptr(wide(className)), 0); other != 0 {
-		user("PostMessageW", other, msgShow, 0, 0)
+		if !hidden { // a start at login must not open a window
+			user("PostMessageW", other, msgShow, 0, 0)
+		}
 		return nil
 	}
 
