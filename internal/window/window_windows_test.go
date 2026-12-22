@@ -136,12 +136,21 @@ func TestTheWindow(t *testing.T) {
 		language(l.Tag)
 		look("past-" + l.Tag)
 	}
+	language("de") // it has the longest name of a line
+	screen := ask("user32.dll", "GetDC", a.window)
+	if room, name := int(a.graph.left)-a.px(16), a.wide(screen, a.fontBody, a.tr("Memory")); room < name {
+		t.Errorf("%q needs %d and has %d", a.tr("Memory"), name, room)
+	}
+	ask("user32.dll", "ReleaseDC", a.window, screen)
 	language("en")
 	do(msgCommand, cmdLookDark, 0)
 	if !a.dark && windowsBuild() >= darkSince {
 		t.Error("it does not get dark")
 	}
 	look("dark-past-en")
+	language("zh-TW")
+	look("dark-past-zh")
+	language("en")
 	page(pageValues)
 	look("dark-values-en")
 	page(pageEpisodes)
@@ -213,15 +222,16 @@ func picture(window uintptr, file string) error {
 	dc := ask("gdi32.dll", "CreateCompatibleDC", screen)
 	bitmap := ask("gdi32.dll", "CreateCompatibleBitmap", screen, w, h)
 	ask("gdi32.dll", "SelectObject", dc, bitmap)
-	// The first way gives what is on the screen, with everything that Windows adds. When
-	// nobody is connected there is no screen, and it stays black; the second way still works.
-	for _, way := range []int{2, 0} {
-		if ask("user32.dll", "PrintWindow", window, dc, way) == 0 {
-			return errors.New("the window did not paint itself")
-		}
-		if ask("gdi32.dll", "GetPixel", dc, w/2, h/2) != 0 || ask("gdi32.dll", "GetPixel", dc, w/3, h/3) != 0 {
-			break
-		}
+	// The first way gives what is on the screen, with everything that Windows adds. While
+	// nobody looks at a remote computer it paints nothing, and that stays black. Then the
+	// second way at least shows what lagbox itself paints, in a plain frame.
+	if ask("user32.dll", "PrintWindow", window, dc, 2) == 0 {
+		return errors.New("the window did not paint itself")
+	}
+	if ask("gdi32.dll", "GetPixel", dc, w/2, h/2) == 0 && ask("gdi32.dll", "GetPixel", dc, w/3, h/3) == 0 {
+		const everything = 0x2 | 0x4 | 0x8 | 0x10 | 0x20
+		send(window, 0x317, dc, everything)
+		file = strings.TrimSuffix(file, ".png") + "-plain.png"
 	}
 	info := struct {
 		size          uint32

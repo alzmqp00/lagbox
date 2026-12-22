@@ -6,9 +6,6 @@ import (
 )
 
 func TestWorkTakesItsTime(t *testing.T) {
-	if System == "macOS" {
-		t.Skip("not measured there yet")
-	}
 	best := time.Hour
 	for range 5 { // the other tests may be in the way
 		best = min(best, work(5*time.Millisecond))

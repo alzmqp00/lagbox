@@ -27,11 +27,16 @@ const (
 type darwinReader struct {
 	tickRate float64 // ticks of processor time per second, 0 when unknown
 	last     map[int32]macUsage
+	before   []process // the ones in last, with what they used
 	at       time.Time
+	host     *host
+	load     macLoad
+	pages    macPages
+	disks    *diskWatch
 }
 
 func New() (Reader, error) {
-	r := &darwinReader{}
+	r := &darwinReader{host: askHost()}
 	// A program translated by Rosetta does not see the same clock as the kernel,
 	// so it cannot know the unit of the processor times.
 	if translated, ok := sysctlNumber("sysctl.proc_translated", 4); !ok || translated == 0 {
@@ -39,20 +44,31 @@ func New() (Reader, error) {
 			r.tickRate = float64(rate)
 		}
 	}
+	r.disks = watchDisks(r.host)
 	if _, err := r.Read(); err != nil {
+		r.disks.close()
 		return nil, err
 	}
 	return r, nil
 }
 
-func (r *darwinReader) Close() error { return nil }
+func (r *darwinReader) Close() error {
+	r.disks.close()
+	return nil
+}
 
-// Read leaves the total processor load, the clock speed and the disk unknown:
-// macOS offers them only through libraries that need C. The load of the programs
-// we can see is not the total, because those of other users and of the system
-// are missing from it.
 func (r *darwinReader) Read() (Snapshot, error) {
 	s := Snapshot{Cores: runtime.NumCPU(), CPU: -1, Speed: -1, Commit: -1, PageIns: -1, PageOuts: -1, GPU: -1, DiskBusy: -1, DiskDelay: -1, DiskRead: -1, DiskWrite: -1}
+
+	now := time.Now()
+	elapsed := now.Sub(r.at).Seconds()
+	first := r.at.IsZero()
+	if load, ok := r.host.load(); ok {
+		if !first {
+			s.CPU = load.since(r.load)
+		}
+		r.load = load
+	}
 
 	// The kernel's own figure for available memory, in percent. Free pages alone
 	// would be far too low, so without it memory stays unknown.
@@ -63,22 +79,37 @@ func (r *darwinReader) Read() (Snapshot, error) {
 		if value, err := syscall.Sysctl("vm.swapusage"); err == nil {
 			if swapTotal, swapUsed, ok := parseMacSwap(value); ok {
 				s.Commit = macCommit(total, s.MemFree, swapTotal, swapUsed)
+				s.SwapSize, s.SwapUsed = swapTotal, swapUsed
 			}
 		}
 	}
-
 	// The colour that Activity Monitor shows. The free memory alone says little: a
 	// fifth of it was still "free" while programs waited for the swap file.
 	if alarm, ok := sysctlNumber("kern.memorystatus_vm_pressure_level", 4); ok {
 		s.Alarm = int(alarm)
+	}
+	pages, swapKnown := r.host.memory()
+	if swapKnown && !first && elapsed > 0 {
+		s.PageIns = float64(pages.in-min(r.pages.in, pages.in)) / elapsed
+		s.PageOuts = float64(pages.out-min(r.pages.out, pages.out)) / elapsed
+	}
+	r.pages = pages
+	if !first && elapsed > 0 {
+		r.disks.take(&s, elapsed)
+	}
+	s.GPU = r.host.graphics()
+	if r.host.heat() >= heavyHeat {
+		s.Power = &Power{Hot: 1}
+	}
+	var disk syscall.Statfs_t
+	if syscall.Statfs("/", &disk) == nil {
+		s.SystemFree, s.SystemSize = disk.Bavail*uint64(disk.Bsize), disk.Blocks*uint64(disk.Bsize)
 	}
 
 	pids, err := listPids()
 	if err != nil {
 		return Snapshot{}, err
 	}
-	now := time.Now()
-	elapsed := now.Sub(r.at).Seconds()
 	seen := map[int32]macUsage{}
 	var all []process
 	var pageIns uint64
@@ -95,6 +126,9 @@ func (r *darwinReader) Read() (Snapshot, error) {
 		old, ok := r.last[pid]
 		if !ok || old.started != usage.started { // it began after the last reading, so all of this is new
 			old = macUsage{}
+			if age := now.Sub(who.started).Seconds(); r.tickRate > 0 && age >= 0 {
+				p.pace = pace(float64(usage.ticks)/r.tickRate, age, s.Cores)
+			}
 		}
 		if r.last != nil && elapsed > 0 {
 			compared = true
@@ -115,8 +149,15 @@ func (r *darwinReader) Read() (Snapshot, error) {
 		return Snapshot{}, fmt.Errorf("cannot read any process")
 	}
 	// Only the processes we can see, so the true figure is this or higher.
-	if compared {
+	if compared && !swapKnown {
 		s.PageIns = float64(pageIns) / elapsed
+	}
+	if s.CPU >= 0 && r.tickRate > 0 {
+		missing := s.CPU * float64(s.Cores)
+		for _, p := range all {
+			missing -= p.cpu
+		}
+		r.before, all = all, creditMac(r.before, all, missing)
 	}
 	s.Time, s.Programs = now, merge(all, 6)
 	r.last, r.at = seen, now

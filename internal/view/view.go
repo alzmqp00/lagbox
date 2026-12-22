@@ -260,7 +260,7 @@ func (t Text) Lasting(d time.Duration) string {
 	case d < 90*time.Minute:
 		return fmt.Sprintf(t.Words("%.0f min"), d.Minutes())
 	}
-	return fmt.Sprintf(t.Words("%.1f h"), d.Hours())
+	return t.Numbers(fmt.Sprintf(t.Words("%.1f h"), d.Hours()))
 }
 
 func (t Text) Episode(e diagnose.Episode) []string {
@@ -324,7 +324,7 @@ func (t Text) Values(s sample.Snapshot) [][]string {
 	var out [][]string
 	add := func(known bool, name, value, normal string) {
 		if known {
-			out = append(out, []string{t.Words(name), value, normal})
+			out = append(out, []string{t.Words(name), t.Numbers(value), t.Numbers(normal)})
 		}
 	}
 	percent, bytes := diagnose.Percent, diagnose.Bytes
@@ -332,24 +332,24 @@ func (t Text) Values(s sample.Snapshot) [][]string {
 	below := func(limit string) string { return "< " + limit }
 	ms := func(d time.Duration) string { return fmt.Sprintf("%.1f ms", float64(d)/float64(time.Millisecond)) }
 
-	add(s.CPU >= 0, "Processor load", percent(s.CPU), below("85 %"))
+	add(s.CPU >= 0, "Processor load", percent(s.CPU), below("85%"))
 	add(s.Speed > 0, "Processor speed (relative to nominal)", percent(s.Speed), "")
 	if p := s.Power; p != nil {
-		add(p.Limit > 0, "Guaranteed processor performance", percent(p.Limit), "100 %")
+		add(p.Limit > 0, "Guaranteed processor performance", percent(p.Limit), "100%")
 		add(p.Watts > 0, "Processor power", fmt.Sprintf("%.1f W", p.Watts), "")
 		add(p.MaxWatts > 0, "Long-term power limit", fmt.Sprintf("%.0f W", p.MaxWatts), "")
 		// Many mainboards report a constant. A low value proves nothing, so it is not shown.
 		add(p.Heat >= 40, "Processor temperature", fmt.Sprintf("%.0f °C", p.Heat), below("90 °C"))
 	}
 	add(s.Late > 0, "Scheduling delay", ms(s.Late), below("1 ms"))
-	add(s.Drivers > 0, "Interrupts and drivers (busiest core)", percent(s.Drivers), below("10 %"))
-	add(s.MemTotal > 0, "Available memory", of(s.MemFree, s.MemTotal), "> 10 %")
-	add(s.CommitLimit > 0 && s.Commit >= 0, "Committed virtual memory", of(uint64(s.Commit*float64(s.CommitLimit)), s.CommitLimit), below("90 %"))
+	add(s.Drivers > 0, "Interrupts and drivers (busiest core)", percent(s.Drivers), below("10%"))
+	add(s.MemTotal > 0, "Available memory", of(s.MemFree, s.MemTotal), "> 10%")
+	add(s.CommitLimit > 0 && s.Commit >= 0, "Committed virtual memory", of(uint64(s.Commit*float64(s.CommitLimit)), s.CommitLimit), below("90%"))
 	add(s.SwapSize > 0, "Page file in use", of(s.SwapUsed, s.SwapSize), "")
 	add(s.PageIns >= 0, "Pages read from disk", fmt.Sprintf("%.0f /s", max(s.PageIns, 0)), "")
 	add(s.PageOuts >= 0, "Pages written to disk", fmt.Sprintf("%.0f /s", max(s.PageOuts, 0)), "")
 	add(s.Fetch > 0, "Memory latency", fmt.Sprintf("%.0f ns", s.Fetch), below("160 ns"))
-	add(s.DiskBusy >= 0, "Disk active time", percent(s.DiskBusy), below("50 %"))
+	add(s.DiskBusy >= 0, "Disk active time", percent(s.DiskBusy), below("50%"))
 	add(s.DiskBusy >= 0 && s.DiskDelay > 0, "Disk response time", ms(s.DiskDelay), below("5 ms"))
 	add(s.DiskRead >= 0, "Disk transfer (read / write)", bytes(uint64(max(s.DiskRead, 0)))+"/s / "+bytes(uint64(max(s.DiskWrite, 0)))+"/s", "")
 	if d := s.Drive; d != nil {
@@ -359,13 +359,13 @@ func (t Text) Values(s sample.Snapshot) [][]string {
 		}
 		add(d.Heat > 0, "Disk temperature", fmt.Sprintf("%.0f °C", d.Heat), normal)
 	}
-	add(s.SystemSize > 0, "Free space on the system disk", of(s.SystemFree, s.SystemSize), "> 5 %")
-	add(s.GPU >= 0, "Graphics load", percent(max(s.GPU, 0)), below("90 %"))
+	add(s.SystemSize > 0, "Free space on the system disk", of(s.SystemFree, s.SystemSize), "> 5%")
+	add(s.GPU >= 0, "Graphics load", percent(max(s.GPU, 0)), below("90%"))
 	if c := s.Card; c != nil {
-		add(c.Memory > 0, "Graphics memory", of(c.Used, c.Memory), below("90 %"))
+		add(c.Memory > 0, "Graphics memory", of(c.Used, c.Memory), below("90%"))
 		add(c.Heat > 0, "Graphics temperature", fmt.Sprintf("%.0f °C", c.Heat), "")
 	}
-	add(s.Sent > 0, "Packets sent again", fmt.Sprintf("%.1f %%", 100*s.Resent), below("1 %"))
+	add(s.Sent > 0, "Packets sent again", fmt.Sprintf("%.1f%%", 100*s.Resent), below("1%"))
 	return out
 }
 

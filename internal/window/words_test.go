@@ -66,3 +66,36 @@ func TestTheWindowIsTranslated(t *testing.T) {
 		t.Errorf("found only %d texts", len(found))
 	}
 }
+
+// The letter behind & chooses something with the keyboard, so in one menu each letter may
+// be there only once. The two buttons share the Alt key with the names of the menus.
+func TestEveryKeyOfAMenuIsUnique(t *testing.T) {
+	for _, tag := range speak.Languages() {
+		l, err := speak.Choose(tag.Tag)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, together := range [][]string{
+			{"&File", "&View", "&Language", "&Help", "&Check now", "&Back to now"},
+			{"&Check now", "Copy &report", "&Delete the record...", "E&xit"},
+			{"&Back to the current state", "A&ppearance", "Minimise to the notification &area"},
+			{"Like &Windows", "&Light", "&Dark"},
+			{"&Open lagbox", "E&xit"},
+		} {
+			used := map[string]string{}
+			for _, english := range together {
+				text := l.Words(english)
+				_, after, ok := strings.Cut(text, "&")
+				if !ok || after == "" {
+					t.Errorf("%s: %q has no key", tag.Tag, text)
+					continue
+				}
+				key := strings.ToLower(string([]rune(after)[:1]))
+				if other := used[key]; other != "" {
+					t.Errorf("%s: %q and %q have the same key", tag.Tag, other, text)
+				}
+				used[key] = text
+			}
+		}
+	}
+}

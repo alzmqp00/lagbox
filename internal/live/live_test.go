@@ -62,6 +62,17 @@ func TestEveryFrameFits(t *testing.T) {
 			}
 		}
 	}
+	// No name of a line or of a period may be cut.
+	for _, tag := range speak.Languages() {
+		language, _ := speak.Choose(tag.Tag)
+		full.text, full.chosen, full.page = view.Text{Language: language}, nil, 0
+		screen := codes.ReplaceAllString(strings.Join(full.frame(100, 30, time.Now()), "\n"), "")
+		for _, name := range []string{language.Words("Processor"), language.Words("Memory"), language.Words("Disk"), full.periodName(view.Spans[full.span()])} {
+			if !strings.Contains(screen, name+" ") {
+				t.Errorf("%s: %q is cut", tag.Tag, name)
+			}
+		}
+	}
 	if got := full.frame(40, 10, time.Now()); len(got) != 1 || !strings.Contains(got[0], "small") && got[0] == "" {
 		t.Errorf("%q", got)
 	}
@@ -83,7 +94,7 @@ func TestChoosingAnEvent(t *testing.T) {
 		t.Fatalf("the third event is %+v", l.chosen)
 	}
 	screen := codes.ReplaceAllString(strings.Join(l.frame(100, 30, time.Now()), "\n"), "")
-	for _, want := range []string{"Your computer was out of memory.", "Node.js needed 14 GB", "82 %", "█"} {
+	for _, want := range []string{"Your computer was out of memory.", "Node.js needed 14 GB", "82%", "█"} {
 		if !strings.Contains(screen, want) {
 			t.Errorf("%q is missing in\n%s", want, screen)
 		}
@@ -142,6 +153,6 @@ func TestShow(t *testing.T) {
 		for _, k := range strings.Fields(keys) {
 			l.press(k)
 		}
-		os.Stdout.WriteString(strings.Join(l.frame(100, 30, time.Now()), "\n") + "\n" + strings.Repeat("-", 100) + "\n")
+		os.Stdout.WriteString(strings.Join(l.frame(100, 32, time.Now()), "\n") + "\n" + strings.Repeat("-", 100) + "\n")
 	}
 }

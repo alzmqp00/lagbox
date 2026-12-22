@@ -112,9 +112,6 @@ func TestSeesProgramsThatLiveOnlyBriefly(t *testing.T) {
 		}
 		os.Exit(0)
 	}
-	if System == "macOS" {
-		t.Skip("macOS does not tell how busy the processor is, so nothing can be missing")
-	}
 	const atOnce = 2
 	if runtime.NumCPU() < 2*atOnce {
 		t.Skip("too few cores for a clear answer")

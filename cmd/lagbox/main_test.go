@@ -50,7 +50,7 @@ func TestDurationsReadWell(t *testing.T) {
 }
 
 func TestTheWordsAreTheSameWithoutAScreen(t *testing.T) {
-	verdict := []diagnose.Verdict{{Headline: "Your disk cannot keep up.", Because: "b", Advice: "a", Facts: []diagnose.Fact{{Name: "disk busy", Value: "99 %", Normal: "under 50 %"}, {Name: "x", Value: "y"}}}}
+	verdict := []diagnose.Verdict{{Headline: "Your disk cannot keep up.", Because: "b", Advice: "a", Facts: []diagnose.Fact{{Name: "disk busy", Value: "99%", Normal: "under 50%"}, {Name: "x", Value: "y"}}}}
 	show := func(on bool) string {
 		styled = on
 		defer func() { styled = false }()

@@ -53,7 +53,7 @@ func scanning(m sample.Snapshot, _ string) *Verdict {
 		v.Facts = append(v.Facts, Fact{who.Name, fmt.Sprintf("%.0f file requests per second", who.Requests), ""})
 	}
 	if busy, words := load(m); busy >= 0 {
-		v.Facts = append(v.Facts, Fact{"processor load", words, "under 85 %"})
+		v.Facts = append(v.Facts, Fact{"processor load", words, "under 85%"})
 	}
 	return v
 }

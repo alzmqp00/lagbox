@@ -9,12 +9,14 @@ import (
 	"bytes"
 	"encoding/binary"
 	"strings"
+	"time"
 )
 
 const (
 	macBSDInfoSize = 136 // struct proc_bsdinfo, bsd/sys/proc_info.h
 	macRusageSize  = 160 // struct rusage_info_v2, bsd/sys/resource.h
 	macSwapSize    = 32  // struct xsw_usage, bsd/sys/sysctl.h
+	macPagesSize   = 152 // struct vm_statistics64, osfmk/mach/vm_statistics.h
 )
 
 type macUsage struct {
@@ -42,8 +44,9 @@ func parseMacRusage(b []byte) (macUsage, bool) {
 }
 
 type macProcess struct {
-	name   string // pbi_name, or the shorter pbi_comm when that is empty
-	parent uint64 // pbi_ppid
+	name    string // pbi_name, or the shorter pbi_comm when that is empty
+	parent  uint64 // pbi_ppid
+	started time.Time
 }
 
 func parseMacProcess(b []byte) (p macProcess) {
@@ -51,6 +54,7 @@ func parseMacProcess(b []byte) (p macProcess) {
 		return p
 	}
 	p.parent = uint64(binary.LittleEndian.Uint32(b[16:]))
+	p.started = time.Unix(int64(binary.LittleEndian.Uint64(b[120:])), int64(binary.LittleEndian.Uint64(b[128:]))*1000) // pbi_start_tvsec, pbi_start_tvusec
 	for _, field := range [][]byte{b[64:96], b[48:64]} {
 		name, _, _ := bytes.Cut(field, []byte{0})
 		if len(name) > 0 {
@@ -113,4 +117,86 @@ func macCommit(total, available, swapTotal, swapUsed uint64) float64 {
 		return -1
 	}
 	return float64(total-min(available, total)+swapUsed) / float64(total+swapTotal)
+}
+
+// macLoad is the processor time of all cores together: user, system, idle and nice.
+type macLoad [4]uint32
+
+// since returns how busy the processor was, 0 to 1, or -1. The counters begin again from
+// zero after some weeks, which the subtraction of unsigned numbers does not mind.
+func (now macLoad) since(before macLoad) float64 {
+	var spent [4]float64
+	sum := 0.0
+	for i := range now {
+		spent[i] = float64(now[i] - before[i])
+		sum += spent[i]
+	}
+	if sum == 0 {
+		return -1
+	}
+	return 1 - spent[2]/sum
+}
+
+// macPages is what has happened to memory since the computer was started, in pages.
+type macPages struct{ in, out, unpacked, packed uint64 }
+
+func parseMacPages(b []byte) macPages {
+	if len(b) < macPagesSize {
+		return macPages{}
+	}
+	at := func(offset int) uint64 { return binary.LittleEndian.Uint64(b[offset:]) }
+	return macPages{unpacked: at(96), packed: at(104), in: at(112), out: at(120)} // decompressions, compressions, swapins, swapouts
+}
+
+// macDisk is what a disk has done since the computer was started.
+type macDisk struct {
+	requests    uint64
+	read        uint64 // bytes
+	written     uint64
+	nanoseconds uint64 // that all requests together took
+}
+
+// fillMacDisks writes down the busiest disk, and what all of them have moved. active is
+// how often a disk had done something when somebody looked, of so many looks.
+func fillMacDisks(s *Snapshot, before, after map[uint64]macDisk, active map[uint64]int, looks int, elapsed float64) {
+	for id, now := range after {
+		old, ok := before[id]
+		if !ok || now.requests < old.requests || now.nanoseconds < old.nanoseconds || now.read < old.read || now.written < old.written {
+			continue // it has just been plugged in
+		}
+		took := float64(now.nanoseconds-old.nanoseconds) / 1e9
+		busy, delay := min(took/elapsed, 1), time.Duration(0)
+		if looks > 0 {
+			busy = min(busy, float64(active[id])/float64(looks))
+		}
+		if n := now.requests - old.requests; n > 0 {
+			delay = time.Duration(took / float64(n) * 1e9)
+		}
+		if s.DiskBusy < 0 || busy > s.DiskBusy {
+			s.DiskBusy, s.DiskDelay = busy, delay
+		}
+		s.DiskRead = max(s.DiskRead, 0) + float64(now.read-old.read)/elapsed
+		s.DiskWrite = max(s.DiskWrite, 0) + float64(now.written-old.written)/elapsed
+	}
+}
+
+// heavyHeat is the level of heat from which on macOS slows the computer down noticeably.
+const heavyHeat = 2
+
+// creditMac explains the processor time that no program in the list has used. On macOS
+// that can be a program that has ended, or one that we may not look into. If those that
+// came and went were hard at work, it was them: they are usually seen too young, and so
+// for less than half of what they do. Otherwise it was the system.
+func creditMac(before, all []process, missing float64) []process {
+	if missing <= 0 {
+		return all
+	}
+	brief := 0.0
+	for _, p := range cameOrWent(before, all) {
+		brief += p.pace
+	}
+	if brief >= missing/4 {
+		return credit(before, all, missing)
+	}
+	return append(credit(before, all, brief), process{name: MacOwn, cpu: missing - brief})
 }

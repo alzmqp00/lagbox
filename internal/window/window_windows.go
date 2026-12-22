@@ -422,6 +422,8 @@ func procedure(window uintptr, number uint32, w, l uintptr) uintptr {
 	switch number {
 	case msgPaint:
 		a.paint()
+	case msgPrintClient: // somebody wants a picture of the window
+		a.paintOn(w)
 	case msgErase:
 		return 1
 	case msgSize:

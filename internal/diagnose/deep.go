@@ -77,20 +77,22 @@ func slowed(m sample.Snapshot, _ string) *Verdict {
 	v := &Verdict{Cause: Slowed, Headline: "Your processor has been slowed down.", Weight: 1.5 + max(lowSpeed-max(m.Speed, 0), 0)}
 	switch {
 	case low:
-		v.Because = fmt.Sprintf("It has work to do but runs at %s of its normal speed.", Percent(m.Speed))
+		v.Because = fmt.Sprintf("The processor has work to do but runs at %s of its normal speed.", Percent(m.Speed))
 	case fallen:
-		v.Because = fmt.Sprintf("It runs at %s of the speed that it had a few minutes ago.", Percent(m.Speed/p.Best))
+		v.Because = fmt.Sprintf("The processor runs at %s of the speed that it had a few minutes ago.", Percent(m.Speed/p.Best))
 	case limited:
-		v.Because = fmt.Sprintf("The computer limits it to %s of its normal speed.", Percent(p.Limit))
+		v.Because = fmt.Sprintf("The computer limits the processor to %s of its normal speed.", Percent(p.Limit))
+	case m.Speed <= 0:
+		v.Because = "The system reports that it slows the processor down because of heat."
 	default:
-		v.Because = "It has to pause repeatedly."
+		v.Because = "The processor has to pause repeatedly."
 	}
 	switch {
 	case hot || p.Heat >= tooHot:
 		v.Headline = "Your processor is too hot and slows itself down."
 		if p.Heat >= tooHot {
 			v.Because += fmt.Sprintf(" It is %s hot, and it slows down to protect itself.", celsius(p.Heat))
-		} else {
+		} else if m.Speed > 0 {
 			v.Because += " It slows down to protect itself from heat."
 		}
 		v.Advice = "Clear the air vents, place the computer on a hard surface, and remove the dust. If the fan stays silent, have the computer checked."
@@ -99,7 +101,7 @@ func slowed(m sample.Snapshot, _ string) *Verdict {
 		v.Because += " The computer is plugged in, but the battery is still draining."
 		v.Advice = "Use the charger that came with the computer, plugged directly into a wall socket."
 	case p.Starved:
-		v.Because += " Its power supply cannot deliver enough current."
+		v.Because += " The power supply cannot deliver enough current."
 		v.Advice = "Use the charger that came with the computer. If you already do, have the charger checked."
 	case p.Saving != "":
 		v.Headline = "A power-saving setting is limiting your processor."
@@ -110,7 +112,7 @@ func slowed(m sample.Snapshot, _ string) *Verdict {
 		}[p.Saving]
 		v.Advice = "Choose a faster power mode in Settings when you need more speed."
 	case p.Battery:
-		v.Because += " It is running on battery, and many computers save energy then."
+		v.Because += " The computer is running on battery, and many computers save energy then."
 		v.Advice = "Plug it in."
 	case p.Watts > 0 && (fallen || p.MaxWatts > 0 && p.Watts >= 0.9*p.MaxWatts):
 		v.Headline = "Your processor has reached its power limit."
@@ -127,9 +129,9 @@ func slowed(m sample.Snapshot, _ string) *Verdict {
 		v.Advice = "Plug the computer in, clear the air vents, and make sure that no power-saving mode is on."
 	}
 	if m.Speed > 0 {
-		v.Facts = append(v.Facts, Fact{"processor speed", Percent(m.Speed), "100 % or more"})
+		v.Facts = append(v.Facts, Fact{"processor speed", Percent(m.Speed), "100% or more"})
 	}
-	v.Facts = append(v.Facts, Fact{"processor load", Percent(m.CPU), "under 85 %"})
+	v.Facts = append(v.Facts, Fact{"processor load", Percent(m.CPU), "under 85%"})
 	if p.Heat >= 80 {
 		v.Facts = append(v.Facts, Fact{"processor temperature", celsius(p.Heat), "under 90 °C"})
 	}
@@ -157,8 +159,8 @@ func promised(m sample.Snapshot, system string) *Verdict {
 		Because:  fmt.Sprintf("Programs have reserved %s of the %s that %s can provide. %s of physical memory is still free, so nothing is slow yet.", Bytes(used), Bytes(m.CommitLimit), system, Bytes(m.MemFree)),
 		Weight:   0.57,
 		Facts: []Fact{
-			{"committed memory", fmt.Sprintf("%s of %s", Bytes(used), Bytes(m.CommitLimit)), "under 90 %"},
-			{"memory free", fmt.Sprintf("%s of %s", Bytes(m.MemFree), Bytes(m.MemTotal)), "over 10 %"},
+			{"committed memory", fmt.Sprintf("%s of %s", Bytes(used), Bytes(m.CommitLimit)), "under 90%"},
+			{"memory free", fmt.Sprintf("%s of %s", Bytes(m.MemFree), Bytes(m.MemTotal)), "over 10%"},
 		},
 	}
 	if !v.Mild {
@@ -206,7 +208,7 @@ func traffic(m sample.Snapshot, _ string) *Verdict {
 		v.Weight = 0.59
 	}
 	busy, words := load(m)
-	v.Facts = append(v.Facts, Fact{"processor load", words, "under 85 %"})
+	v.Facts = append(v.Facts, Fact{"processor load", words, "under 85%"})
 	top := most(m.Programs, func(p sample.Program) float64 { return p.CPU })
 	if top != nil && top.CPU > mostOfIt*busy*float64(m.Cores) {
 		v.Culprit = top.Name
@@ -227,7 +229,7 @@ func drivers(m sample.Snapshot, _ string) *Verdict {
 		Because:  fmt.Sprintf("One core spends %s of its time on signals from devices. Sound can crackle and the mouse can stutter. No program is the cause.", Percent(m.Drivers)),
 		Advice:   "Unplug devices one at a time to find the cause, and update the network, sound and graphics drivers.",
 		Weight:   1.1,
-		Facts:    []Fact{{"interrupts on one core", Percent(m.Drivers), "under 10 %"}},
+		Facts:    []Fact{{"interrupts on one core", Percent(m.Drivers), "under 10%"}},
 	}
 }
 
@@ -241,7 +243,7 @@ func host(m sample.Snapshot, _ string) *Verdict {
 		Because:  fmt.Sprintf("It gave %s of your processor time to others.", Percent(m.Stolen)),
 		Advice:   "Move to another host, or contact the person who manages it. This cannot be fixed from inside the virtual machine.",
 		Weight:   1.3 + m.Stolen,
-		Facts:    []Fact{{"time given to others", Percent(m.Stolen), "under 5 %"}},
+		Facts:    []Fact{{"time given to others", Percent(m.Stolen), "under 5%"}},
 	}
 }
 
@@ -279,7 +281,7 @@ func noRoom(m sample.Snapshot, _ string) *Verdict {
 		Because:  "A disk needs free space to stay fast, and the system needs it for updates and as extra memory.",
 		Advice:   "Empty the trash and move large files to another location.",
 		Weight:   0.56,
-		Facts:    []Fact{{"disk free", fmt.Sprintf("%s of %s", Bytes(m.SystemFree), Bytes(m.SystemSize)), "over 10 %"}},
+		Facts:    []Fact{{"disk free", fmt.Sprintf("%s of %s", Bytes(m.SystemFree), Bytes(m.SystemSize)), "over 10%"}},
 	}
 	if m.SystemFree < gb/2 {
 		v.Mild, v.Weight = false, 1.7
@@ -303,7 +305,7 @@ func cardMemory(m sample.Snapshot, _ string) *Verdict {
 		Advice:   "Choose smaller textures or a lower resolution in a game. Otherwise close what uses the graphics card.",
 		Weight:   0.9,
 		Facts: []Fact{
-			{"graphics memory used", fmt.Sprintf("%s of %s", Bytes(c.Used), Bytes(c.Memory)), "under 90 %"},
+			{"graphics memory used", fmt.Sprintf("%s of %s", Bytes(c.Used), Bytes(c.Memory)), "under 90%"},
 			{"did not fit", Bytes(c.Spilled), "near 0"},
 		},
 	}
@@ -323,7 +325,7 @@ func network(m sample.Snapshot, _ string) *Verdict {
 		Because:  fmt.Sprintf("%.0f of 100 packets had to be sent again, so web pages and videos are slow although this computer itself is fine.", 100*m.Resent),
 		Advice:   "Move closer to the router or use a network cable. If that does not help, restart the router.",
 		Weight:   0.54,
-		Facts:    []Fact{{"data sent again", Percent(m.Resent), "under 1 %"}},
+		Facts:    []Fact{{"data sent again", Percent(m.Resent), "under 1%"}},
 	}
 }
 

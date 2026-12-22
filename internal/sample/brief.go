@@ -15,32 +15,39 @@ func credit(before, all []process, missing float64) []process {
 	if missing <= 0 {
 		return all
 	}
-	type one struct {
-		id   uint64
-		born int64
-	}
-	there := make(map[one]bool, len(all))
-	var brief []process
+	brief := cameOrWent(before, all)
 	sum := 0.0
-	for _, p := range all {
-		there[one{p.id, p.born}] = true
-		if p.pace > 0 {
-			brief = append(brief, p)
-			sum += p.pace
-		}
-	}
-	for _, p := range before {
-		if !there[one{p.id, p.born}] {
-			p.pace = max(p.pace, p.cpu, leastPace)
-			brief = append(brief, p)
-			sum += p.pace
-		}
+	for _, p := range brief {
+		sum += p.pace
 	}
 	all = slices.Clip(all)
 	for _, p := range brief {
 		all = append(all, process{id: p.id, parent: p.parent, born: p.born, name: p.name, cpu: missing * p.pace / sum, ended: true})
 	}
 	return all
+}
+
+// cameOrWent returns the programs that are only in one of the two readings, with their pace.
+func cameOrWent(before, all []process) []process {
+	type one struct {
+		id   uint64
+		born int64
+	}
+	there := make(map[one]bool, len(all))
+	var out []process
+	for _, p := range all {
+		there[one{p.id, p.born}] = true
+		if p.pace > 0 {
+			out = append(out, p)
+		}
+	}
+	for _, p := range before {
+		if !there[one{p.id, p.born}] {
+			p.pace = max(p.pace, p.cpu, leastPace)
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // leastPace is for a program that has not had the time to show what it does.

@@ -163,7 +163,7 @@ func (a *app) paintGraph(dc uintptr) {
 		half.top, half.bottom = half.bottom, r.bottom
 		now := "–"
 		if v := value(reading); reading.Known && v >= 0 {
-			now = diagnose.Percent(float64(v))
+			now = a.text.Numbers(diagnose.Percent(float64(v)))
 		}
 		a.write(dc, a.fontBody, a.colours.grey, now, half, oneLine)
 	}
@@ -234,8 +234,11 @@ func (a *app) paintLegend(dc uintptr) {
 
 func (a *app) paint() {
 	var p painting
-	screen := user("BeginPaint", a.window, ptr(&p))
-	defer user("EndPaint", a.window, ptr(&p))
+	a.paintOn(user("BeginPaint", a.window, ptr(&p)))
+	user("EndPaint", a.window, ptr(&p))
+}
+
+func (a *app) paintOn(screen uintptr) {
 	var all rect
 	user("GetClientRect", a.window, ptr(&all))
 	if all.w() == 0 || all.h() == 0 {
@@ -282,7 +285,13 @@ func (a *app) layout() {
 	y += a.px(8)
 	move(a.span, edge, y, a.px(150), a.px(200))
 	y += a.px(33)
-	a.graph = rect{int32(edge + a.px(78)), int32(y), int32(all.w() - edge), int32(y + a.px(150))}
+	names := a.px(68) // the widest name beside the graph; some languages have long ones
+	screen := user("GetDC", a.window)
+	for _, name := range lanes {
+		names = max(names, a.wide(screen, a.fontBody, a.tr(name)))
+	}
+	user("ReleaseDC", a.window, screen)
+	a.graph = rect{int32(edge + names + a.px(10)), int32(y), int32(all.w() - edge), int32(y + a.px(150))}
 	y += a.px(150 + 26)
 	user("SendMessageW", a.status, msgSize, 0, 0)
 	var bar rect

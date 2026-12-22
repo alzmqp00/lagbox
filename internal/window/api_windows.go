@@ -215,6 +215,7 @@ const (
 	msgDestroy      = 0x0002
 	msgSize         = 0x0005
 	msgPaint        = 0x000F
+	msgPrintClient  = 0x0318
 	msgClose        = 0x0010
 	msgErase        = 0x0014
 	msgColours      = 0x0015

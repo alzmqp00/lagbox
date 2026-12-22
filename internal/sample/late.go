@@ -106,12 +106,11 @@ type watched struct {
 	started bool
 }
 
-// Open returns the reader of this system. On macOS the delay stays unknown: timers
-// there may be late on purpose, to save energy, and nobody has measured how much.
+// Open returns the reader of this system.
 func Open() (Reader, error) {
 	r, err := New()
-	if err != nil || System == "macOS" {
-		return r, err
+	if err != nil {
+		return nil, err
 	}
 	return &watched{Reader: r, late: watchLateness()}, nil
 }
@@ -123,6 +122,12 @@ func (w *watched) Read() (Snapshot, error) {
 	// we have caused ourselves is not what somebody wants to know.
 	if !w.started {
 		s.Late, s.Worst, s.Slower, s.Fetch, w.started = 0, 0, 0, 0, true
+	}
+	// macOS wakes programs a little late on purpose, to save energy: half of the time more
+	// than 1 ms on a computer at rest, and 42 ms with two busy threads for every core. So
+	// while there is little to do, a delay proves nothing.
+	if System == "macOS" && s.CPU < 0.5 {
+		s.Late, s.Worst = 0, 0
 	}
 	w.late.crowded.Store(s.CPU > 0.8)
 	w.late.working.Store(s.CPU >= 0.15)

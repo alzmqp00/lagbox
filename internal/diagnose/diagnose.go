@@ -136,6 +136,9 @@ func whoStarted(v *Verdict, m sample.Snapshot) {
 	default:
 		return
 	}
+	if v.Culprit == sample.MacOwn {
+		v.Because += " macOS does not let other programs look into its own. Activity Monitor shows which one it is."
+	}
 	for _, p := range m.Programs {
 		if p.Name == v.Culprit && p.By != "" {
 			v.Because += fmt.Sprintf(" The program was started by %s.", p.By)
@@ -175,13 +178,13 @@ func memory(m sample.Snapshot, system string) *Verdict {
 	if !m.Zram && waitForPages(m) < waiting {
 		spilling = false // nobody stands still because of those pages
 	}
-	v := &Verdict{Cause: Memory, Facts: []Fact{{"memory free", fmt.Sprintf("%s of %s", Bytes(m.MemFree), Bytes(m.MemTotal)), "over 10 %"}}}
+	v := &Verdict{Cause: Memory, Facts: []Fact{{"memory free", fmt.Sprintf("%s of %s", Bytes(m.MemFree), Bytes(m.MemTotal)), "over 10%"}}}
 	if m.Commit > 0.9 { // below that it is normal and explains nothing
 		name := "memory and swap used"
 		if system == "Windows" {
 			name = "committed memory"
 		}
-		v.Facts = append(v.Facts, Fact{name, Percent(m.Commit), "under 90 %"})
+		v.Facts = append(v.Facts, Fact{name, Percent(m.Commit), "under 90%"})
 	}
 	top := most(m.Programs, func(p sample.Program) float64 { return float64(p.Memory) })
 	big := top != nil && float64(top.Memory) >= 0.2*float64(m.MemTotal)
@@ -281,7 +284,7 @@ func disk(m sample.Snapshot, _ string) *Verdict {
 		Because:  "Every request to the disk has to wait. No single program could be identified as the cause.",
 		Advice:   "If this happens often, check the health of the disk and how much free space it has.",
 		Weight:   1 + min(float64(m.DiskDelay)/float64(200*time.Millisecond), 1),
-		Facts:    []Fact{{"disk active time", Percent(m.DiskBusy), "under 50 %"}},
+		Facts:    []Fact{{"disk active time", Percent(m.DiskBusy), "under 50%"}},
 	}
 	if m.DiskDelay >= 0 {
 		v.Facts = append(v.Facts, Fact{"disk response time", milliseconds(m.DiskDelay), "under 5 ms"})
@@ -376,7 +379,7 @@ func processor(m sample.Snapshot, _ string) *Verdict {
 		return nil
 	}
 	used := busy * float64(m.Cores)
-	facts := []Fact{{"processor load", words, "under 85 %"}}
+	facts := []Fact{{"processor load", words, "under 85%"}}
 	slower := slowdown(m)
 	mild := slower > 0 && slower < noticeable
 	rest := "other programs get only the remaining time."
@@ -497,7 +500,7 @@ func oneCore(m sample.Snapshot, _ string) *Verdict {
 		Weight:   0.5,
 		Facts: []Fact{
 			{top.Name, fmt.Sprintf("%s of one core", Percent(top.Peak)), ""},
-			{"processor load", words, "under 85 %"},
+			{"processor load", words, "under 85%"},
 		},
 	}
 }
@@ -551,7 +554,7 @@ func graphics(m sample.Snapshot, _ string) *Verdict {
 		Because:  "Everything on the screen has to pass through it. No single program could be identified as using most of it.",
 		Advice:   "Close windows that play video or show 3D content.",
 		Weight:   0.7,
-		Facts:    []Fact{{"graphics card load", Percent(m.GPU), "under 90 %"}},
+		Facts:    []Fact{{"graphics card load", Percent(m.GPU), "under 90%"}},
 	}
 	top := most(m.Programs, func(p sample.Program) float64 { return p.GPU })
 	if top != nil && top.GPU > mostOfIt*m.GPU {
@@ -604,16 +607,16 @@ func nothing(m sample.Snapshot) Verdict {
 		v.Advice = "If it feels slow, the cause may be in those parts, or in the network."
 	}
 	if busy, words := load(m); busy >= 0 {
-		v.Facts = append(v.Facts, Fact{"processor load", words, "under 85 %"})
+		v.Facts = append(v.Facts, Fact{"processor load", words, "under 85%"})
 	}
 	if m.MemTotal > 0 {
-		v.Facts = append(v.Facts, Fact{"memory free", fmt.Sprintf("%s of %s", Bytes(m.MemFree), Bytes(m.MemTotal)), "over 10 %"})
+		v.Facts = append(v.Facts, Fact{"memory free", fmt.Sprintf("%s of %s", Bytes(m.MemFree), Bytes(m.MemTotal)), "over 10%"})
 	}
 	if m.DiskBusy >= 0 {
-		v.Facts = append(v.Facts, Fact{"disk active time", Percent(m.DiskBusy), "under 50 %"})
+		v.Facts = append(v.Facts, Fact{"disk active time", Percent(m.DiskBusy), "under 50%"})
 	}
 	if m.GPU >= 0 {
-		v.Facts = append(v.Facts, Fact{"graphics card load", Percent(m.GPU), "under 90 %"})
+		v.Facts = append(v.Facts, Fact{"graphics card load", Percent(m.GPU), "under 90%"})
 	}
 	if m.Late >= longWait {
 		v.Cause = Unclear
@@ -771,7 +774,7 @@ func milliseconds(d time.Duration) string {
 }
 
 // Percent and Bytes write numbers the way a person would say them.
-func Percent(x float64) string { return fmt.Sprintf("%.0f %%", 100*x) }
+func Percent(x float64) string { return fmt.Sprintf("%.0f%%", 100*x) }
 
 func Bytes(n uint64) string {
 	switch {
@@ -809,7 +812,7 @@ func inPast(v Verdict) Verdict {
 		"Programs that need it wait", "Programs that needed it waited",
 		"so you may hardly notice it", "so you may hardly have noticed it",
 		"Your processor has been slowed", "Your processor was slowed",
-		"It has work to do but runs at", "It had work to do but ran at",
+		"The processor has work to do but runs at", "The processor had work to do but ran at",
 		" is using your whole processor", " was using your whole processor",
 		"Your processor is fully used", "Your processor was fully used",
 		" has stopped responding", " stopped responding",
@@ -840,10 +843,12 @@ func inPast(v Verdict) Verdict {
 		"graphics card is fully used", "graphics card was fully used",
 		"Your network is losing", "Your network was losing",
 		" is waiting for a disk that does not respond", " was waiting for a disk that did not respond",
-		"It runs at", "It ran at",
+		"The processor runs at", "The processor ran at",
 		"that it had a few minutes ago", "that it had had a few minutes before",
 		"The computer limits", "The computer limited",
-		"It has to pause", "It had to pause",
+		"The processor has to pause", "The processor had to pause",
+		"The system reports that it slows", "The system reported that it slowed",
+		"The computer is running on battery", "The computer was running on battery",
 		"computer is plugged in", "computer was plugged in",
 		"battery is still draining", "battery was still draining",
 		"supply cannot deliver", "supply could not deliver",

@@ -21,6 +21,16 @@ func TestReadThisMac(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Logf("%+v", s)
+	if s.CPU < 0.9/float64(s.Cores) || s.CPU > 1 {
+		t.Errorf("one of %d cores was busy, and that shows as %v", s.Cores, s.CPU)
+	}
+	if s.DiskBusy < 0 || s.DiskBusy > 1 || s.DiskRead < 0 || s.DiskWrite < 0 || s.PageIns < 0 || s.PageOuts < 0 {
+		t.Errorf("disk %v %v %v, pages %v %v", s.DiskBusy, s.DiskRead, s.DiskWrite, s.PageIns, s.PageOuts)
+	}
+	if s.SystemSize < 1<<30 || s.SystemFree == 0 || s.SystemFree > s.SystemSize {
+		t.Errorf("%d free of %d on the disk", s.SystemFree, s.SystemSize)
+	}
 	if s.MemTotal < 1<<30 || s.MemFree == 0 || s.MemFree > s.MemTotal {
 		t.Errorf("memory: %d free of %d", s.MemFree, s.MemTotal)
 	}

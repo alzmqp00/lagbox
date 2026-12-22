@@ -52,6 +52,10 @@ func Antivirus(name string) bool {
 	return false
 }
 
+// MacOwn stands for the programs of macOS and of other users together. The system does not
+// tell others what those do, only how much time is missing.
+const MacOwn = "macOS itself"
+
 // PartOfSystem reports whether a program belongs to the operating system, so
 // that telling somebody to close it would be bad advice.
 func PartOfSystem(name string) bool {

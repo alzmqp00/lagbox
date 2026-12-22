@@ -119,7 +119,7 @@ func TestReportAndValues(t *testing.T) {
 		l, _ := speak.Choose(asked)
 		tx := Text{l}
 		got := tx.Report(v, "now", s, h.Episodes, "test")
-		for _, want := range []string{"Chrome", "45.0 W", "93 °C", "70 %", "100 GB / 400 GB", l.Sentence(v.Headline)} {
+		for _, want := range []string{"Chrome", "45.0 W", "93 °C", "70%", "100 GB / 400 GB", l.Sentence(v.Headline)} {
 			if !strings.Contains(got, want) {
 				t.Errorf("%s: %q is missing in\n%s", asked, want, got)
 			}

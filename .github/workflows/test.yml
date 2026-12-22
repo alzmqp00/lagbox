@@ -16,10 +16,10 @@ jobs:
       - run: go run ./cmd/lagbox
       - if: runner.os == 'Linux'
         run: bash test/induce/loss.sh
-      - if: runner.os == 'macOS'
-        run: bash test/induce/run.sh 1 cpu onecore half none memory
+      - if: runner.os == 'macOS' # Spotlight reads everything that a build writes, and takes most of the processor for it
+        run: sudo mdutil -a -i off > /dev/null; bash test/induce/run.sh 1 cpu brief onecore disk half none memory
       - if: runner.os == 'Windows'
-        run: bash test/induce/run.sh 1 cpu onecore hang memory promise # its disk is busy by itself
+        run: bash test/induce/run.sh 1 cpu brief onecore hang memory promise # its disk is busy by itself
   blind:
     runs-on: ubuntu-latest
     timeout-minutes: 15

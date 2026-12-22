@@ -94,6 +94,8 @@ func everything() []diagnose.Verdict {
 		func(x s) { x.GPU, x.Card = 0.98, &sample.Card{Memory: 8 * gb, Heat: 91, TooHot: 90} },
 		func(x s) { x.Sent, x.Resent = 300, 0.12 },
 		func(x s) { x.Blocked = []string{"Code"} },
+		func(x s) { x.CPU, x.Speed, x.Power = 0.7, -1, &sample.Power{Hot: 1} },
+		func(x s) { x.CPU, x.Programs[0].CPU, x.Programs[0].Name = 0.97, 7, sample.MacOwn },
 		func(x s) { x.CPU, x.Programs[1].CPU, x.Programs[2].Requests = 0.7, 4.5, 30000 },
 		func(x s) { x.CPU, x.Programs[1].CPU = 0.4, 1.5 },
 		func(x s) { x.CPU, x.Programs[1].CPU, x.Programs[2].Requests = 0.97, 7, 30000 },
@@ -217,7 +219,7 @@ func TestExamplesInChinese(t *testing.T) {
 		"Node.js holds 844 MB of 968 MB. Linux has to use the disk as extra memory, which is many times slower.":                                  "Node.js 使用了 844 MB（共 968 MB）。Linux 必須改用磁碟存放記憶體的內容，速度會慢許多倍。",
 		"If it happens again, close Node.js. That gives back up to 844 MB.":                                                                       "若再次發生，關閉 Node.js 最多可釋放 844 MB。",
 		"It kept 11 of 16 cores busy, and everything else took about 6 times as long.":                                                            "它占用了 16 個核心中的 11 個，其他工作所需時間約為平常的 6 倍。",
-		"No single program is the cause. The largest users are Chrome, Node.js and Windows antivirus. Everything else takes about twice as long.": "沒有單一程式是主要原因，使用最多的是 Chrome、Node.js、Windows 防毒。其他工作所需時間約為平常的 2 倍。",
+		"No single program is the cause. The largest users are Chrome, Node.js and Windows antivirus. Everything else takes about twice as long.": "沒有單一程式是主要原因。使用最多的是 Chrome、Node.js 和 Windows 防毒。其他工作所需時間約為平常的 2 倍。",
 	} {
 		if got := chinese.Sentence(english); got != want {
 			t.Errorf("%s\n got %s\nwant %s", english, got, want)
@@ -260,6 +262,42 @@ func TestTheProgramItselfIsTranslated(t *testing.T) {
 		text := strings.NewReplacer(`\n`, "\n", `\"`, `"`).Replace(strings.Trim(m[1], `"`))
 		if _, ok := chinese.words[text]; !ok {
 			t.Errorf("no translation for %q", text)
+		}
+	}
+}
+
+func TestNumbersOfEveryLanguage(t *testing.T) {
+	const text = "7.0 GB of 16 GB, 12.5 ms, 97%, version 1.27.5, python3.11 and Node.js 2.4 KB/s"
+	for tag, want := range map[string]string{
+		"en": text, "ja": text,
+		"de":    "7,0 GB of 16 GB, 12,5 ms, 97\u00a0%, version 1.27.5, python3.11 and Node.js 2,4 KB/s",
+		"fr":    "7,0 Go of 16 Go, 12,5 ms, 97\u00a0%, version 1.27.5, python3.11 and Node.js 2,4 Ko/s",
+		"pt-BR": "7,0 GB of 16 GB, 12,5 ms, 97%, version 1.27.5, python3.11 and Node.js 2,4 KB/s",
+	} {
+		l, err := Choose(tag)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := l.Numbers(text); got != want || l.Numbers(got) != want {
+			t.Errorf("%s: %q", tag, got)
+		}
+	}
+}
+
+func TestNamesWithAnArticle(t *testing.T) {
+	const reason = "Windows antivirus is reading and writing 191 MB per second, and other programs have to wait."
+	for tag, want := range map[string]string{
+		"de": "Der Windows-Virenschutz liest", "fr": "L'antivirus Windows lit", "es": "El antivirus de Windows está", "pt-BR": "O antivírus do Windows está",
+	} {
+		l, _ := Choose(tag)
+		if got := l.Sentence(reason); !strings.HasPrefix(got, want) {
+			t.Errorf("%s: %s", tag, got)
+		}
+		if got := l.Sentence(strings.Replace(reason, "Windows antivirus", "ffmpeg", 1)); !strings.HasPrefix(got, "ffmpeg ") && !strings.HasPrefix(got, "O ffmpeg ") {
+			t.Errorf("%s: %s", tag, got)
+		}
+		if got := l.Sentence("Your computer is working normally, but Windows antivirus is using a full processor core."); strings.Contains(got, want[:5]) {
+			t.Errorf("%s: a capital letter in the middle of a sentence: %s", tag, got)
 		}
 	}
 }

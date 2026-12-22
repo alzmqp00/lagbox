@@ -37,10 +37,26 @@ func (l *live) paint(code, text string) string {
 
 const (
 	margin = 2
-	labels = 18 // the names of the lines and their values
 
 	leastColumns, leastLines = 60, 18
 )
+
+// values is the room for a number like "100%", with a gap after it.
+const values = 8
+
+// labels returns the room to the left of the graph: for the longest name of a line with its
+// value, or for the name of a period below them.
+func (l *live) labels() int {
+	names := 10
+	for _, name := range []string{"Processor", "Memory", "Disk"} {
+		names = max(names, term.Width(l.text.Words(name)))
+	}
+	room := min(names, 16) + values
+	for _, minutes := range view.Spans {
+		room = max(room, term.Width(l.periodName(minutes))+2)
+	}
+	return min(room, 24)
+}
 
 // frame is everything on a screen of this size.
 func (l *live) frame(columns, lines int, now time.Time) []string {
@@ -74,8 +90,10 @@ func (l *live) frame(columns, lines int, now time.Time) []string {
 	}
 	out = append(out, "")
 
-	// The graph gets about half of what is left, the list the rest.
-	high := min(max((lines-len(out)-12)/6, 1), 5)
+	// The graph gets as much as it can use, and the list at least its title and eight lines.
+	high := 1
+	for left := lines - len(out) - 2 - 9; high < 5 && heightOf(high+1) <= left; high++ {
+	}
 	for _, line := range l.graph(inner, high, now) {
 		add(line)
 	}
@@ -89,6 +107,15 @@ func (l *live) frame(columns, lines int, now time.Time) []string {
 	return append(out[:lines-1], left+l.footer(inner))
 }
 
+// heightOf returns the lines of a graph whose three parts are that high: with a gap between
+// them, the marks of the slow moments and the clock.
+func heightOf(high int) int {
+	if high == 1 {
+		return 5
+	}
+	return 3*high + 4
+}
+
 func (l *live) block(good, plain string) string {
 	if l.blocks {
 		return good
@@ -99,6 +126,7 @@ func (l *live) block(good, plain string) string {
 func (l *live) graph(width, high int, now time.Time) []string {
 	minutes := view.Spans[l.span()]
 	from := now.Add(-time.Duration(minutes) * time.Minute)
+	labels := l.labels()
 	across := width - labels
 	var columns []view.Column
 	var episodes []diagnose.Episode
@@ -125,9 +153,9 @@ func (l *live) graph(width, high int, now time.Time) []string {
 		}
 		value := "–"
 		if v := lane.value(reading); reading.Known && v >= 0 {
-			value = diagnose.Percent(float64(v))
+			value = l.text.Numbers(diagnose.Percent(float64(v)))
 		}
-		label := term.Pad(term.Cut(l.text.Words(lane.name), labels-8), labels-8) + term.PadLeft(value, 6) + "  "
+		label := term.Pad(term.Cut(l.text.Words(lane.name), labels-values), labels-values) + term.PadLeft(value, values-2) + "  "
 		for i, row := range l.bars(columns, lane.value, high) {
 			if i < high-1 {
 				out = append(out, strings.Repeat(" ", labels)+l.paint(lane.colour, row))
@@ -157,7 +185,7 @@ func (l *live) graph(width, high int, now time.Time) []string {
 			line += l.paint(degreeColours[d], l.block("▀", "="))
 		}
 	}
-	return append(out, line, l.paint(faint, l.times(across, minutes, from, now)))
+	return append(out, line, l.paint(faint, l.times(labels, across, minutes, from, now)))
 }
 
 // bars draws a line of the graph with letters that fill an eighth of their place, two
@@ -181,7 +209,7 @@ func (l *live) bars(columns []view.Column, value func(view.Column) float32, high
 }
 
 // times writes the clock below the graph, and to the left of it which part is shown.
-func (l *live) times(across, minutes int, from, now time.Time) string {
+func (l *live) times(labels, across, minutes int, from, now time.Time) string {
 	line := []rune(strings.Repeat(" ", across))
 	for _, t := range view.Ticks(from, now) {
 		text := []rune(t.Format("15:04"))

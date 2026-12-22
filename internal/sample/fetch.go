@@ -1,4 +1,4 @@
-//go:build amd64 || (arm64 && (linux || darwin))
+//go:build amd64 || (arm64 && linux)
 
 package sample
 
@@ -13,6 +13,8 @@ import "math/rand/v2"
 const (
 	places = 1024 // how many fetches make one measurement
 	apart  = 2048 // bytes from one to the next, too far for the processor to guess where it goes on
+
+	fromCache = 30.0 // nanoseconds. No memory is that fast; the quickest that was measured took 62
 )
 
 // path is a chain through two megabytes. Every place says where the next one is, and
@@ -45,6 +47,9 @@ func (p path) fetch() float64 {
 		if best == 0 || took < best {
 			best = took
 		}
+	}
+	if best < fromCache { // the cache was not emptied, so this says nothing about the memory
+		return 0
 	}
 	return best
 }

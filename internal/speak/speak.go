@@ -26,13 +26,19 @@ type Language struct {
 	small     bool              // what follows it begins with a small letter
 	and       string            // between the last two of a list, with its spaces; empty means the same as between the others
 	names     map[string]string // programs that belong to the system, and what is measured
+	articles  map[string]string // the same programs in the middle of a sentence, for *1 in a rule
+	article   string            // for all other programs, for *1 in a rule
 	values    []rule
 	words     map[string]string // everything else, by its English text
+
+	comma   bool   // it writes 1,5 and not 1.5
+	percent string // what it puts between a number and the percent sign
+	bytes   bool   // it writes Go, Mo and Ko
 }
 
 type rule struct {
 	english *regexp.Regexp
-	other   string // with $1 and so on; a number after @ is a list of names
+	other   string // with $1 and so on; *1 is a name with its article, and @1 is a list of names
 }
 
 // languages are the translations. Every file of a language adds its own.
@@ -134,6 +140,32 @@ func (l Language) Sentence(text string) string {
 	for _, r := range l.sentences {
 		text = r.apply(text, l)
 	}
+	return l.Numbers(text)
+}
+
+var (
+	pointed = regexp.MustCompile(`[\p{L}\p{N}_.]*\d\.\d[\p{L}\p{N}_.]*`)
+	decimal = regexp.MustCompile(`^\d+\.\d+$`)
+	percent = regexp.MustCompile(`(\d)%`)
+	bytes   = regexp.MustCompile(`(\d )([KMG])B`)
+)
+
+// Numbers writes the numbers of a text the way this language does.
+func (l Language) Numbers(text string) string {
+	if l.comma {
+		text = pointed.ReplaceAllStringFunc(text, func(found string) string {
+			if !decimal.MatchString(found) { // a version, or a part of a name
+				return found
+			}
+			return strings.Replace(found, ".", ",", 1)
+		})
+	}
+	if l.percent != "" {
+		text = percent.ReplaceAllString(text, "$1"+l.percent+"%")
+	}
+	if l.bytes {
+		text = bytes.ReplaceAllString(text, "${1}${2}o")
+	}
 	return text
 }
 
@@ -146,6 +178,7 @@ func (l Language) Fact(f diagnose.Fact) diagnose.Fact {
 	for _, r := range l.values {
 		f.Value, f.Normal = r.apply(f.Value, l), r.apply(f.Normal, l)
 	}
+	f.Value, f.Normal = l.Numbers(f.Value), l.Numbers(f.Normal)
 	return f
 }
 
@@ -171,17 +204,34 @@ func (r rule) apply(text string, l Language) string {
 		out := r.other
 		for i := len(parts) - 1; i > 0; i-- {
 			out = strings.ReplaceAll(out, fmt.Sprintf("@%d", i), l.list(parts[i]))
+			out = strings.ReplaceAll(out, fmt.Sprintf("*%d", i), l.called(parts[i]))
 			out = strings.ReplaceAll(out, fmt.Sprintf("$%d", i), l.Name(parts[i]))
+		}
+		if strings.HasPrefix(r.other, "*") && l.called(parts[1]) != l.Name(parts[1]) { // it begins with an article
+			first, size := utf8.DecodeRuneInString(out)
+			out = string(unicode.ToUpper(first)) + out[size:]
 		}
 		return out
 	})
+}
+
+// called is a name as it stands in a sentence. Many languages do not say "antivirus does
+// something", but "the antivirus does something".
+func (l Language) called(name string) string {
+	if other, ok := l.articles[name]; ok {
+		return other
+	}
+	if _, ok := l.names[name]; ok { // it needs none, or it is no program
+		return l.Name(name)
+	}
+	return l.article + name
 }
 
 // list translates "A, B and C".
 func (l Language) list(text string) string {
 	names := strings.Split(strings.ReplaceAll(text, " and ", ", "), ", ")
 	for i := range names {
-		names[i] = l.Name(names[i])
+		names[i] = l.called(names[i])
 	}
 	if n := len(names) - 1; l.and != "" && n > 0 {
 		return strings.Join(names[:n], l.Words(", ")) + l.and + names[n]
