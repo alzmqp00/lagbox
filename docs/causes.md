@@ -96,6 +96,7 @@ busiest, and lagbox says so.
 | What happens | How lagbox knows | |
 |---|---|---|
 | It is full, and pages go back and forth (thrashing) | free memory, pages read and written, how long programs wait for them, and pages that were needed again right after they had been thrown out | measured |
+| Linux ended a program because no memory was left | the counter of the kernel, also for a container | measured |
 | Virtual memory is full while real memory is free | what Windows has promised, compared with what it can promise | measured |
 | A driver never gives memory back | memory of the kernel that cannot be moved | from the system |
 | Part of the memory is not usable | installed compared with usable (Windows) | from the system |
@@ -115,14 +116,15 @@ but not used, nothing was slow at all: programs only fail when they ask for more
 | It is too hot and slows down | its temperature, its own limit, and its count of slowdowns (NVMe on Windows) | from the system |
 | The fast part of an SSD is full | large writes become far slower than minutes before | from the numbers |
 | It is failing, worn out or read-only | its own health report (Windows) | from the system |
-| It is full | free space on the disk with the system | from the system |
+| It is full | free space on the disk with the system, and on Linux also where `/var`, `/home` and `/tmp` are | from the system |
 | A network drive is gone | a program that has not moved at all (Linux) | from the system |
 
 ## Containers
 
 Inside a container, Linux still shows the processor and the memory of the whole computer. So
-lagbox reads the limits of the container (cgroup v2) and judges by those: a container that may
-use two of 64 cores is full when it uses two. This was tested with Docker.
+lagbox reads the limits of the container and judges by those: a container that may use two of
+64 cores is full when it uses two. This was tested with Docker and cgroup v2. Support for the
+older cgroup v1 follows the documentation of the kernel, but nobody has tried it yet.
 
 ## Graphics
 

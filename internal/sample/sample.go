@@ -91,6 +91,7 @@ type process struct {
 	gpu      float64
 	faults   float64
 	reserved uint64
+	shared   uint64 // with others, and most of them have the same name
 	requests float64
 	ports    int
 }
@@ -99,6 +100,7 @@ type process struct {
 // few by processor time, memory and disk traffic.
 func merge(all []process, keep int) []Program {
 	byName := map[string]*Program{}
+	shared := map[string]uint64{}
 	for _, p := range all {
 		m := byName[p.name]
 		if m == nil {
@@ -112,6 +114,10 @@ func merge(all []process, keep int) []Program {
 		m.Peak = max(m.Peak, p.peak)
 		m.Full += p.full
 		m.Memory += p.memory
+		if p.shared > shared[p.name] { // once for all of them
+			m.Memory += p.shared - shared[p.name]
+			shared[p.name] = p.shared
+		}
 		m.Read += p.read
 		m.Write += p.write
 		m.GPU += p.gpu

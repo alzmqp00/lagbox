@@ -23,6 +23,11 @@ func lackOfMemory(m sample.Snapshot) lack {
 	// free: 13 % on a computer where nothing moved any more. What gives it away is that
 	// pages leave and come back at the same time, and that everybody waits for them.
 	waits := waitForPages(m) >= waiting
+	// Linux counts the pages that were thrown out and needed again at once. From a fast disk
+	// each of them comes quickly, but a program that needs thousands does nothing but wait.
+	if p := m.Pressure; p != nil && p.CPU >= 0 && m.Thrash >= manyAgain && waitForPages(m) >= waiting/3 {
+		waits = true
+	}
 	if float64(m.MemFree) < 0.25*float64(m.MemTotal) && m.PageIns > paging && m.PageOuts > paging && !m.Zram && waits {
 		return thrashing
 	}

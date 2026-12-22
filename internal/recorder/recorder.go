@@ -293,6 +293,14 @@ func Between(dir string, from, to time.Time) ([]sample.Snapshot, error) {
 			continue
 		}
 		f, err := os.Open(p)
+		for try := 0; err != nil && try < 20 && strings.HasSuffix(p, plain); try++ { // it may just be being packed
+			if f, err = os.Open(p + ".gz"); err == nil {
+				p += ".gz"
+				break
+			}
+			time.Sleep(5 * time.Millisecond)
+			f, err = os.Open(p)
+		}
 		if errors.Is(err, fs.ErrNotExist) {
 			continue // the recorder has just removed it
 		}

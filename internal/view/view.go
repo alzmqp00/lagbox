@@ -32,6 +32,7 @@ func pointOf(s sample.Snapshot) Point {
 const (
 	Kept   = 24 * time.Hour
 	recent = 15 * time.Minute // this much is examined again and again while it grows
+	most   = 3 * time.Hour    // or this much, while an episode goes on
 	Hole   = 30 * time.Second // nobody recorded, or the computer slept
 )
 
@@ -52,10 +53,7 @@ func (h *History) Load(record []sample.Snapshot) {
 	if len(record) == 0 {
 		return
 	}
-	edge := record[len(record)-1].Time.Add(-recent)
-	i := sort.Search(len(record), func(i int) bool { return record[i].Time.After(edge) })
-	h.settled = diagnose.Episodes(record[:i], sample.System)
-	h.tail = append([]sample.Snapshot(nil), record[i:]...)
+	h.settled, h.tail = nil, slices.Clone(record)
 	h.Examine()
 }
 
@@ -70,20 +68,50 @@ func (h *History) Add(s sample.Snapshot) {
 
 // Examine looks for episodes in the tail and joins them with the older ones.
 func (h *History) Examine() {
+	all := diagnose.Episodes(h.tail, sample.System)
 	if n := len(h.tail); n > 0 && h.tail[n-1].Time.Sub(h.tail[0].Time) > 2*recent {
-		edge := h.tail[n-1].Time.Add(-recent)
-		i := sort.Search(n, func(i int) bool { return h.tail[i].Time.After(edge) })
-		h.settled = lately(diagnose.Join(append(h.settled, diagnose.Episodes(h.tail[:i], sample.System)...)), h.tail[n-1].Time)
-		h.tail = append([]sample.Snapshot(nil), h.tail[i:]...)
+		now := h.tail[n-1].Time
+		edge := quiet(all, now.Add(-recent))
+		whole := now.Sub(edge) <= most // otherwise it takes too much memory to wait for the end
+		if !whole {
+			edge = now.Add(-recent)
+		}
+		if i := sort.Search(n, func(i int) bool { return h.tail[i].Time.After(edge) }); i > 0 {
+			over := func(e diagnose.Episode) bool { return !e.To.After(edge) }
+			if !whole { // the halves are joined below
+				all = append(diagnose.Episodes(h.tail[:i], sample.System), diagnose.Episodes(h.tail[i:], sample.System)...)
+			}
+			for _, e := range all {
+				if over(e) {
+					h.settled = append(h.settled, e)
+				}
+			}
+			all = slices.DeleteFunc(all, over)
+			h.settled = lately(diagnose.Join(h.settled), now)
+			h.tail = slices.Clone(h.tail[i:])
+		}
 	}
-	all := diagnose.Join(append(slices.Clone(h.settled), diagnose.Episodes(h.tail, sample.System)...))
+	all = diagnose.Join(append(slices.Clone(h.settled), all...))
 	if n := len(h.Points); n > 0 {
 		all = lately(all, h.Points[n-1].At)
 	}
-	h.Episodes = h.Episodes[:0:0]
-	for i := len(all) - 1; i >= 0; i-- {
-		h.Episodes = append(h.Episodes, all[i])
+	slices.Reverse(all)
+	h.Episodes = all
+}
+
+// quiet returns the last moment, not later than edge, that is not close to any episode. An
+// episode that is cut in two there would look different from the whole one.
+func quiet(all []diagnose.Episode, edge time.Time) time.Time {
+	const close = time.Minute
+	for again := true; again; {
+		again = false
+		for _, e := range all {
+			if begin := e.From.Add(-close); begin.Before(edge) && e.To.Add(close).After(edge) {
+				edge, again = begin, true
+			}
+		}
 	}
+	return edge
 }
 
 // lately leaves out what is older than the record.
@@ -322,12 +350,12 @@ func (t Text) Values(s sample.Snapshot) [][]string {
 	var out [][]string
 	add := func(known bool, name, value, normal string) {
 		if known {
-			out = append(out, []string{t.Words(name), t.Numbers(value), t.Numbers(normal)})
+			out = append(out, []string{t.Words(name), t.Numbers(value), t.Fact(diagnose.Fact{Normal: normal}).Normal})
 		}
 	}
 	percent, bytes := diagnose.Percent, diagnose.Bytes
 	of := func(part, whole uint64) string { return bytes(part) + " / " + bytes(whole) }
-	below := func(limit string) string { return "< " + limit }
+	below := func(limit string) string { return "under " + limit }
 	ms := func(d time.Duration) string { return fmt.Sprintf("%.1f ms", float64(d)/float64(time.Millisecond)) }
 
 	add(s.CPU >= 0, "Processor load", percent(s.CPU), below("85%"))
@@ -341,7 +369,7 @@ func (t Text) Values(s sample.Snapshot) [][]string {
 	}
 	add(s.Late > 0, "Scheduling delay", ms(s.Late), below("1 ms"))
 	add(s.Drivers > 0, "Interrupts and drivers (busiest core)", percent(s.Drivers), below("10%"))
-	add(s.MemTotal > 0, "Available memory", of(s.MemFree, s.MemTotal), "> 10%")
+	add(s.MemTotal > 0, "Available memory", of(s.MemFree, s.MemTotal), "over 10%")
 	add(s.CommitLimit > 0 && s.Commit >= 0, "Committed virtual memory", of(uint64(s.Commit*float64(s.CommitLimit)), s.CommitLimit), below("90%"))
 	add(s.SwapSize > 0, "Page file in use", of(s.SwapUsed, s.SwapSize), "")
 	add(s.PageIns >= 0, "Pages read from disk", fmt.Sprintf("%.0f /s", max(s.PageIns, 0)), "")
@@ -357,7 +385,7 @@ func (t Text) Values(s sample.Snapshot) [][]string {
 		}
 		add(d.Heat > 0, "Disk temperature", fmt.Sprintf("%.0f °C", d.Heat), normal)
 	}
-	add(s.SystemSize > 0, "Free space on the system disk", of(s.SystemFree, s.SystemSize), "> 5%")
+	add(s.SystemSize > 0, "Free space on the system disk", of(s.SystemFree, s.SystemSize), "over 5%")
 	add(s.GPU >= 0, "Graphics load", percent(max(s.GPU, 0)), below("90%"))
 	if c := s.Card; c != nil {
 		add(c.Memory > 0, "Graphics memory", of(c.Used, c.Memory), below("90%"))

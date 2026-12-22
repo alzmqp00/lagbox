@@ -17,6 +17,9 @@ type container struct {
 	used   int64   // microseconds of processor time so far, or -1
 	memory uint64  // bytes that it may use, or 0 without a limit
 	free   uint64  // of those
+	swap   uint64  // bytes of swap space that it may use besides, which is often none
+	moved  uint64  // of those in use
+	killed int64   // programs that were ended because no memory was left, or -1
 	pages  string  // memory.stat, which has the lines of /proc/vmstat that matter
 }
 
@@ -25,7 +28,19 @@ func readContainer(root string) container {
 		text, _ := read(root + "/" + name)
 		return text
 	}
+	if file("cgroup.controllers") == "" && file("memory/memory.limit_in_bytes") != "" {
+		return readOldContainer(file)
+	}
 	c := container{cores: coreLimit(file("cpu.max")), used: -1}
+	if n := countCores(file("cpuset.cpus.effective")); n > 0 && (c.cores == 0 || float64(n) < c.cores) {
+		c.cores = float64(n)
+	}
+	c.killed = -1
+	for _, line := range strings.Split(file("memory.events"), "\n") {
+		if n, ok := strings.CutPrefix(line, "oom_kill "); ok {
+			c.killed, _ = strconv.ParseInt(n, 10, 64)
+		}
+	}
 	for _, line := range strings.Split(file("cpu.stat"), "\n") {
 		if n, ok := strings.CutPrefix(line, "usage_usec "); ok {
 			c.used, _ = strconv.ParseInt(n, 10, 64)
@@ -41,8 +56,59 @@ func readContainer(root string) container {
 			}
 		}
 		c.free = min(c.free, c.memory)
+		c.moved = number(file("memory.swap.current"))
+		if c.swap = number(file("memory.swap.max")); strings.HasPrefix(file("memory.swap.max"), "max") {
+			c.swap = math.MaxUint64 // as much as the computer has
+		}
 	}
 	return c
+}
+
+// readOldContainer is for cgroup v1, which Red Hat Enterprise Linux 8 and other older systems
+// use. Outside of a container the limits there are larger than any computer. This follows the
+// documentation of the kernel; it has not been tried on such a system.
+func readOldContainer(file func(string) string) container {
+	c := container{used: -1, killed: -1}
+	if quota, period := number(file("cpu/cpu.cfs_quota_us")), number(file("cpu/cpu.cfs_period_us")); quota > 0 && period > 0 { // -1 is no number
+		c.cores = float64(quota) / float64(period)
+	}
+	if n := countCores(file("cpuset/cpuset.effective_cpus")); n > 0 && (c.cores == 0 || float64(n) < c.cores) {
+		c.cores = float64(n)
+	}
+	if used := file("cpuacct/cpuacct.usage"); used != "" {
+		c.used = int64(number(used) / 1000) // it is in nanoseconds
+	}
+	c.memory = number(file("memory/memory.limit_in_bytes"))
+	c.free = c.memory - min(number(file("memory/memory.usage_in_bytes")), c.memory)
+	c.pages = file("memory/memory.stat")
+	for _, line := range strings.Split(c.pages, "\n") {
+		switch name, value, _ := strings.Cut(line, " "); name {
+		case "total_active_file", "total_inactive_file":
+			c.free += number(value)
+		}
+	}
+	c.free = min(c.free, c.memory)
+	return c
+}
+
+// countCores reads a list such as "0-3,8".
+func countCores(text string) int {
+	n := 0
+	for _, part := range strings.Split(strings.TrimSpace(text), ",") {
+		first, last, isRange := strings.Cut(part, "-")
+		a, err := strconv.Atoi(first)
+		if err != nil {
+			return 0
+		}
+		b := a
+		if isRange {
+			if b, err = strconv.Atoi(last); err != nil || b < a {
+				return 0
+			}
+		}
+		n += b - a + 1
+	}
+	return n
 }
 
 // coreLimit reads "150000 100000": so many microseconds in each period of so many.
@@ -54,13 +120,29 @@ func coreLimit(text string) float64 {
 	return float64(number(f[0])) / float64(number(f[1]))
 }
 
+// within forgets limits that are none, because the computer has no more than that. Outside of
+// a container some of the files are there as well.
+func (c container) within(cores int, memory uint64) container {
+	if c.cores >= float64(cores) {
+		c.cores = 0
+	}
+	if c.memory >= memory {
+		c.memory, c.pages, c.killed = 0, "", -1
+	}
+	return c
+}
+
 // confine makes a snapshot of the whole computer one of the container. It returns how many
 // cores the programs in it have used, if that is known.
 func (s *Snapshot) confine(before, now container, elapsed float64) (used float64, ok bool) {
-	if now.memory > 0 && now.memory < s.MemTotal {
+	if now.memory > 0 {
 		s.MemTotal, s.MemFree = now.memory, min(s.MemFree, now.free)
+		s.SwapSize = min(now.swap, s.SwapSize)
+		s.SwapUsed = min(now.moved, s.SwapSize)
+		s.Commit = 1 - float64(s.MemFree+s.SwapSize-s.SwapUsed)/float64(s.MemTotal+s.SwapSize)
+		s.Kernel, s.Unwritten = 0, 0 // of the whole computer, which nobody in here can change
 	}
-	if now.cores == 0 || now.cores >= float64(s.Cores) {
+	if now.cores == 0 {
 		return 0, false
 	}
 	s.Cores, s.CPU = max(int(math.Ceil(now.cores)), 1), -1

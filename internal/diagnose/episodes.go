@@ -65,7 +65,14 @@ func Episodes(s []sample.Snapshot, system string) []Episode {
 	all = Join(all)
 	for i := range all {
 		all[i].tighten(s, system)
-		all[i].Ongoing = s[len(s)-1].Time.Sub(all[i].To) < window/2
+		all[i].Ongoing = s[len(s)-1].Time.Sub(all[i].To) < window/2 && all[i].present.Cause != Killed // that takes no time
+	}
+	for i := range all { // where one program follows another, the first moments of both look alike
+		for j := range all {
+			if a, b := &all[i], &all[j]; a.present.family() == b.present.family() && a.From.Before(b.From) && a.To.After(b.From) {
+				a.To = b.From
+			}
+		}
 	}
 	for i := range s {
 		// A moment has no neighbours to compare with, so look at each interval alone.
@@ -126,8 +133,9 @@ next:
 			if !same && (!turns || min(o.part(), e.part()) >= turn) {
 				continue
 			}
+			longest := max(o.part(), e.part()) // before they become one
 			if o.turns = o.turns || e.turns || !same; o.turns {
-				o.longest = max(o.part(), e.part())
+				o.longest = longest
 			}
 			if e.To.After(o.To) {
 				o.To = e.To
@@ -200,11 +208,12 @@ func Rank(all []Episode) {
 
 // withoutEdges removes what is only the beginning or the end of something worse:
 // while a lag builds up, the average of its first seconds can look like another cause.
+// Something that only lasted longer is not worse.
 func withoutEdges(sorted []Episode) []Episode {
 	var out []Episode
 	for _, e := range sorted {
 		edge := slices.ContainsFunc(out, func(worse Episode) bool {
-			return worse.present.Cause != Frozen && // a window that hangs does not explain anything else
+			return worse.present.Cause != Frozen && worse.present.Weight >= e.present.Weight && // a window that hangs does not explain anything else
 				e.From.Before(worse.To.Add(window)) && e.To.After(worse.From.Add(-window)) && e.lasts() <= 2*window
 		})
 		if !edge {

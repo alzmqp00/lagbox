@@ -19,7 +19,7 @@ func (a *app) columns() {
 	var all []column
 	switch a.page {
 	case pageEpisodes:
-		all = []column{{"Date and time", 150, false}, {"Duration", 70, true}, {"Event", 330, false}, {"Program", 130, false}, {"Impact", 90, false}}
+		all = []column{{"Date and time", 150, false}, {"Duration", 70, true}, {"Event", 330, false}, {"Program", 165, false}, {"Impact", 90, false}}
 	case pageValues:
 		all = []column{{"Item", 300, false}, {"Value", 200, false}, {"Normal range", 120, false}}
 	case pageEvents:

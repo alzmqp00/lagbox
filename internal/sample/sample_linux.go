@@ -53,6 +53,7 @@ type linuxReader struct {
 	disks  map[string]diskTimes
 	stalls [3]int64 // microseconds of waiting for the processor, memory and disk
 	box    container
+	killed int64 // programs that the kernel has ended because no memory was left
 	last   map[int]times
 	before []process // the ones in last, with what they used
 	at     time.Time
@@ -102,7 +103,8 @@ func (r *linuxReader) Read() (Snapshot, error) {
 	}
 
 	const groups = "/sys/fs/cgroup"
-	box := readContainer(groups)
+	box := readContainer(groups).within(s.Cores, s.MemTotal)
+	s.SwapSize, s.SwapUsed, s.Kernel, s.Unwritten = parseMemory(meminfo)
 	if cores, ok := s.confine(r.box, box, elapsed); ok {
 		used = cores
 	}
@@ -115,12 +117,22 @@ func (r *linuxReader) Read() (Snapshot, error) {
 	if box.memory > 0 {
 		text = box.pages
 	}
+	killed := box.killed
+	if vmstat, _ := read("/proc/vmstat"); box.memory == 0 {
+		killed = parseKilled(vmstat)
+	}
+	if killed >= 0 && r.killed >= 0 && !r.at.IsZero() {
+		s.Killed = int(max(killed-r.killed, 0))
+	}
+	r.killed = killed
 	vmstat := text
 	pages := parsePages(text)
 	if before := r.pages; pages.waited >= 0 && elapsed > 0 && !r.at.IsZero() {
 		// The larger one, because one event can appear in both.
 		s.PageIns = float64(max(pages.in-before.in, pages.waited-before.waited, 0)) / elapsed
-		s.PageOuts = float64(max(pages.out-before.out, 0)) / elapsed
+		if pages.out >= 0 { // some kernels do not tell it for a container
+			s.PageOuts = float64(max(pages.out-before.out, 0)) / elapsed
+		}
 	}
 	r.pages = pages
 
@@ -138,9 +150,14 @@ func (r *linuxReader) Read() (Snapshot, error) {
 	if box.memory > 0 || box.cores > 0 {
 		stalls = groups + "/%s.pressure"
 	}
+	if box.pages != "" && box.killed < 0 { // cgroup v1 does not tell it
+		stalls = "/proc/pressure/%s"
+	}
 	s.Pressure = r.pressure(stalls, elapsed)
 
-	all, kernel, err := r.processes(elapsed)
+	const much = 0.1 // of memory, and worth another question to every process
+	shared := parseShmem(meminfo) >= uint64(much*float64(s.MemTotal))
+	all, kernel, err := r.processes(elapsed, shared)
 	if err != nil {
 		return Snapshot{}, err
 	}
@@ -156,7 +173,9 @@ func (r *linuxReader) Read() (Snapshot, error) {
 	r.before, all = all, credit(r.before, all, used)
 	s.Programs = merge(all, 6)
 	s.Blocked = r.deep.turn()
+	own := s.Deep
 	r.deep.read(&s.Deep, now, since, stat, meminfo, vmstat, disk, busy)
+	s.SwapSize, s.SwapUsed, s.Kernel, s.Unwritten = own.SwapSize, own.SwapUsed, own.Kernel, own.Unwritten // of the container, not of the computer
 	r.at = now
 	return s, nil
 }
@@ -180,7 +199,7 @@ func (r *linuxReader) pressure(file string, elapsed float64) *Pressure {
 
 // processes reads the process table and returns rates over the elapsed seconds, and how
 // many cores the threads of the kernel used. A process that ends while we read it is left out.
-func (r *linuxReader) processes(elapsed float64) (all []process, kernel float64, err error) {
+func (r *linuxReader) processes(elapsed float64, shared bool) (all []process, kernel float64, err error) {
 	entries, err := os.ReadDir("/proc")
 	if err != nil {
 		return nil, 0, err
@@ -217,6 +236,10 @@ func (r *linuxReader) processes(elapsed float64) (all []process, kernel float64,
 		}
 		q := process{id: uint64(pid), parent: uint64(p.parent), born: int64(p.started), name: display(p.name), memory: parseStatm(text, pageSize)}
 
+		if shared {
+			text, _ := read(dir + "status")
+			q.shared = parseShared(text)
+		}
 		t := times{started: p.started, ticks: p.ticks, read: -1, write: -1}
 		// Only the owner of a process may read its traffic.
 		if text, err := read(dir + "io"); err == nil {
@@ -510,6 +533,38 @@ func parseStatm(text string, pageSize uint64) uint64 {
 	}
 	resident, shared := number(f[1]), number(f[2])
 	return (resident - min(shared, resident)) * pageSize
+}
+
+// parseShared returns the memory that a process shares with others, such as the buffers of a
+// database. Every one of its processes shows all of it.
+func parseShared(status string) uint64 {
+	for _, line := range strings.Split(status, "\n") {
+		if f := strings.Fields(line); len(f) == 3 && f[0] == "RssShmem:" {
+			return number(f[1]) << 10
+		}
+	}
+	return 0
+}
+
+// parseShmem returns all shared memory and everything in file systems that live in memory.
+func parseShmem(meminfo string) uint64 {
+	for _, line := range strings.Split(meminfo, "\n") {
+		if f := strings.Fields(line); len(f) == 3 && f[0] == "Shmem:" {
+			return number(f[1]) << 10
+		}
+	}
+	return 0
+}
+
+// parseKilled returns how many programs the kernel has ended since the start because no
+// memory was left, or -1.
+func parseKilled(vmstat string) int64 {
+	for _, line := range strings.Split(vmstat, "\n") {
+		if n, ok := strings.CutPrefix(line, "oom_kill "); ok {
+			return int64(number(n))
+		}
+	}
+	return -1
 }
 
 // parseIO returns the bytes that a program caused to be read from the disk and

@@ -113,15 +113,14 @@ func (d *deepReader) read(out *Deep, now time.Time, elapsed float64, stat, memin
 	out.Sent, out.Resent = resent(d.sent, sent, elapsed)
 	d.sent = sent
 
-	var fs syscall.Statfs_t
-	// A system on a read-only image is always full, and that means nothing.
-	const readOnly = 1
-	if syscall.Statfs(d.root, &fs) == nil && fs.Flags&readOnly == 0 {
-		unit := uint64(fs.Frsize)
-		if unit == 0 {
-			unit = uint64(fs.Bsize)
+	// Programs fail as well when one of these is full, and on a server they are often separate.
+	for _, place := range []string{"", "var", "home", "tmp"} {
+		free, size := space(d.path(place))
+		if size > 0 && (place == "" || float64(free)/float64(size) < min(0.05, float64(out.SystemFree)/float64(max(out.SystemSize, 1)))) {
+			if out.SystemFree, out.SystemSize, out.FullDisk = free, size, ""; place != "" {
+				out.FullDisk = "/" + place
+			}
 		}
-		out.SystemFree, out.SystemSize = uint64(fs.Bavail)*unit, uint64(fs.Blocks)*unit
 	}
 
 	out.Power = d.power(now, elapsed)
@@ -671,4 +670,20 @@ func resent(before, after tcpCounts, elapsed float64) (sent, share float64) {
 		return 0, 0
 	}
 	return all / elapsed, float64(after.again-before.again) / all
+}
+
+// space returns the bytes that are free for ordinary users where a folder is, and all bytes
+// there, or 0 and 0 where that means nothing.
+func space(folder string) (free, size uint64) {
+	var fs syscall.Statfs_t
+	// A system on a read-only image is always full. What lives in memory has other limits.
+	const readOnly, inMemory = 1, 0x01021994
+	if syscall.Statfs(folder, &fs) != nil || fs.Flags&readOnly != 0 || int64(fs.Type) == inMemory {
+		return 0, 0
+	}
+	unit := uint64(fs.Frsize)
+	if unit == 0 {
+		unit = uint64(fs.Bsize)
+	}
+	return uint64(fs.Bavail) * unit, uint64(fs.Blocks) * unit
 }

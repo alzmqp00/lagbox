@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"regexp"
 	"slices"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -809,5 +810,69 @@ func TestBelowSomethingWorseItIsNotNormal(t *testing.T) {
 func TestNamesInAList(t *testing.T) {
 	if got := list([]string{"Command and Conquer", "a, b", "Edge"}); got != "Command & Conquer, a b and Edge" {
 		t.Error(got)
+	}
+}
+
+func TestWhatFollowsDoesNotHideIt(t *testing.T) {
+	s := record(15, func(int, *sample.Snapshot) {})
+	for i := range s {
+		if i >= 12 && i < 19 {
+			s[i].DiskBusy, s[i].DiskDelay = 1, 80*time.Millisecond
+		} else if i >= 19 {
+			s[i].CPU, s[i].Slower, s[i].Programs[0].CPU, s[i].Programs[1].CPU = 1, 2, 0.4*float64(s[i].Cores), 0.4*float64(s[i].Cores)
+		}
+	}
+	if got := Episodes(s, "Windows"); len(got) != 2 || got[0].Verdict.Cause != Crowd || got[1].Verdict.Cause != Disk {
+		t.Errorf("%+v", got)
+	}
+}
+
+func TestOneAfterTheOtherDoesNotOverlap(t *testing.T) {
+	s := record(8, func(m int, s *sample.Snapshot) {
+		s.CPU, s.Slower, s.Programs[0].CPU = 1, 3, 0.9*float64(s.Cores)
+		if s.Programs[0].Name = "a"; m >= 4 {
+			s.Programs[0].Name = "b"
+		}
+	})
+	got := Episodes(s, "Windows")
+	sort.Slice(got, func(i, j int) bool { return got[i].From.Before(got[j].From) })
+	if len(got) != 2 || got[0].To.After(got[1].From) {
+		t.Errorf("%+v", got)
+	}
+}
+
+func TestTwoDisksAreNotMixed(t *testing.T) {
+	s := with(func(s *sample.Snapshot) {
+		s.Disk, s.DiskBusy, s.DiskDelay, s.DiskRead = "D:", 0.95, time.Millisecond, 5e8
+	})
+	for i := range s {
+		if i%2 == 1 {
+			s[i].Disk, s[i].DiskBusy, s[i].DiskDelay, s[i].DiskRead = "C:", 0.9, 50*time.Millisecond, 1e4
+		}
+	}
+	if m := average(s); m.Disk != "D:" || m.DiskDelay != time.Millisecond || m.DiskRead != 5e8 {
+		t.Errorf("%s %v %v", m.Disk, m.DiskDelay, m.DiskRead)
+	}
+}
+
+// Measured in a container with 300 MB: a program that needs 450 MB waited for 12,000 pages per
+// second, but the disk was so fast that the kernel counted only a third of the time as waiting.
+func TestThrashingOnAFastDisk(t *testing.T) {
+	v := Explain(with(func(s *sample.Snapshot) {
+		s.Cores, s.CPU, s.MemTotal, s.MemFree, s.PageIns, s.PageOuts, s.Thrash = 2, 0.3, 300<<20, 9<<20, 25000, 26000, 49000
+		s.Pressure = &sample.Pressure{CPU: 0, Memory: 0.03, Disk: 0.14}
+		s.Programs = []sample.Program{{Name: "induce", CPU: 0.5, Memory: 280 << 20}}
+	}), "Linux")[0]
+	if v.Cause != Memory || v.Mild {
+		t.Errorf("%+v", v)
+	}
+}
+
+func TestLinuxEndsAProgram(t *testing.T) {
+	s := record(5, func(m int, s *sample.Snapshot) {})
+	s[30].Killed = 1
+	got := Episodes(s, "Linux")
+	if len(got) != 1 || got[0].Verdict.Cause != Killed || got[0].lasts() > 5*time.Second {
+		t.Errorf("%+v", got)
 	}
 }

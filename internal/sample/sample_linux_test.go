@@ -231,3 +231,22 @@ func TestTheCacheOfZFS(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+func TestSharedMemoryCountsOnce(t *testing.T) {
+	const status = "Name:\tpostgres\nVmRSS:\t 4500000 kB\nRssAnon:\t 20000 kB\nRssFile:\t 9000 kB\nRssShmem:\t 4194304 kB\n"
+	if got := parseShared(status); got != 4<<30 {
+		t.Error(got)
+	}
+	if got := parseShmem("MemTotal: 5 kB\nShmem:  2048 kB\n"); got != 2<<20 {
+		t.Error(got)
+	}
+	if parseKilled("pgfault 5\noom_kill 3\n") != 3 || parseKilled("pgfault 5\n") != -1 {
+		t.Error("programs that were ended")
+	}
+	all := merge([]process{{id: 1, name: "postgres", memory: 20 << 20, shared: 4 << 30}, {id: 2, name: "postgres", memory: 30 << 20, shared: 3 << 30}, {id: 3, name: "bash", memory: 5 << 20}}, 6)
+	for _, p := range all {
+		if p.Name == "postgres" && p.Memory != 4<<30+50<<20 {
+			t.Errorf("%+v", p)
+		}
+	}
+}

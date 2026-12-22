@@ -18,6 +18,7 @@ type Deep struct {
 	WriteSize  float64 `json:"writeSize,omitempty"`  // bytes per write to disk
 	BestWrite  float64 `json:"bestWrite,omitempty"`  // the most bytes per second that went to disk in the last minutes while it was just as busy
 
+	Killed      int     `json:"killed,omitempty"`      // programs that Linux has ended because no memory was left
 	Thrash      float64 `json:"thrash,omitempty"`      // pages per second that had been thrown out of memory and were needed again
 	CommitLimit uint64  `json:"commitLimit,omitempty"` // bytes that can be promised to programs, memory and page file together
 	SwapSize    uint64  `json:"swapSize,omitempty"`    // bytes of the page file or swap space
@@ -28,6 +29,7 @@ type Deep struct {
 
 	SystemFree uint64 `json:"systemFree,omitempty"` // bytes free on the disk with the system
 	SystemSize uint64 `json:"systemSize,omitempty"`
+	FullDisk   string `json:"fullDisk,omitempty"` // where that is, when it is not the disk with the system: "/var"
 
 	Sent    float64  `json:"sent,omitempty"`    // network packets per second
 	Resent  float64  `json:"resent,omitempty"`  // 0 to 1, how many of them had to be sent again

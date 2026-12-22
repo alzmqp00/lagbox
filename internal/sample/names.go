@@ -24,7 +24,7 @@ var friendly = map[string]string{
 	"fontdrvhost": "Windows services", "sihost": "Windows services", "taskhostw": "Windows services", "dllhost": "Windows services", "spoolsv": "Windows services", "audiodg": "Windows services", "wudfhost": "Windows services", "ctfmon": "Windows services",
 	"runtimebroker": "Windows services", "backgroundtaskhost": "Windows services", "dashost": "Windows services", "werfault": "Windows services", "mscorsvw": "Windows services", "ngentask": "Windows services",
 	"avp": "Kaspersky", "avastsvc": "Avast", "avgsvc": "AVG", "vsserv": "Bitdefender", "bdservicehost": "Bitdefender", "mcshield": "McAfee", "ekrn": "ESET", "mbamservice": "Malwarebytes", "coreserviceshell": "Trend Micro", "ntrtscan": "Trend Micro",
-	"nortonsecurity": "Norton", "nortonsvc": "Norton", "ccsvchst": "Symantec", "csfalconservice": "CrowdStrike", "falcon-sensor": "CrowdStrike", "sentinelagent": "SentinelOne", "sophosfilescanner": "Sophos", "savservice": "Sophos", "avguard": "Avira",
+	"malwarebytes": "Malwarebytes", "avgui": "AVG", "avastui": "Avast", "avpui": "Kaspersky", "egui": "ESET", "nortonsecurity": "Norton", "nortonsvc": "Norton", "ccsvchst": "Symantec", "csfalconservice": "CrowdStrike", "falcon-sensor": "CrowdStrike", "sentinelagent": "SentinelOne", "sophosfilescanner": "Sophos", "savservice": "Sophos", "avguard": "Avira",
 	"hipsdaemon": "Huorong", "zhudongfangyu": "360 Total Security", "360tray": "360 Total Security", "qqpcrtp": "Tencent PC Manager", "v3svc": "AhnLab V3", "asdsvc": "AhnLab V3", "ayagent": "ALYac", "clamd": "ClamAV", "clamonacc": "ClamAV", "wdavdaemon": "Microsoft Defender",
 	"isolated web co": "Firefox", "web content": "Firefox", "webextensions": "Firefox", "privileged cont": "Firefox", "firefox-bin": "Firefox",
 	"xorg": "Linux desktop", "xwayland": "Linux desktop", "gnome-shell": "Linux desktop", "kwin_wayland": "Linux desktop", "plasmashell": "Linux desktop",
@@ -38,7 +38,7 @@ func display(file string) string {
 	if known, ok := friendly[strings.ToLower(name)]; ok {
 		return known
 	}
-	if Antivirus(name) || PartOfSystem(name) { // it only calls itself like that
+	if PartOfSystem(name) || name == "Windows antivirus" { // it only calls itself like that
 		return `"` + name + `"`
 	}
 	if letters := []rune(name); len(letters) > longest {
@@ -76,8 +76,20 @@ const MacOwn = "macOS itself"
 // PartOfSystem reports whether a program belongs to the operating system, so
 // that telling somebody to close it would be bad advice.
 func PartOfSystem(name string) bool {
-	return strings.HasPrefix(name, "Windows ") || strings.HasPrefix(name, "Linux ") || strings.HasPrefix(name, "macOS ") || name == "File Explorer"
+	return systemNames[name]
 }
+
+var systemNames = func() map[string]bool {
+	names := map[string]bool{MacOwn: true}
+	for _, table := range []map[string]string{friendly, macNames} {
+		for _, name := range table {
+			if strings.HasPrefix(name, "Windows ") || strings.HasPrefix(name, "Linux ") || strings.HasPrefix(name, "macOS ") || name == "File Explorer" {
+				names[name] = true
+			}
+		}
+	}
+	return names
+}()
 
 // Printable removes what a program could use to take over the terminal: any
 // program may choose its own name.

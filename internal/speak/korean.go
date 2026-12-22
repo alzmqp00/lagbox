@@ -110,7 +110,7 @@ var korean = Language{
 
 		// why
 		`Only ([\d.]+ [KMG]B) of ([\d.]+ [KMG]B) is free\.`, `사용 가능한 메모리가 $2 중 $1뿐입니다.`,
-		`The largest share, ([\d.]+ [KMG]B), is used by (.+)\.$`, `가장 많이 사용하는 프로그램은 $2이며, 사용량은 $1입니다.`,
+		`The largest share, ([\d.]+ [KMG]B), is used by ((?:[^.]|\.\S)+)\.`, `가장 많이 사용하는 프로그램은 $2이며, 사용량은 $1입니다.`,
 		`^(.+?) needs ([\d.]+ [KMG]B), and there are only ([\d.]+ [KMG]B)\.`, `$1 프로그램에 필요한 메모리는 $2인데, 전체 메모리는 $3뿐입니다.`,
 		`^(.+?) needed ([\d.]+ [KMG]B), and there were only ([\d.]+ [KMG]B)\.`, `$1 프로그램에 필요한 메모리는 $2였는데, 전체 메모리는 $3뿐이었습니다.`,
 		`^(.+?) needs ([\d.]+ [KMG]B) of the ([\d.]+ [KMG]B) in this computer\.`, `$1 프로그램에는 이 컴퓨터의 메모리 $3 중 $2가 필요합니다.`,
@@ -300,6 +300,9 @@ var korean = Language{
 		`Most of them belong to (.+?)\.`, `대부분은 $1 프로그램이 사용하고 있습니다.`,
 		`Most of them belonged to (.+?)\.`, `대부분은 $1 프로그램이 사용하고 있었습니다.`,
 		`Restart the computer if nothing can connect any more\.`, `아무것도 연결되지 않으면 컴퓨터를 다시 시작하세요.`,
+		`Linux ended a program because no memory was left\.`, `메모리가 남아 있지 않아 Linux가 프로그램 하나를 종료했습니다.`,
+		`It chose the one that gave back the most memory\. What had not been saved was lost\.`, `가장 많은 메모리를 확보할 수 있는 프로그램이 선택되었고, 저장하지 않은 내용은 사라졌습니다.`,
+		`The command journalctl -k names the program\. Give the computer more memory, or run fewer programs at once\.`, `journalctl -k를 실행하면 어떤 프로그램인지 알 수 있습니다. 메모리를 늘리거나 동시에 실행하는 프로그램을 줄이세요.`,
 		`^The graphics driver stopped working and was restarted\.`, `그래픽 드라이버의 작동이 중지되어 다시 시작되었습니다.`,
 		`^(.+) stopped responding (\d+) times\.`, `$1 프로그램이 $2회 응답을 멈췄습니다.`,
 		`^(.+) crashed (\d+) times\.`, `$1 프로그램이 $2회 비정상 종료되었습니다.`,
@@ -362,7 +365,8 @@ var korean = Language{
 		"%.0f seconds":                               "%.0f초",
 		"%.0f minutes":                               "%.0f분",
 		"%.1f hours":                                 "%.1f시간",
-		"\n  Nothing was overloaded between %s and %s.\n\n":                                                                                   "\n  %s부터 %s까지 과부하가 걸린 부분은 없었습니다.\n\n",
+		"This folder may belong to somebody else: %s":                                                                                         "이 폴더는 다른 사용자의 것일 수 있습니다: %s",
+		"\n  Nothing was overloaded for 20 seconds or longer between %s and %s.\n\n":                                                          "\n  %s부터 %s까지 20초 이상 과부하가 걸린 부분은 없었습니다.\n\n",
 		"If something felt slow, the cause may have been the network or the program itself. These cannot be checked here.":                    "느리게 느껴졌다면 네트워크나 프로그램 자체가 원인이었을 수 있습니다. 이 항목들은 여기에서 확인할 수 없습니다.",
 		"If something felt slow, the cause may have been the network, the graphics card or the program itself. These cannot be checked here.": "느리게 느껴졌다면 네트워크, 그래픽 카드 또는 프로그램 자체가 원인이었을 수 있습니다. 이 항목들은 여기에서 확인할 수 없습니다.",
 		"\n  There is no record of that time.\n\n  Keep `lagbox record` running to capture the next slowdown.\n\n":                            "\n  해당 시간의 기록이 없습니다.\n\n  `lagbox record`를 계속 실행해 두면 다음에 느려질 때의 상황을 기록할 수 있습니다.\n\n",

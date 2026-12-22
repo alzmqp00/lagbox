@@ -108,7 +108,7 @@ var japanese = Language{
 
 		// why
 		`Only ([\d.]+ [KMG]B) of ([\d.]+ [KMG]B) is free\.`, `利用可能なメモリは $2 中 $1 だけです。`,
-		`The largest share, ([\d.]+ [KMG]B), is used by (.+)\.$`, `最も多く使用しているのは$2で、$1 です。`,
+		`The largest share, ([\d.]+ [KMG]B), is used by ((?:[^.]|\.\S)+)\.`, `最も多く使用しているのは$2で、$1 です。`,
 		`^(.+?) needs ([\d.]+ [KMG]B), and there are only ([\d.]+ [KMG]B)\.`, `$1は $2 のメモリを必要としていますが、搭載メモリは $3 しかありません。`,
 		`^(.+?) needed ([\d.]+ [KMG]B), and there were only ([\d.]+ [KMG]B)\.`, `$1は $2 のメモリを必要としていましたが、搭載メモリは $3 しかありませんでした。`,
 		`^(.+?) needs ([\d.]+ [KMG]B) of the ([\d.]+ [KMG]B) in this computer\.`, `$1は、このコンピューターのメモリ $3 のうち $2 を必要としています。`,
@@ -298,6 +298,9 @@ var japanese = Language{
 		`Most of them belong to (.+?)\.`, `その大半は$1が使用しています。`,
 		`Most of them belonged to (.+?)\.`, `その大半は$1が使用していました。`,
 		`Restart the computer if nothing can connect any more\.`, `まったく接続できない場合は、コンピューターを再起動してください。`,
+		`Linux ended a program because no memory was left\.`, `メモリがなくなったため、Linux がプログラムを1つ終了しました。`,
+		`It chose the one that gave back the most memory\. What had not been saved was lost\.`, `最も多くのメモリを解放できるプログラムが選ばれ、保存されていない内容は失われました。`,
+		`The command journalctl -k names the program\. Give the computer more memory, or run fewer programs at once\.`, `journalctl -k を実行すると、どのプログラムかわかります。メモリを増やすか、同時に実行するプログラムを減らしてください。`,
 		`^The graphics driver stopped working and was restarted\.`, `ディスプレイ ドライバーが動作を停止し、再起動されました。`,
 		`^(.+) stopped responding (\d+) times\.`, `$1が$2回、応答しなくなりました。`,
 		`^(.+) crashed (\d+) times\.`, `$1が$2回、異常終了しました。`,
@@ -366,7 +369,8 @@ var japanese = Language{
 		"%.0f seconds":                               "%.0f秒",
 		"%.0f minutes":                               "%.0f分",
 		"%.1f hours":                                 "%.1f時間",
-		"\n  Nothing was overloaded between %s and %s.\n\n":                                                                                   "\n  %sから%sまで、負荷がかかりすぎたものはありませんでした。\n\n",
+		"This folder may belong to somebody else: %s":                                                                                         "このフォルダーは別のユーザーのものかもしれません: %s",
+		"\n  Nothing was overloaded for 20 seconds or longer between %s and %s.\n\n":                                                          "\n  %sから%sまで、20 秒以上続いた過負荷はありませんでした。\n\n",
 		"If something felt slow, the cause may have been the network or the program itself. These cannot be checked here.":                    "遅く感じた場合は、ネットワークかプログラム自体が原因だった可能性があります。これらはここでは確認できません。",
 		"If something felt slow, the cause may have been the network, the graphics card or the program itself. These cannot be checked here.": "遅く感じた場合は、ネットワーク、グラフィックス カード、またはプログラム自体が原因だった可能性があります。これらはここでは確認できません。",
 		"\n  There is no record of that time.\n\n  Keep `lagbox record` running to capture the next slowdown.\n\n":                            "\n  その時間帯の記録はありません。\n\n  `lagbox record` を実行したままにすると、次に遅くなったときの状況を記録できます。\n\n",

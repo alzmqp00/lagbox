@@ -459,3 +459,34 @@ func TestARecordWithoutTheSizeOfMemory(t *testing.T) {
 		t.Errorf("%d snapshots, %v", len(got), err)
 	}
 }
+
+// Somebody reads the record while its files are being packed.
+func TestReadingWhilePacking(t *testing.T) {
+	dir := t.TempDir()
+	b, _ := Open(dir)
+	for i := range 200 {
+		b.Add(at(i))
+	}
+	b.Close()
+	parts, _ := list(dir)
+	text, _ := os.ReadFile(parts[0])
+	done := make(chan bool)
+	go func() {
+		defer close(done)
+		for range 60 {
+			pack(parts[0])
+			os.WriteFile(parts[0]+".again", text, 0o600)
+			os.Rename(parts[0]+".again", parts[0])
+		}
+	}()
+	for reads := 0; ; reads++ {
+		if got, err := Between(dir, noon.Add(-time.Hour), noon.Add(time.Hour)); err != nil || len(got) != 200 {
+			t.Fatalf("read %d: %d snapshots, %v", reads, len(got), err)
+		}
+		select {
+		case <-done:
+			return
+		default:
+		}
+	}
+}

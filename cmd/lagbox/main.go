@@ -7,8 +7,10 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/signal"
+	"regexp"
 	"runtime/debug"
 	"slices"
 	"strconv"
@@ -55,6 +57,9 @@ func main() {
 	restore()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "lagbox:", err)
+		if folder, _ := recorder.Folder(); errors.Is(err, fs.ErrPermission) && folder != "" {
+			fmt.Fprintf(os.Stderr, "        "+language.Words("This folder may belong to somebody else: %s")+"\n", folder)
+		}
 		os.Exit(1)
 	}
 }
@@ -113,7 +118,11 @@ func run(args []string, w io.Writer) error {
 		language, _ = speak.Choose("en")
 	}
 	if help || len(words) > 0 && words[0] == "help" {
-		fmt.Fprintf(w, language.Usage(), folder)
+		usage := language.Usage()
+		if sample.System != "Windows" { // these two are of no use elsewhere
+			usage = regexp.MustCompile(`(?m)^  lagbox (events|window) .*\n`).ReplaceAllString(usage, "")
+		}
+		fmt.Fprintf(w, usage, folder)
 		return nil
 	}
 	if *showVersion {
@@ -127,6 +136,9 @@ func run(args []string, w io.Writer) error {
 	argument := strings.Join(rest, " ")
 	if noFolder != nil && slices.Contains([]string{"record", "back", "at", "forget"}, command) {
 		return noFolder
+	}
+	if commands := []string{"", "events", "record", "back", "at", "forget", "window", "live", "language", "startup"}; !slices.Contains(commands, command) {
+		return unknown(command)
 	}
 	if len(rest) > 0 && !slices.Contains([]string{"back", "at", "language"}, command) {
 		return unknown(argument)
@@ -348,7 +360,11 @@ func past(w io.Writer, folder string, from, to time.Time, asJSON bool) error {
 	case seen[len(seen)-1].Time.Sub(seen[0].Time) < little: // too short for an episode
 		print(w, diagnose.Explain(seen, sample.System))
 	default:
-		fmt.Fprintf(w, language.Words("\n  Nothing was overloaded between %s and %s.\n\n"), hour(seen[0].Time), hour(seen[len(seen)-1].Time))
+		from, to := hour(seen[0].Time), hour(seen[len(seen)-1].Time)
+		if from == to {
+			from, to = seen[0].Time.Local().Format("15:04:05"), seen[len(seen)-1].Time.Local().Format("15:04:05")
+		}
+		fmt.Fprintf(w, language.Words("\n  Nothing was overloaded for 20 seconds or longer between %s and %s.\n\n"), from, to)
 		hidden := "If something felt slow, the cause may have been the network, the graphics card or the program itself. These cannot be checked here."
 		if seen[len(seen)-1].GPU > 0 {
 			hidden = "If something felt slow, the cause may have been the network or the program itself. These cannot be checked here."
@@ -376,7 +392,11 @@ func events(w io.Writer, found []diagnose.Episode) {
 	if worst.Ongoing {
 		head = "\n  Since %s, for %s so far\n"
 	}
-	fmt.Fprintf(w, language.Words(head), hour(worst.From), lasting(worst.To.Sub(worst.From)))
+	if worst.Verdict.Cause == diagnose.Killed { // that takes no time
+		fmt.Fprintf(w, "\n  %s\n", hour(worst.To))
+	} else {
+		fmt.Fprintf(w, language.Words(head), hour(worst.From), lasting(worst.To.Sub(worst.From)))
+	}
 	print(w, []diagnose.Verdict{worst.Verdict})
 	const most = 10
 	others := slices.Clone(found[1:min(len(found), 1+most)])

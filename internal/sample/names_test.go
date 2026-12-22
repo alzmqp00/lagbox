@@ -28,7 +28,7 @@ func TestDisplay(t *testing.T) {
 }
 
 func TestNobodyIsTakenForWindows(t *testing.T) {
-	for file, want := range map[string]string{"Windows antivirus.exe": `"Windows antivirus"`, "Norton.exe": `"Norton"`, "Linux desktop": `"Linux desktop"`, "MsMpEng.exe": "Windows antivirus", "norton viewer.exe": "norton viewer"} {
+	for file, want := range map[string]string{"Windows antivirus.exe": `"Windows antivirus"`, "Norton.exe": "Norton", "Malwarebytes.exe": "Malwarebytes", "Windows Kits.exe": "Windows Kits", "Linux desktop": `"Linux desktop"`, "MsMpEng.exe": "Windows antivirus", "norton viewer.exe": "norton viewer"} {
 		if got := display(file); got != want {
 			t.Errorf("%s: %s", file, got)
 		}

@@ -38,7 +38,8 @@ ExecStart="%s" record
 [Install]
 WantedBy=default.target
 END
-systemctl --user enable --now lagbox`, quoted)
+systemctl --user enable --now lagbox
+# A server should record while nobody is logged in as well: sudo loginctl enable-linger $USER`, quoted)
 		undo = `systemctl --user disable --now lagbox
 rm ~/.config/systemd/user/lagbox.service`
 	default:

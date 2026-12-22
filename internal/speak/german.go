@@ -117,7 +117,7 @@ belegt höchstens 20 MB und wird hier gespeichert:
 
 		// why
 		`Only ([\d.]+ [KMG]B) of ([\d.]+ [KMG]B) is free\.`, `Nur noch $1 von $2 sind frei.`,
-		`The largest share, ([\d.]+ [KMG]B), is used by (.+)\.$`, `Den größten Anteil, $1, belegt *2.`,
+		`The largest share, ([\d.]+ [KMG]B), is used by ((?:[^.]|\.\S)+)\.`, `Den größten Anteil, $1, belegt *2.`,
 		`^(.+?) needs ([\d.]+ [KMG]B), and there are only ([\d.]+ [KMG]B)\. `, `*1 benötigt $2, vorhanden sind aber nur $3. `,
 		`^(.+?) needed ([\d.]+ [KMG]B), and there were only ([\d.]+ [KMG]B)\. `, `*1 benötigte $2, vorhanden waren aber nur $3. `,
 		`^(.+?) needs ([\d.]+ [KMG]B) of the ([\d.]+ [KMG]B) in this computer\. `, `*1 benötigt $2 von den $3 Arbeitsspeicher dieses Computers. `,
@@ -321,6 +321,9 @@ belegt höchstens 20 MB und wird hier gespeichert:
 		`Most of them belong to (.+?)\.`, `Die meisten davon belegt *1.`,
 		`Most of them belonged to (.+?)\.`, `Die meisten davon belegte *1.`,
 		`Restart the computer if nothing can connect any more\.`, `Starten Sie den Computer neu, wenn gar keine Verbindung mehr zustande kommt.`,
+		`Linux ended a program because no memory was left\.`, `Linux hat ein Programm beendet, weil kein Speicher mehr frei war.`,
+		`It chose the one that gave back the most memory\. What had not been saved was lost\.`, `Es traf das Programm, das am meisten Speicher freigab. Nicht gespeicherte Arbeit ging verloren.`,
+		`The command journalctl -k names the program\. Give the computer more memory, or run fewer programs at once\.`, `Der Befehl journalctl -k nennt das Programm. Erweitern Sie den Arbeitsspeicher, oder starten Sie weniger Programme gleichzeitig.`,
 		`^The graphics driver stopped working and was restarted\.`, `Der Grafiktreiber funktionierte nicht mehr und wurde neu gestartet.`,
 		`^(.+) stopped responding (\d+) times\.`, `*1 hat $2-mal nicht mehr reagiert.`,
 		`^(.+) crashed (\d+) times\.`, `*1 ist $2-mal abgestürzt.`,
@@ -383,7 +386,8 @@ belegt höchstens 20 MB und wird hier gespeichert:
 		"%.0f seconds":                               "%.0f Sekunden",
 		"%.0f minutes":                               "%.0f Minuten",
 		"%.1f hours":                                 "%.1f Stunden",
-		"\n  Nothing was overloaded between %s and %s.\n\n":                                                                                   "\n  Zwischen %s und %s war nichts überlastet.\n\n",
+		"This folder may belong to somebody else: %s":                                                                                         "Dieser Ordner gehört möglicherweise jemand anderem: %s",
+		"\n  Nothing was overloaded for 20 seconds or longer between %s and %s.\n\n":                                                          "\n  Zwischen %s und %s war nichts 20 Sekunden oder länger überlastet.\n\n",
 		"If something felt slow, the cause may have been the network or the program itself. These cannot be checked here.":                    "Falls etwas langsam wirkte, lag es möglicherweise am Netzwerk oder am Programm selbst. Das lässt sich hier nicht prüfen.",
 		"If something felt slow, the cause may have been the network, the graphics card or the program itself. These cannot be checked here.": "Falls etwas langsam wirkte, lag es möglicherweise am Netzwerk, an der Grafikkarte oder am Programm selbst. Das lässt sich hier nicht prüfen.",
 		"\n  There is no record of that time.\n\n  Keep `lagbox record` running to capture the next slowdown.\n\n":                            "\n  Für diesen Zeitraum gibt es keine Aufzeichnung.\n\n  Lassen Sie `lagbox record` laufen, um die nächste Verlangsamung zu erfassen.\n\n",

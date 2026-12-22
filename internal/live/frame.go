@@ -76,17 +76,24 @@ func (l *live) frame(columns, lines int, now time.Time) []string {
 	for _, line := range term.Wrap(answer.Headline, room) {
 		add(sign + l.paint(bold, line))
 	}
-	texts := []string{answer.Because, answer.Advice, answer.Also}
-	for _, text := range texts {
-		if text == "" {
-			continue
+	// The list has to stay visible: at least its title and three lines, below the smallest graph.
+	// If there is not enough room for all of it, what to do matters more than why.
+	head, most := len(out), lines-2-heightOf(1)-1-4
+	for _, texts := range [][]string{{answer.Because, answer.Advice, answer.Also}, {answer.Because, answer.Advice}, {answer.Advice}} {
+		out = out[:head]
+		for _, text := range texts {
+			if text == "" {
+				continue
+			}
+			for _, line := range term.Wrap(text, room) {
+				add("  " + line)
+			}
 		}
-		for _, line := range term.Wrap(text, room) {
-			add("  " + line)
+		if len(out) <= most {
+			break
 		}
 	}
-	// The list has to stay visible: at least its title and three lines, below the smallest graph.
-	if most := lines - 2 - heightOf(1) - 1 - 4; len(out) > most {
+	if len(out) > most {
 		out = append(out[:most-1], left+"  \u2026")
 	}
 	for len(out) < 6 { // so that the rest does not jump
@@ -345,22 +352,29 @@ func (l *live) footer(width int) string {
 	if !l.blocks {
 		keys[0][0] = "j k"
 	}
-	text, used := "", 0
-	for _, k := range keys {
-		word := l.text.Words(k[1])
-		n := term.Width(k[0]) + 1 + term.Width(word) + 3
-		if used+n > width {
-			break
-		}
-		text += l.paint(bold, k[0]) + " " + l.paint(faint, word) + "   "
-		used += n
-	}
 	who, trouble := watch.Nobody, error(nil)
 	l.watcher.See(func(s *watch.State) { who, trouble = s.Who, s.Trouble })
-	note := map[watch.Who]string{
+	note := l.text.Words(map[watch.Who]string{
 		watch.Nobody: "Not recording", watch.Here: "Recording every 5 seconds. All data stays on this computer.", watch.Elsewhere: "Another lagbox is recording. All data stays on this computer.",
-	}[who]
-	note = l.text.Words(note)
+	}[who])
+	room := width
+	if trouble != nil { // the reason matters more than the keys
+		room = width / 2
+	}
+	long := func(k [2]string) int { return term.Width(k[0]) + 1 + term.Width(l.text.Words(k[1])) + 3 }
+	quit := keys[len(keys)-1]
+	text, used := "", 0
+	show := func(k [2]string) {
+		text += l.paint(bold, k[0]) + " " + l.paint(faint, l.text.Words(k[1])) + "   "
+		used += long(k)
+	}
+	for _, k := range keys[:len(keys)-1] {
+		if used+long(k)+long(quit)-3 > room { // the way out is always there
+			break
+		}
+		show(k)
+	}
+	show(quit)
 	if trouble != nil {
 		note = term.Cut(note+": "+trouble.Error(), max(width-used, 0))
 	}

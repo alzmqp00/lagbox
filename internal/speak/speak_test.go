@@ -106,6 +106,7 @@ func everything() []diagnose.Verdict {
 		func(x s) { x.Programs[0].Peak, x.Programs[0].CPU = 0.99, 1.05 },
 		func(x s) { x.Ports, x.Programs[2].Ports = 0.97, 15800 },
 		func(x s) { x.Ports, x.Programs[2].Ports = 0.97, 80 },
+		func(x s) { x.Killed = 1 },
 		func(x s) { // Linux inside Windows, which keeps what it once had
 			x.MemFree, x.PageIns, x.PageOuts, x.Programs[0] = gb/4, 2500, 2500, sample.Program{Name: "WSL", Memory: 9 * gb}
 		},
@@ -144,7 +145,7 @@ func everything() []diagnose.Verdict {
 // left finds English that a translation has forgotten. Where the letters are others, any
 // word gives it away; in the others the small words do, which only English has.
 func left(l *Language, text string) string {
-	text = regexp.MustCompile(`Chrome|Code|Windows|Linux|macOS|lagbox|record|chrome|[KMG]B(/s)?|\b[mn]s\b|SSD|USB|WLAN|Wi-Fi|Disk \d|\(?0x[0-9A-F]+\)?|PowerShell|Ctrl\+C|Shift\+Esc|WSL|wsl --shutdown|Docker|Dev Drive|Web`).ReplaceAllString(text, "")
+	text = regexp.MustCompile(`Chrome|Code|Windows|Linux|macOS|lagbox|record|chrome|[KMG]B(/s)?|\b[mn]s\b|SSD|USB|WLAN|Wi-Fi|Disk \d|\(?0x[0-9A-F]+\)?|PowerShell|Ctrl\+C|Shift\+Esc|journalctl -k|WSL|wsl --shutdown|Docker|Dev Drive|Web`).ReplaceAllString(text, "")
 	foreign := regexp.MustCompile(`[A-Za-z]{2,}|[$@]\d`)
 	if l.latin {
 		foreign = regexp.MustCompile(`(?i)\b(the|your|you|were|had|is|are|of|and|that|with|this|which|from|it|to)\b|[$@]\d`)
@@ -313,12 +314,32 @@ func TestNamesWithAnArticle(t *testing.T) {
 func TestStrangeNames(t *testing.T) {
 	german, _ := Choose("de")
 	for english, want := range map[string]string{
-		"a$1 is using a full processor core.":                                 "a$1 lastet einen Prozessorkern vollständig aus.",
-		"b*1@1 is using a full processor core.":                               "b*1@1 lastet einen Prozessorkern vollständig aus.",
-		"No single program is the cause. The largest user is Bang & Olufsen.": "Bang & Olufsen",
+		"It keeps 1.9 of 2 cores busy, and other programs get only the remaining time.":                                           "1,9 von 2",
+		"Only 1.0 GB of 16 GB is free. The largest share, 4.0 GB, is used by Windows services. The program was started by Teams.": "belegt der Windows-Dienstprozess. Gestartet",
+		"The largest share, 4.0 GB, is used by Node.js.":                                                                          "belegt Node.js.",
+		"a$1 is using a full processor core.":                                                                                     "a$1 lastet einen Prozessorkern vollständig aus.",
+		"b*1@1 is using a full processor core.":                                                                                   "b*1@1 lastet einen Prozessorkern vollständig aus.",
+		"No single program is the cause. The largest user is Bang & Olufsen.":                                                     "Bang & Olufsen",
 	} {
 		if got := german.Sentence(english); !strings.Contains(got, want) {
 			t.Errorf("%q: %q", english, got)
+		}
+	}
+}
+
+// Two rules knew only whole numbers of cores, and half of the sentence stayed English.
+func TestSmallNumbersOfCores(t *testing.T) {
+	for tag, l := range languages {
+		for _, english := range []string{
+			"It keeps 1.9 of 2 cores busy, and other programs get only the remaining time.",
+			"It kept 1.9 of 2 cores busy, and everything else took about 3 times as long.",
+			"The checks keep 1.3 of 16 cores busy, and a program that opens a file has to wait until its check is complete.",
+			"The largest share, 4.0 GB, is used by Windows services. The program was started by Chrome.",
+			"The largest share, 4.0 GB, is used by macOS itself. macOS does not let other programs look into its own. Activity Monitor shows which one it is.",
+		} {
+			if got := l.Sentence(english); left(l, strings.ReplaceAll(got, "Activity Monitor", "")) != "" {
+				t.Errorf("%s: %s", tag, got)
+			}
 		}
 	}
 }

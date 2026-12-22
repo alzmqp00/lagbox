@@ -6,8 +6,9 @@ package diagnose
 // From 1 on, somebody has to wait for sure. Some causes weigh more the worse they are, so
 // that the range below shows how far they can go.
 const (
-	weighFailing   = 5   // the disk may die today, and nothing is as urgent as that
-	weighMemory    = 2   // to 4: it also keeps the disk busy, which would be the wrong answer
+	weighFailing   = 5 // the disk may die today, and nothing is as urgent as that
+	weighMemory    = 2 // to 4: it also keeps the disk busy, which would be the wrong answer
+	weighKilled    = 1.95
 	weighPromised  = 1.9 // the next program that needs memory crashes
 	weighNoRoom    = 1.7 // no program can save anything
 	weighSlowed    = 1.5 // to 2.2: a slow processor is full sooner, so this explains that too

@@ -16,6 +16,7 @@ const (
 	NoRoom     Cause = "full-disk"       // the disk with the system is full
 	CardMemory Cause = "graphics-memory" // the graphics card has run out of its own memory
 	Ports      Cause = "network-ports"   // nothing new can connect
+	Killed     Cause = "memory-kill"     // Linux ended a program to get its memory
 	Network    Cause = "network"         // data gets lost on the way
 	Blocked    Cause = "blocked"         // a program waits for a disk that does not answer
 )
@@ -297,6 +298,9 @@ func noRoom(m sample.Snapshot, _ string) *Verdict {
 		Weight:   weighLittleRoom,
 		Facts:    []Fact{{"disk free", fmt.Sprintf("%s of %s", Bytes(m.SystemFree), Bytes(m.SystemSize)), "over 10%"}},
 	}
+	if m.FullDisk != "" {
+		v.Facts = append(v.Facts, Fact{"this disk", m.FullDisk, ""})
+	}
 	if m.SystemFree < gb/2 {
 		v.Mild, v.Weight = false, weighNoRoom
 		v.Headline = "Your disk is full."
@@ -327,6 +331,20 @@ func cardMemory(m sample.Snapshot, _ string) *Verdict {
 		v.Culprit = top.Name
 	}
 	return v
+}
+
+func killed(m sample.Snapshot, _ string) *Verdict {
+	if m.Killed == 0 {
+		return nil
+	}
+	return &Verdict{
+		Cause:    Killed,
+		Headline: "Linux ended a program because no memory was left.",
+		Because:  "It chose the one that gave back the most memory. What had not been saved was lost.",
+		Advice:   "The command journalctl -k names the program. Give the computer more memory, or run fewer programs at once.",
+		Weight:   weighKilled,
+		Facts:    []Fact{{"memory free", fmt.Sprintf("%s of %s", Bytes(m.MemFree), Bytes(m.MemTotal)), "over 10%"}},
+	}
 }
 
 func ports(m sample.Snapshot, _ string) *Verdict {

@@ -1,6 +1,8 @@
 package view
 
 import (
+	"math/rand/v2"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -170,5 +172,55 @@ func TestNumbersOfAnEvent(t *testing.T) {
 	}
 	if h.Span() != Spans[1] { // a quarter of an hour
 		t.Error("still shows only the last minutes")
+	}
+}
+
+// The window looks at the end of the record again and again, and lagbox back at all of it at
+// once. Both have to say the same.
+func TestPiecesSayTheSameAsTheWhole(t *testing.T) {
+	r := rand.New(rand.NewPCG(3, 5))
+	names := []string{"a", "b", "c"}
+	for round := range 12 {
+		var record []sample.Snapshot
+		kind, name, until := 0, "a", 0
+		for i := range 12 * 60 * 3 { // three hours
+			if i >= until {
+				kind, name, until = r.IntN(5), names[r.IntN(3)], i+4+r.IntN(90)
+			}
+			s := sample.Snapshot{Time: noon.Add(time.Duration(i) * 5 * time.Second), Cores: 8, CPU: 0.1, MemTotal: 16 << 30, MemFree: 8 << 30, DiskBusy: 0.01, DiskDelay: time.Millisecond,
+				Programs: []sample.Program{{Name: name, CPU: 0.2, Memory: 1 << 30}}}
+			switch kind {
+			case 1, 2:
+				s.CPU, s.Slower, s.Programs[0].CPU = 1, 3, 7.7
+			case 3:
+				s.DiskBusy, s.DiskDelay = 1, 90*time.Millisecond
+			}
+			record = append(record, s)
+		}
+		var h History
+		first := len(record) / 3
+		h.Load(record[:first])
+		for i, s := range record[first:] {
+			if h.Add(s); i%4 == 0 {
+				h.Examine()
+			}
+		}
+		h.Examine()
+		whole := diagnose.Join(diagnose.Episodes(record, sample.System))
+		if len(whole) != len(h.Episodes) {
+			for _, e := range whole {
+				t.Logf("whole  %s %s %s", e.From.Format("15:04:05"), e.To.Format("15:04:05"), e.Verdict.Headline)
+			}
+			for _, e := range h.Episodes {
+				t.Logf("window %s %s %s", e.From.Format("15:04:05"), e.To.Format("15:04:05"), e.Verdict.Headline)
+			}
+			t.Fatalf("round %d: %d events in the window, %d in the whole record", round, len(h.Episodes), len(whole))
+		}
+		slices.Reverse(whole)
+		for i, e := range whole {
+			if o := h.Episodes[i]; !o.From.Equal(e.From) || !o.To.Equal(e.To) || o.Verdict.Headline != e.Verdict.Headline {
+				t.Fatalf("round %d: %v %v %q, but %v %v %q in the whole record", round, o.From, o.To, o.Verdict.Headline, e.From, e.To, e.Verdict.Headline)
+			}
+		}
 	}
 }

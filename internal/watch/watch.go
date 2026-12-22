@@ -4,6 +4,8 @@ package watch
 
 import (
 	"errors"
+	"fmt"
+	"io/fs"
 	"sync"
 	"time"
 
@@ -83,6 +85,9 @@ func (w *Watcher) Stop() {
 func (w *Watcher) recorded(who Who, err error) {
 	if err != nil {
 		who = Nobody
+	}
+	if file := (*fs.PathError)(nil); errors.As(err, &file) { // the reason first, because there is not always room for all of it
+		err = fmt.Errorf("%w (%s)", file.Err, file.Path)
 	}
 	w.See(func(s *State) { s.Who, s.Trouble = who, err })
 }

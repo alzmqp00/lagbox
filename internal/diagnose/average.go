@@ -16,7 +16,6 @@ func Mean(s []sample.Snapshot) sample.Snapshot { return average(s) }
 func average(s []sample.Snapshot) sample.Snapshot {
 	out := s[len(s)-1]
 	out.Deep = deepAverage(s)
-	busiest := -1.0
 	mean := func(get func(sample.Snapshot) float64) float64 {
 		sum, n := 0.0, 0
 		for _, x := range s {
@@ -36,15 +35,31 @@ func average(s []sample.Snapshot) sample.Snapshot {
 	out.PageIns = mean(func(x sample.Snapshot) float64 { return x.PageIns })
 	out.PageOuts = mean(func(x sample.Snapshot) float64 { return x.PageOuts })
 	out.GPU = mean(func(x sample.Snapshot) float64 { return x.GPU })
-	out.DiskRead = mean(func(x sample.Snapshot) float64 { return x.DiskRead })
-	out.DiskWrite = mean(func(x sample.Snapshot) float64 { return x.DiskWrite })
+	// The busiest disk can be another one in each snapshot. What two disks did does not fit
+	// together, so take the one that was busy the most.
+	busy := map[string]float64{}
+	for _, x := range s {
+		if busy[x.Disk] += max(x.DiskBusy, 0); busy[x.Disk] > busy[out.Disk] {
+			out.Disk = x.Disk
+		}
+	}
+	ofThatDisk := func(get func(sample.Snapshot) float64) func(sample.Snapshot) float64 {
+		return func(x sample.Snapshot) float64 {
+			if x.Disk != out.Disk {
+				return -1
+			}
+			return get(x)
+		}
+	}
+	out.DiskRead = mean(ofThatDisk(func(x sample.Snapshot) float64 { return x.DiskRead }))
+	out.DiskWrite = mean(ofThatDisk(func(x sample.Snapshot) float64 { return x.DiskWrite }))
 	out.DiskBusy = mean(func(x sample.Snapshot) float64 { return x.DiskBusy })
-	if out.DiskDelay = time.Duration(mean(func(x sample.Snapshot) float64 {
+	if out.DiskDelay = time.Duration(mean(ofThatDisk(func(x sample.Snapshot) float64 {
 		if x.DiskDelay == 0 { // nobody asked for anything, so nobody was served quickly either
 			return -1
 		}
 		return float64(x.DiskDelay)
-	})); out.DiskDelay < 0 && out.DiskBusy >= 0 {
+	}))); out.DiskDelay < 0 && out.DiskBusy >= 0 {
 		out.DiskDelay = 0
 	}
 	out.Late = time.Duration(max(mean(func(x sample.Snapshot) float64 {
@@ -62,9 +77,6 @@ func average(s []sample.Snapshot) sample.Snapshot {
 	var alarms []int
 	for _, x := range s {
 		alarms = append(alarms, x.Alarm)
-		if x.DiskBusy > busiest {
-			busiest, out.Disk = x.DiskBusy, x.Disk
-		}
 	}
 	slices.Sort(alarms)
 	out.Alarm = alarms[len(alarms)/2]
@@ -158,6 +170,10 @@ func deepAverage(s []sample.Snapshot) sample.Deep {
 	out.Fetch = mean(func(x sample.Snapshot) float64 { return x.Fetch })
 	out.WriteSize = mean(func(x sample.Snapshot) float64 { return x.WriteSize })
 	out.Sent = share(func(x sample.Snapshot) float64 { return x.Sent })
+	out.Killed = 0
+	for _, x := range s {
+		out.Killed += x.Killed
+	}
 	out.Ports = share(func(x sample.Snapshot) float64 { return x.Ports })
 	out.Resent = 0
 	if out.Sent > 0 { // a packet of a quiet second must not count as much as one of a busy second

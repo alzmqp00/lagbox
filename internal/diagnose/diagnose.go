@@ -54,6 +54,7 @@ const (
 	busyCPU     = 0.85
 	fullMemory  = 0.10                  // share that is still free
 	paging      = 100.0                 // pages per second; an old hard disk manages only about 360
+	manyAgain   = 2500.0                // pages per second, 10 MB
 	fullCommit  = 0.95                  // of memory and page file together
 	waiting     = 0.3                   // of the time; 0.5 or more on a simulated computer without memory, 0.02 on a real one with 5 % free that was quick
 	busyDisk    = 0.85                  //
@@ -86,7 +87,7 @@ func Explain(s []sample.Snapshot, system string) []Verdict {
 	}
 	m := average(s)
 	var out []Verdict
-	for _, rule := range []func(sample.Snapshot, string) *Verdict{failing, memory, promised, disk, noRoom, slowed, processor, traffic, drivers, host, blocked, frozen, stutter, graphics, cardMemory, scanning, oneCore, ports, network} {
+	for _, rule := range []func(sample.Snapshot, string) *Verdict{failing, memory, killed, promised, disk, noRoom, slowed, processor, traffic, drivers, host, blocked, frozen, stutter, graphics, cardMemory, scanning, oneCore, ports, network} {
 		if v := rule(m, system); v != nil {
 			out = append(out, *v)
 		}
@@ -120,7 +121,7 @@ func Explain(s []sample.Snapshot, system string) []Verdict {
 	}
 	for i := range out {
 		if rest, ok := strings.CutPrefix(out[i].Headline, "Your computer is working normally, but "); ok && i > 0 {
-			out[i].Headline = strings.ToUpper(rest[:1]) + rest[1:] // below something worse, it is not
+			out[i].Headline = rest // below something worse, it is not. This begins with the name of a program
 		}
 		whoStarted(&out[i], m)
 		if out[i].Facts == nil {
@@ -243,7 +244,7 @@ func whoUsesTheDisk(m sample.Snapshot, system string) *sample.Program {
 // cores writes a number of cores. Between 1 and 2 the digit after the point matters.
 func cores(n float64) string {
 	if n < 3 {
-		return fmt.Sprintf("%.1f", n)
+		return strings.TrimSuffix(fmt.Sprintf("%.1f", n), ".0")
 	}
 	return fmt.Sprintf("%.0f", n)
 }
