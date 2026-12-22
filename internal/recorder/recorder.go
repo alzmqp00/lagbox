@@ -1,5 +1,5 @@
-// Package recorder is the black box: it keeps the last day of snapshots in a
-// folder that only the user can read and that never grows past a fixed size.
+// Package recorder is the black box: it keeps the last day of snapshots in a folder that
+// belongs to the user and that never grows past a fixed size.
 package recorder
 
 import (

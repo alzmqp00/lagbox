@@ -35,7 +35,7 @@ func TestPromises(t *testing.T) {
 // The packages os and syscall could do these things too, so our own code must not
 // ask them to.
 func TestOurCodeOnlyLooks(t *testing.T) {
-	forbidden := regexp.MustCompile(`(?i)StartProcess|ForkExec|syscall\.Exec|CreateProcess|TerminateProcess|OpenProcess|\.Kill\(|syscall\.(Socket|Connect|Bind|Send)|ws2_32|winhttp|wininet`)
+	forbidden := regexp.MustCompile(`(?i)StartProcess|ShellExecute|WinExec|ForkExec|syscall\.Exec|CreateProcess|TerminateProcess|OpenProcess|\.Kill\(|syscall\.(Socket|Connect|Bind|Send)|ws2_32|winhttp|wininet`)
 	files := 0
 	for _, folder := range []string{".", "../../internal"} {
 		err := filepath.WalkDir(folder, func(path string, d fs.DirEntry, err error) error {

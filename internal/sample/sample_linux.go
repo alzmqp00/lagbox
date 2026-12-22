@@ -52,10 +52,11 @@ type linuxReader struct {
 	last   map[int]times
 	at     time.Time
 	deep   *deepReader
+	gpu    *graphicsReader
 }
 
 func New() (Reader, error) {
-	r := &linuxReader{deep: newDeep("/")}
+	r := &linuxReader{deep: newDeep("/"), gpu: newGraphics("/")}
 	if _, err := r.Read(); err != nil {
 		return nil, err
 	}
@@ -117,12 +118,13 @@ func (r *linuxReader) Read() (Snapshot, error) {
 	if err != nil {
 		return Snapshot{}, err
 	}
-	s.Programs = merge(all, 6)
-	s.Blocked = r.deep.turn()
 	since := elapsed
 	if r.at.IsZero() {
 		since = 0
 	}
+	s.GPU, s.Card = r.gpu.read(now, since, all)
+	s.Programs = merge(all, 6)
+	s.Blocked = r.deep.turn()
 	r.deep.read(&s.Deep, now, since, stat, meminfo, vmstat, disk, busy)
 	r.at = now
 	return s, nil
@@ -174,7 +176,7 @@ func (r *linuxReader) processes(elapsed float64) ([]process, error) {
 		if err != nil {
 			continue
 		}
-		q := process{name: display(p.name), memory: parseStatm(text, pageSize)}
+		q := process{id: uint64(pid), name: display(p.name), memory: parseStatm(text, pageSize)}
 
 		t := times{started: p.started, ticks: p.ticks, read: -1, write: -1}
 		// Only the owner of a process may read its traffic.

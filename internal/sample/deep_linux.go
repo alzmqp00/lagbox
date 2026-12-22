@@ -39,6 +39,7 @@ type deepReader struct {
 
 	before, now map[int]task
 	blocked     []string
+	reading     int // counts the readings of the process table
 }
 
 const settle = 10 * time.Second
@@ -59,6 +60,8 @@ type task struct {
 	times
 	faults uint64
 	stuck  bool
+	thread int  // a thread that waited for a disk when the threads were last looked at
+	held   bool // the same one as the time before, with nothing done in between
 }
 
 func newDeep(root string) *deepReader {
@@ -463,14 +466,25 @@ func (d *deepReader) process(pid int, stat string, t times, elapsed float64) flo
 	state, faults := parseState(stat)
 	n := task{times: t, faults: faults, stuck: state == 'D'}
 	old, ok := d.before[pid]
-	d.now[pid] = n
 	// The number of a finished process is used again, so compare the start time too.
 	if !ok || old.started != t.started || elapsed <= 0 {
+		d.now[pid] = n
 		return 0
 	}
 	// A program that only uses a slow disk is often in state D too, but gets on
 	// between two readings. Very short intervals cannot tell the two apart.
-	if old.stuck && n.stuck && elapsed >= 1 && old.times == n.times && old.faults == n.faults {
+	still := old.times == n.times && old.faults == n.faults
+	if still {
+		// The state above is only that of the first thread. Reading all of them
+		// costs more, so only those of programs that did nothing, every second time.
+		n.thread, n.held = old.thread, old.held
+		if d.reading%2 == 1 && !n.stuck && threads(stat) > 1 {
+			n.thread = d.waiting(pid, old.thread)
+			n.held = n.thread != 0 && n.thread == old.thread && elapsed >= 1
+		}
+	}
+	d.now[pid] = n
+	if still && (old.stuck && n.stuck && elapsed >= 1 || n.held) {
 		name, _ := parseProcess(pid, stat)
 		d.blocked = append(d.blocked, display(name.name))
 	}
@@ -480,10 +494,35 @@ func (d *deepReader) process(pid int, stat string, t times, elapsed float64) flo
 	return float64(faults-old.faults) / elapsed
 }
 
+// waiting returns a thread that waits for a disk, the given one if it still does,
+// or 0.
+func (d *deepReader) waiting(pid, same int) int {
+	dir := d.path("proc/" + strconv.Itoa(pid) + "/task")
+	found := 0
+	for _, name := range names(dir) {
+		tid, err := strconv.Atoi(name)
+		if err != nil {
+			continue
+		}
+		text, err := read(dir + "/" + name + "/stat")
+		if err != nil {
+			continue
+		}
+		if state, _ := parseState(text); state == 'D' {
+			if tid == same {
+				return tid
+			}
+			found = tid
+		}
+	}
+	return found
+}
+
 // turn ends a reading of the process table and returns the programs that stood
 // still.
 func (d *deepReader) turn() []string {
 	d.before, d.now = d.now, map[int]task{}
+	d.reading++
 	out := d.blocked
 	d.blocked = nil
 	slices.Sort(out)
@@ -500,6 +539,15 @@ func parseState(text string) (state byte, faults uint64) {
 		return 0, 0
 	}
 	return f[0][0], number(f[9])
+}
+
+// threads reads the number of threads from /proc/<pid>/stat, or 0.
+func threads(text string) uint64 {
+	f := strings.Fields(text[strings.LastIndexByte(text, ')')+1:])
+	if len(f) < 18 {
+		return 0
+	}
+	return number(f[17])
 }
 
 // cpuShare is a part of the processor time and the whole of it, in ticks.

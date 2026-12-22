@@ -214,3 +214,10 @@ func TestFindsItself(t *testing.T) {
 	}
 	t.Fatalf("%s is not among the programs: %+v", me, s.Programs)
 }
+
+func TestFetch(t *testing.T) {
+	// On processors without the few lines that empty the cache it is 0.
+	if got := newPath().fetch(); got != 0 && (got < 2 || got > 5000) {
+		t.Errorf("a fetch took %v ns", got)
+	}
+}

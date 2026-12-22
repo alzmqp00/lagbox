@@ -1,0 +1,36 @@
+name: Wrong answer
+description: lagbox named the wrong cause or program, or found nothing although the computer was slow.
+title: "Wrong answer: "
+body:
+  - type: textarea
+    id: report
+    attributes:
+      label: What lagbox said
+      description: >-
+        "File, Copy report" in the window, or the output of `lagbox -json`
+        (`lagbox back 10m -json` if the slowdown is over).
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: truth
+    attributes:
+      label: What was really going on
+      description: What were you doing, what was slow, and what do you think caused it?
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System and version
+      placeholder: Windows 11 24H2, lagbox v0.1.0
+    validations:
+      required: true
+  - type: checkboxes
+    id: names
+    attributes:
+      label: Before you send it
+      description: This issue is public, and the report holds program names.
+      options:
+        - label: I looked through the report for names that I do not want to show.
+          required: true

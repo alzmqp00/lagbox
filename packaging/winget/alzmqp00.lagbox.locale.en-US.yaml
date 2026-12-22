@@ -1,0 +1,22 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
+PackageIdentifier: alzmqp00.lagbox
+PackageVersion: "@VERSION@"
+PackageLocale: en-US
+Publisher: alzmqp00
+PublisherUrl: https://github.com/alzmqp00
+PublisherSupportUrl: https://github.com/alzmqp00/lagbox/issues
+PackageName: lagbox
+PackageUrl: https://github.com/alzmqp00/lagbox
+License: MIT
+LicenseUrl: https://github.com/alzmqp00/lagbox/blob/v@VERSION@/LICENSE
+ShortDescription: Says in one sentence why a computer is slow, even after the slowdown is over.
+Description: >-
+  lagbox checks what is slowing a computer down and records the last day, so that a
+  slowdown can be explained after it is over. It uses no network, changes nothing on
+  the computer and needs no administrator rights.
+Tags:
+- diagnostics
+- monitoring
+- performance
+ManifestType: defaultLocale
+ManifestVersion: 1.28.0

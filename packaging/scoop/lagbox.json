@@ -1,0 +1,32 @@
+{
+  "version": "@VERSION@",
+  "description": "Says in one sentence why a computer is slow, even after the slowdown is over.",
+  "homepage": "https://github.com/alzmqp00/lagbox",
+  "license": "MIT",
+  "architecture": {
+    "64bit": {
+      "url": "https://github.com/alzmqp00/lagbox/releases/download/v@VERSION@/lagbox-windows-amd64.exe#/lagbox.exe",
+      "hash": "@SHA256_WINDOWS_AMD64@"
+    },
+    "arm64": {
+      "url": "https://github.com/alzmqp00/lagbox/releases/download/v@VERSION@/lagbox-windows-arm64.exe#/lagbox.exe",
+      "hash": "@SHA256_WINDOWS_ARM64@"
+    }
+  },
+  "bin": "lagbox.exe",
+  "shortcuts": [["lagbox.exe", "lagbox", "window"]],
+  "checkver": "github",
+  "autoupdate": {
+    "architecture": {
+      "64bit": {
+        "url": "https://github.com/alzmqp00/lagbox/releases/download/v$version/lagbox-windows-amd64.exe#/lagbox.exe"
+      },
+      "arm64": {
+        "url": "https://github.com/alzmqp00/lagbox/releases/download/v$version/lagbox-windows-arm64.exe#/lagbox.exe"
+      }
+    },
+    "hash": {
+      "url": "$baseurl/SHA256SUMS"
+    }
+  }
+}

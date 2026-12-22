@@ -1,0 +1,15 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
+PackageIdentifier: alzmqp00.lagbox
+PackageVersion: "@VERSION@"
+InstallerType: portable
+Commands:
+- lagbox
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/alzmqp00/lagbox/releases/download/v@VERSION@/lagbox-windows-amd64.exe
+  InstallerSha256: "@SHA256_WINDOWS_AMD64@"
+- Architecture: arm64
+  InstallerUrl: https://github.com/alzmqp00/lagbox/releases/download/v@VERSION@/lagbox-windows-arm64.exe
+  InstallerSha256: "@SHA256_WINDOWS_ARM64@"
+ManifestType: installer
+ManifestVersion: 1.28.0
