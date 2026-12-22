@@ -28,7 +28,10 @@ $s.WindowStyle = 7
 $s.Save()`, link, inPowerShellQuotes.Replace(path))
 		undo = "Remove-Item " + link
 	case "Linux":
-		quoted := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "%", "%%", "$", "$$").Replace(path)
+		if strings.ContainsAny(path, "\"'\\") {
+			return "", errors.New("systemd does not start programs from a folder with a quote or a backslash in its name; move me to another one first")
+		}
+		quoted := strings.ReplaceAll(path, "%", "%%") // a dollar sign means nothing in the name of the program
 		do = fmt.Sprintf(`mkdir -p ~/.config/systemd/user
 cat > ~/.config/systemd/user/lagbox.service <<'END'
 [Service]

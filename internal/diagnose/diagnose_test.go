@@ -1,6 +1,7 @@
 package diagnose
 
 import (
+	"encoding/json"
 	"regexp"
 	"strings"
 	"testing"
@@ -517,5 +518,12 @@ func TestStandingStillAmongBusyCores(t *testing.T) {
 	}), "Linux")
 	if got[0].Cause != Memory || got[0].Mild || len(got) < 2 || got[1].Cause != Program {
 		t.Errorf("%+v", got)
+	}
+}
+
+func TestFactsAreAlwaysAList(t *testing.T) {
+	v := Explain(with(func(s *sample.Snapshot) { s.Hung, s.Programs = []string{"Code"}, nil }), "Windows")
+	if b, err := json.Marshal(v); err != nil || strings.Contains(string(b), "null") {
+		t.Errorf("%s %v", b, err)
 	}
 }

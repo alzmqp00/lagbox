@@ -118,6 +118,11 @@ func Explain(s []sample.Snapshot, system string) []Verdict {
 			out[0].Facts = append(out[0].Facts, Fact{name, "not responding", ""})
 		}
 	}
+	for i := range out {
+		if out[i].Facts == nil {
+			out[i].Facts = []Fact{} // an empty list in JSON, not null
+		}
+	}
 	return out
 }
 
