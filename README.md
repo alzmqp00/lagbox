@@ -6,7 +6,7 @@ Your computer is slow. This tells you why, in one sentence.
 
 <sub>Real output. A Node.js build filled a small server with 1 GB of memory, a virtual one: [docs/demo](docs/demo).</sub>
 
-It runs on Windows and Linux, is a single file, and needs no administrator rights.
+It runs on Windows, Linux and macOS, is a single file, and needs no administrator rights.
 It answers in English or, where the computer does, in Traditional Chinese
 ([中文說明](README.zh-TW.md)). Another language is one list of sentences in
 [internal/speak](internal/speak), and a test tells which ones are missing.
@@ -109,22 +109,23 @@ another one fills the disk; two things going wrong at once.
 | Linux, 2 processors and a disk as slow as an old hard drive | 10 of 10 |
 | Linux, 4 processors and a cheap SSD | 10 of 10 |
 | Linux, no swap space | 10 of 10 |
+| macOS, a rented Mac with 14 GB, without the disk tests | 5 of 5 |
 
 The Linux ones are small virtual machines (`test/vm`), so that the memory can be filled
 until it really spills onto the disk. Nobody should do that to a computer in use, which
 is why this case is missing on Windows.
 
 The first versions got 4 of 8 and 3 of 6, and every wrong answer became a test. All of
-these are clear cases, though, made on purpose. Heat, weak batteries, real games and
-macOS are still to come.
+these are clear cases, though, made on purpose. Heat, weak batteries and
+real games are still to come.
 
 Recording costs about 0.4 % of one core and 24 MB of memory. In Task Manager it can look
 like more, because Windows estimates the time of programs that wake up only briefly.
 
 ## Status
 
-Windows and Linux work. macOS is written but has not been tested on a real machine yet.
-There, lagbox cannot see the disk or the total processor load, and it tells you so.
+Windows, Linux and macOS work. macOS is the youngest: there, lagbox cannot see the disk or
+the total processor load, and it tells you so. It has been tried on one kind of Mac only.
 
 Download it from the [releases](https://github.com/alzmqp00/lagbox/releases), or build it:
 
