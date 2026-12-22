@@ -60,3 +60,44 @@ func TestOurCodeOnlyLooks(t *testing.T) {
 		t.Errorf("looked at only %d files", files)
 	}
 }
+
+// The libraries of a system can do far more than lagbox needs, also use the network. So
+// this lists what it may open, and on macOS every single function that it may look up.
+func TestOnlyKnownLibraries(t *testing.T) {
+	allowed := map[string]bool{}
+	for _, name := range strings.Fields(`kernel32.dll ntdll.dll user32.dll gdi32.dll shell32.dll comctl32.dll dwmapi.dll uxtheme.dll advapi32.dll pdh.dll powrprof.dll wevtapi.dll
+		/usr/lib/libSystem.B.dylib /System/Library/Frameworks/CoreFoundation.framework/CoreFoundation /System/Library/Frameworks/IOKit.framework/IOKit
+		mach_host_self host_statistics host_statistics64 notify_register_check notify_get_state clock_gettime_nsec_np
+		CFRelease CFGetTypeID CFNumberGetTypeID CFDictionaryGetTypeID CFNumberGetValue CFDictionaryGetValue CFStringCreateWithCString
+		IOServiceMatching IOServiceGetMatchingServices IOIteratorNext IOObjectRelease IORegistryEntryCreateCFProperty IORegistryEntryGetRegistryEntryID`) {
+		allowed[name] = true
+	}
+	asks := regexp.MustCompile(`(?:NewLazyDLL|openLibrary|\.find)\((?:\w+\()?"([^"]+)"`)
+	any := regexp.MustCompile(`(?:NewLazyDLL|openLibrary|\.find|LoadLibrary\w*)\(`)
+	seen := map[string]bool{}
+	err := filepath.WalkDir("../../internal", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return err
+		}
+		code, err := os.ReadFile(path)
+		for _, m := range asks.FindAllStringSubmatch(string(code), -1) {
+			if seen[m[1]] = true; !allowed[m[1]] {
+				t.Errorf("%s asks for %s", path, m[1])
+			}
+		}
+		for _, line := range strings.Split(string(code), "\n") {
+			if !strings.Contains(line, "func ") && len(any.FindAllString(line, -1)) != len(asks.FindAllString(line, -1)) {
+				t.Errorf("%s: nobody can see which library this is: %s", path, strings.TrimSpace(line))
+			}
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name := range allowed {
+		if !seen[name] {
+			t.Errorf("nobody needs %s any more", name)
+		}
+	}
+}

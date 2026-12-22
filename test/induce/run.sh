@@ -26,7 +26,8 @@ processors=$(nproc 2> /dev/null || sysctl -n hw.logicalcpu)
 half=$((processors / 2))
 right=0; total=0
 for _ in $(seq "$rounds"); do
-  for cause in $(printf '%s\n' "$@" | sort -R); do
+  # Memory comes last: after it everything has to be fetched back, which keeps the disk busy.
+  for cause in $(printf '%s\n' "$@" | sort -R | awk '$1 == "memory" { late = late " " $1; next } { print } END { print late }'); do
     before=2 seconds=9
     noise=() load=(-cause "$cause")
     case $cause in

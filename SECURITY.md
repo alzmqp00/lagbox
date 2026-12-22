@@ -13,6 +13,8 @@ runs the tests. A test only shows what it looks for, so the limits are listed to
   that is neither the Go standard library nor lagbox itself.
 - `TestOurCodeOnlyLooks` in the same file searches the code of lagbox for the socket
   calls of package `syscall` and for the names of the Windows network libraries.
+- `TestOnlyKnownLibraries` lists the libraries of the system that lagbox may open. On
+  macOS, where one library holds nearly everything, it lists every function by name.
 - The name `ws2_32.dll`, the network library of Windows, is in the Windows file, because
   Go's own file code mentions it. `TestNetworkLibraryIsNotLoaded` in
   `cmd/lagbox/promise_windows_test.go` runs a check and fails if the library was loaded,
@@ -80,8 +82,8 @@ itself remembers some things about any program, such as the icon next to the clo
 ## What the record holds
 
 Numbers about the processor, memory, disks, graphics card and network packets, what the
-disk and the power settings say about themselves, and the names of busy programs,
-including those that stopped responding or are stuck
+disk and the power settings say about themselves, and the names of busy programs, with the
+program that started them, including those that stopped responding or are stuck
 (`Snapshot` in `internal/sample/sample.go`, `Deep` in `internal/sample/deep.go`).
 
 It does not hold command lines, window titles, the files or addresses a program has
@@ -116,7 +118,7 @@ reading nor writing (`CreateFile(name, noAccess, ...)` in
 if a file that names a disk opens it in another way. lagbox then asks for counters and
 properties with `DeviceIoControl`.
 
-## Functions of Windows without a promise
+## Functions of the system without a promise
 
 Some things are only available through functions that Microsoft does not document for
 ordinary programs, or says may change. A change in Windows could make a value wrong or
@@ -130,7 +132,12 @@ missing, or in the worst case stop lagbox.
 | window messages `0x91` and `0x92` | painting the menu bar in the dark |
 
 For the dark mode, lagbox also reads one registry value, the one that says whether you
-chose dark apps. On macOS it asks the kernel about processes with the `proc_info` call,
+chose dark apps.
+
+On macOS most numbers come from three libraries of the system, which lagbox opens by their
+full path: libSystem, CoreFoundation and IOKit (`internal/sample/library_darwin.go`). It
+asks them for counters of the processor, memory, disks and graphics chip, and for the level
+of heat. It asks the kernel about processes with the `proc_info` call,
 the one that Apple's own library uses (`internal/sample/sample_darwin.go`).
 
 ## Limits

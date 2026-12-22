@@ -25,6 +25,8 @@ func TestTheAntivirusChecksFiles(t *testing.T) {
 		{"copying small files", 16, 0.69, []sample.Program{{Name: guard, CPU: 9.7, Peak: 0.56, Requests: 17000}, {Name: "cp", CPU: 0.9, Peak: 0.8, Requests: 67083}}, Scanning, false, "the files that cp uses"},
 		{"compiling with cores to spare", 16, 0.75, []sample.Program{{Name: guard, CPU: 3.4, Peak: 0.3, Requests: 13745}, {Name: "Go compiler", CPU: 5.9, Requests: 1366, By: "Go"}, {Name: "Go", CPU: 0.6, Requests: 12026}}, Scanning, true, "the files that Go uses"},
 		{"compiling on every core", 16, 0.97, []sample.Program{{Name: guard, CPU: 3.6, Peak: 0.3, Requests: 15395}, {Name: "Go compiler", CPU: 10.4, Requests: 715}, {Name: "Go", CPU: 0.6, Requests: 13056}}, Program, false, "Let Go finish, and the checks end"},
+		{"somebody else is stuck on one core", 16, 0.2, []sample.Program{{Name: guard, CPU: 1.4, Requests: 9000}, {Name: "Go", CPU: 0.3, Requests: 8000}, {Name: "solver", CPU: 1, Peak: 0.99, Full: 1}}, OneCore, false, "solver is using a full processor core"},
+		{"the one that copies is busy with that", 16, 0.2, []sample.Program{{Name: guard, CPU: 1.4, Requests: 9000}, {Name: "cp", CPU: 0.95, Peak: 0.95, Requests: 30000}}, Scanning, true, "the files that cp uses"},
 		{"at rest", 16, 0.03, []sample.Program{{Name: guard, CPU: 0.2, Requests: 1112}, {Name: "Claude", CPU: 0.1, Requests: 2645}}, NoReason, false, ""},
 		{"nobody stands out", 8, 0.4, []sample.Program{{Name: guard, CPU: 2.5}, {Name: "a", Requests: 9000}, {Name: "b", Requests: 6000}}, Scanning, false, "is checking files"},
 		{"a scan of its own", 8, 0.3, []sample.Program{{Name: guard, CPU: 1.5, Read: 5e7, Requests: 5000}}, Scanning, true, "is checking files"},

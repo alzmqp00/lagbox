@@ -18,10 +18,10 @@ const Scanning Cause = "antivirus"
 const (
 	manyChecks   = 0.9  // cores. Checks that take this long are on the way of whoever opens the files
 	mostlyChecks = 0.25 // of the processor
-	manyRequests = 2000 // per second. Programs that work with many small files made 9,000 to 67,000, all others less than 2,700
+	manyRequests = 2000 // per second. Programs that work with many small files made 9,000 to 67,000; a browser reached 4,700 for a moment
 )
 
-func scanning(m sample.Snapshot, _ string) *Verdict {
+func scanning(m sample.Snapshot, system string) *Verdict {
 	guard := most(m.Programs, func(p sample.Program) float64 {
 		if !sample.Antivirus(p.Name) {
 			return 0
@@ -44,10 +44,15 @@ func scanning(m sample.Snapshot, _ string) *Verdict {
 		Weight:   0.65,
 		Facts:    []Fact{{guard.Name, fmt.Sprintf("%.1f of %d cores", guard.CPU, m.Cores), ""}},
 	}
+	who := whoseFiles(m)
 	if v.Mild {
 		v.Weight = 0.52
+		// Another program that is stuck on a single core matters more than a few checks.
+		if one := oneCore(m, system); one != nil && !sample.Antivirus(one.Culprit) && (who == nil || who.Name != one.Culprit) {
+			v.Weight = 0.48
+		}
 	}
-	if who := whoseFiles(m); who != nil {
+	if who != nil {
 		v.Headline = fmt.Sprintf("%s is checking the files that %s uses.", guard.Name, who.Name)
 		v.Advice = afterTheChecks(guard, who)
 		v.Facts = append(v.Facts, Fact{who.Name, fmt.Sprintf("%.0f file requests per second", who.Requests), ""})
