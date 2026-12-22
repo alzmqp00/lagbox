@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"runtime"
+	"slices"
 	"sync"
 	"syscall"
 	"time"
@@ -33,6 +34,7 @@ const (
 	cmdChinese
 	cmdAbout
 	cmdOpen
+	cmdBack
 	cmdSpan // followed by one for each span
 )
 
@@ -55,14 +57,15 @@ type app struct {
 	settings        settings.Settings
 	text            text
 
-	window, check, span, tabs, list, status uintptr
-	fontBody, fontHead, fontSmall           uintptr
-	icons, smallIcons                       [3]uintptr // by severity
-	images                                  uintptr
-	dpi                                     int
-	graph                                   rect // where the lines are, in pixels
-	hover                                   int  // the pixel below the mouse, or -1
-	hidden                                  bool
+	window, check, back, span, tabs, list, status uintptr
+	fontBody, fontHead, fontSmall                 uintptr
+	icons, smallIcons                             [4]uintptr // by degree
+	images                                        uintptr
+	dpi                                           int
+	graph                                         rect // where the lines are, in pixels
+	hover                                         int  // the pixel below the mouse, or -1
+	hidden                                        bool
+	shownSpan                                     int // the index of the span in the box
 
 	page      int
 	filling   bool // the list is being filled, so its messages are not from a person
@@ -97,7 +100,7 @@ func Run(folder, version string, hidden bool) error {
 	defer runtime.UnlockOSThread()
 	call(kernel32, "FreeConsole") // the one that Windows opened for a double click
 	const perMonitor = -4
-	user("SetProcessDpiAwarenessContext", signed(perMonitor))
+	user("SetProcessDpiAwarenessContext", perMonitor)
 	if other := user("FindWindowW", ptr(wide(className)), 0); other != 0 {
 		user("PostMessageW", other, msgShow, 0, 0)
 		return nil
@@ -121,13 +124,14 @@ func Run(folder, version string, hidden bool) error {
 	if user("RegisterClassExW", ptr(&class)) == 0 {
 		return errors.New("Windows did not accept the window")
 	}
+	defer user("UnregisterClassW", ptr(wide(className)), instance)
 	const overlapped, clipChildren, anywhere = 0x00CF0000, 0x02000000, 0x80000000
 	a.window = user("CreateWindowExW", 0, ptr(wide(className)), ptr(wide("lagbox")), overlapped|clipChildren, anywhere, anywhere, 100, 100, 0, 0, instance, 0)
 	if a.window == 0 {
 		return errors.New("Windows did not open the window")
 	}
 	a.dpi = max(int(user("GetDpiForWindow", a.window)), 96)
-	user("SetWindowPos", a.window, 0, 0, 0, uintptr(a.px(860)), uintptr(a.px(620)), 0x2|0x4|0x10)
+	user("SetWindowPos", a.window, 0, 0, 0, a.px(860), a.px(620), 0x2|0x4|0x10)
 	a.build(instance)
 	a.tray(true)
 	a.hidden = hidden && !a.settings.TaskbarOnly
@@ -299,6 +303,9 @@ func (a *app) arrived() {
 		}
 		a.layout()
 	}
+	if a.spanIndex() != a.shownSpan { // it has chosen a longer one by itself
+		a.name()
+	}
 	switch {
 	case a.page == pageEpisodes && n.history, a.page == pageValues && (n.history || n.verdicts != nil), a.page == pageEvents && n.notes:
 		a.fill()
@@ -315,6 +322,7 @@ func (a *app) control(class, caption string, style, extended uintptr, id int) ui
 
 func (a *app) build(instance uintptr) {
 	a.check = a.control("BUTTON", "", tabStop, 0, cmdCheck)
+	a.back = a.control("BUTTON", "", tabStop, 0, cmdBack)
 	a.span = a.control("COMBOBOX", "", tabStop|0x3, 0, idRange)
 	a.tabs = a.control("SysTabControl32", "", tabStop|0x04000000, 0, idTabs)
 	const report, oneAtATime, keepSelection, noSort = 0x1, 0x4, 0x8, 0x8000
@@ -348,22 +356,22 @@ func (a *app) dress() {
 	f = m.message
 	f.height = f.height * 11 / 12
 	a.fontSmall = gdi("CreateFontIndirectW", ptr(&f))
-	for _, c := range []uintptr{a.check, a.span, a.tabs, a.list, a.status} {
+	for _, c := range []uintptr{a.check, a.back, a.span, a.tabs, a.list, a.status} {
 		user("SendMessageW", c, msgSetFont, a.fontBody, 1)
 	}
-	for i, id := range []uintptr{fine: 32516, warning: 32515, problem: 32513} { // the signs that every program shows
-		for size, icons := range []*[3]uintptr{&a.smallIcons, &a.icons} {
+	for i, id := range []uintptr{fine: 32516, slight: 32516, noticeable: 32515, severe: 32513} { // the signs that every program shows
+		for size, icons := range []*[4]uintptr{&a.smallIcons, &a.icons} {
 			if icons[i] != 0 {
 				user("DestroyIcon", icons[i])
 			}
 			icons[i] = 0
-			call(comctl32, "LoadIconWithScaleDown", 0, id, uintptr(a.px(16+16*size)), uintptr(a.px(16+16*size)), ptr(&icons[i]))
+			call(comctl32, "LoadIconWithScaleDown", 0, id, a.px(16+16*size), a.px(16+16*size), ptr(&icons[i]))
 		}
 	}
 	old := a.images
-	a.images = call(comctl32, "ImageList_Create", uintptr(a.px(16)), uintptr(a.px(16)), 0x21, 3, 0)
+	a.images = call(comctl32, "ImageList_Create", a.px(16), a.px(16), 0x21, uintptr(len(a.smallIcons)), 0)
 	for _, icon := range a.smallIcons {
-		call(comctl32, "ImageList_ReplaceIcon", a.images, signed(-1), icon)
+		call(comctl32, "ImageList_ReplaceIcon", a.images, -1, icon)
 	}
 	user("SendMessageW", a.list, 0x1003, 1, a.images)
 	if old != 0 {
@@ -400,6 +408,7 @@ func (a *app) name() {
 	for i, minutes := range spans {
 		view = append(view, cmdSpan+i, a.spanName(minutes), i == a.spanIndex())
 	}
+	view = append(view, 0, "", false, cmdBack, a.tr("&Back to the current state")+"\tEsc", false)
 	part(a.tr("&View"), append(view, 0, "", false, cmdTray, a.tr("Minimise to the notification &area"), !a.settings.TaskbarOnly)...)
 	chosen := a.settings.Language
 	part(a.languageTitle(),
@@ -415,11 +424,13 @@ func (a *app) name() {
 	}
 
 	user("SetWindowTextW", a.check, ptr(wide(a.tr("&Check now"))))
+	user("SetWindowTextW", a.back, ptr(wide(a.tr("&Back to now"))))
 	user("SendMessageW", a.span, 0x14B, 0, 0)
 	for _, minutes := range spans {
 		user("SendMessageW", a.span, 0x143, 0, ptr(wide(a.spanName(minutes))))
 	}
-	user("SendMessageW", a.span, 0x14E, uintptr(a.spanIndex()), 0)
+	a.shownSpan = a.spanIndex()
+	user("SendMessageW", a.span, 0x14E, uintptr(a.shownSpan), 0)
 	user("SendMessageW", a.tabs, 0x1309, 0, 0)
 	for i, caption := range []string{a.tr("Recorded events"), a.tr("Measurements"), a.tr("Windows event log")} {
 		t := tabItem{mask: 1, text: wide(caption)}
@@ -440,12 +451,13 @@ func (a *app) languageTitle() string {
 }
 
 func (a *app) spanIndex() int {
-	for i, minutes := range spans {
-		if minutes == a.settings.Minutes {
-			return i
-		}
+	chosen := a.settings.Minutes
+	if !slices.Contains(spans, chosen) {
+		a.mu.Lock()
+		chosen = a.history.span()
+		a.mu.Unlock()
 	}
-	return 1
+	return slices.Index(spans, chosen)
 }
 
 func (a *app) spanName(minutes int) string {
@@ -506,7 +518,7 @@ func (a *app) stretch() {
 func (a *app) fill() {
 	type row struct {
 		cells []string
-		sign  severity
+		sign  degree
 		signs bool
 	}
 	var rows []row
@@ -515,7 +527,7 @@ func (a *app) fill() {
 	case pageEpisodes:
 		a.rows = append([]diagnose.Episode(nil), a.history.episodes...)
 		for _, e := range a.rows {
-			rows = append(rows, row{a.text.episode(e), severe(e.Verdict), true})
+			rows = append(rows, row{a.text.episode(e), degreeOf(e.Verdict), true})
 		}
 	case pageValues:
 		var values [][]string
@@ -529,9 +541,9 @@ func (a *app) fill() {
 		}
 	case pageEvents:
 		for _, n := range a.notes {
-			sign := warning
+			sign := noticeable
 			if n.Serious {
-				sign = problem
+				sign = severe
 			}
 			rows = append(rows, row{a.text.note(n), sign, true})
 		}
@@ -582,24 +594,35 @@ func (a *app) mark() {
 }
 
 func (a *app) choose(e *diagnose.Episode) {
+	if e == nil && a.selection == nil {
+		return
+	}
+	if e == nil && user("GetFocus") == a.back {
+		user("SetFocus", a.check) // the other button disappears
+	}
 	a.selection = e
 	a.layout()
-	if a.page == pageValues {
+	switch a.page {
+	case pageValues:
 		a.fill()
+	case pageEpisodes:
+		a.filling = true
+		a.mark()
+		a.filling = false
 	}
 }
 
 // ------------------------------------------------------------------ painting
 
 // shown is the answer at the top, with a line above it that says what it is about.
-func (a *app) shown() (when string, v diagnose.Verdict, sign severity) {
+func (a *app) shown() (when string, v diagnose.Verdict, sign degree) {
 	if e := a.selection; e != nil {
-		return fmt.Sprintf(a.tr("%s, duration %s"), e.From.Local().Format("2006-01-02 15:04:05"), a.text.lasting(e.To.Sub(e.From))), e.Verdict, severe(e.Verdict)
+		return fmt.Sprintf(a.tr("%s, duration %s"), e.From.Local().Format("2006-01-02 15:04:05"), a.text.lasting(e.To.Sub(e.From))), e.Verdict, degreeOf(e.Verdict)
 	}
 	if a.checking || len(a.current) == 0 {
 		return a.tr("Current state"), diagnose.Verdict{Headline: a.tr("Checking the computer..."), Because: a.tr("This takes about four seconds.")}, fine
 	}
-	return fmt.Sprintf(a.tr("Current state, checked at %s"), a.checked.Format("15:04:05")), a.current[0], severe(a.current[0])
+	return fmt.Sprintf(a.tr("Current state, checked at %s"), a.checked.Format("15:04:05")), a.current[0], degreeOf(a.current[0])
 }
 
 const (
@@ -625,7 +648,7 @@ func (a *app) write(dc, font uintptr, colour uintptr, s string, r rect, flags ui
 	if err != nil {
 		return 0
 	}
-	h := int(int32(user("DrawTextW", dc, ptr(&u[0]), signed(-1), ptr(&r), flags|noPrefix)))
+	h := int(int32(user("DrawTextW", dc, ptr(&u[0]), -1, ptr(&r), flags|noPrefix)))
 	gdi("SelectObject", dc, old)
 	return h
 }
@@ -645,18 +668,15 @@ func (a *app) head(dc uintptr, width int, draw bool) (bottom int) {
 	left, y := a.px(16), a.px(14)
 	when, v, sign := a.shown()
 	if draw {
-		user("DrawIconEx", dc, uintptr(left), uintptr(y+a.px(2)), a.icons[sign], uintptr(a.px(32)), uintptr(a.px(32)), 0, 0, 3)
+		user("DrawIconEx", dc, uintptr(left), uintptr(y+a.px(2)), a.icons[sign], a.px(32), a.px(32), 0, 0, 3)
 	}
 	left += a.px(32 + 14)
-	area := func() rect {
-		return rect{int32(left), int32(y), int32(width - a.px(16)), int32(y + a.px(400))}
+	area := func() rect { // the buttons are to the right of it
+		return rect{int32(left), int32(y), int32(width - a.px(16+buttonWidth+16)), int32(y + a.px(400))}
 	}
 	words := user("GetSysColor", 8)
-	narrow := area()
-	narrow.right -= int32(a.px(130)) // the button is there
-	y += a.write(dc, a.fontSmall, greyText, when, narrow, flags) + a.px(1)
-	narrow.top = int32(y)
-	y += a.write(dc, a.fontHead, headBlue, a.text.Sentence(v.Headline), narrow, flags) + a.px(7)
+	y += a.write(dc, a.fontSmall, greyText, when, area(), flags) + a.px(1)
+	y += a.write(dc, a.fontHead, headBlue, a.text.Sentence(v.Headline), area(), flags) + a.px(7)
 	for _, s := range []string{v.Because, v.Advice} {
 		if s != "" {
 			y += a.write(dc, a.fontBody, words, a.text.Sentence(s), area(), flags) + a.px(5)
@@ -668,7 +688,7 @@ func (a *app) head(dc uintptr, width int, draw bool) (bottom int) {
 	}
 	// Most answers need two lines below the headline. Keeping that room for shorter ones
 	// stops everything below from jumping.
-	return max(y+a.px(5), a.px(142))
+	return max(y+a.px(5), a.px(118))
 }
 
 // The colours of the three lines are those of the task manager, so nobody has to learn
@@ -682,10 +702,10 @@ var lanes = []struct {
 	{"Disk", 0x0CA64D, 0xDDF2E4},
 }
 
-const (
-	problemBand = 0xE3E1FB
-	warningBand = 0xCEF4FF
-)
+// bands are the colours behind the lines, from pale to clear. Blue, green, red.
+var bands = [...]uintptr{slight: 0xD9F6FF, noticeable: 0x9CDDFF, severe: 0xC9C6F7}
+
+const buttonWidth = 140
 
 func (a *app) paintGraph(dc uintptr) {
 	g := a.graph
@@ -694,6 +714,18 @@ func (a *app) paintGraph(dc uintptr) {
 	a.mu.Lock()
 	cols := columns(a.history.points, from, to, g.w())
 	episodes := a.history.episodes
+	reading := column{cpu: -1, memory: -1, disk: -1}
+	switch {
+	case a.hover >= 0 && a.hover < len(cols):
+		reading = cols[a.hover]
+	case a.selection != nil:
+		reading = a.history.mean(a.selection.From, a.selection.To)
+	case len(a.history.points) > 0:
+		if p := a.history.points[len(a.history.points)-1]; to.Sub(p.at) <= hole {
+			reading = column{p.cpu, p.memory, p.disk, true}
+		}
+	}
+	young := len(a.history.points) < 12
 	a.mu.Unlock()
 	place := func(t time.Time) int32 {
 		return g.left + int32(float64(g.w())*float64(t.Sub(from))/float64(to.Sub(from)))
@@ -738,11 +770,7 @@ func (a *app) paintGraph(dc uintptr) {
 			if band.right <= g.left {
 				continue
 			}
-			colour := uintptr(warningBand)
-			if severe(e.Verdict) == problem {
-				colour = problemBand
-			}
-			fillRect(dc, band, colour)
+			fillRect(dc, band, bands[max(degreeOf(e.Verdict), slight)])
 		}
 		drop = pen(lineGrey)
 		line(g.left, r.top+high/2, g.right, r.top+high/2)
@@ -777,19 +805,13 @@ func (a *app) paintGraph(dc uintptr) {
 		a.write(dc, a.fontBody, words, a.tr(lane.name), half, oneLine|0x8)
 		half.top, half.bottom = half.bottom, r.bottom
 		now := "–"
-		if n := len(cols) - 1; n >= 0 {
-			x := n
-			if a.hover >= 0 {
-				x = min(a.hover, n)
-			}
-			for a.hover < 0 && x > 0 && n-x < 12 && !cols[x].known { // the newest one
-				x--
-			}
-			if v := value(cols[x]); cols[x].known && v >= 0 {
-				now = diagnose.Percent(float64(v))
-			}
+		if v := value(reading); reading.known && v >= 0 {
+			now = diagnose.Percent(float64(v))
 		}
 		a.write(dc, a.fontBody, greyText, now, half, oneLine)
+	}
+	if young {
+		a.write(dc, a.fontBody, greyText, a.tr("The graph fills while lagbox is running."), rect{g.left, g.top + high + gap, g.right, g.top + 2*high + gap}, centred|middle|oneLine)
 	}
 	if a.selection != nil {
 		x1, x2 := max(place(a.selection.From), g.left), max(place(a.selection.To), place(a.selection.From)+int32(a.px(3)))
@@ -816,6 +838,52 @@ func (a *app) paintGraph(dc uintptr) {
 	}
 }
 
+// paintLegend says what the numbers on the left are about and what the colours mean.
+func (a *app) paintLegend(dc uintptr) {
+	g := a.graph
+	row := rect{int32(a.px(16 + 150 + 14)), g.top - int32(a.px(33)), g.right, g.top - int32(a.px(33-24))}
+	about := a.tr("Current values")
+	switch {
+	case a.hover >= 0:
+		to := time.Now()
+		span := time.Duration(spans[a.spanIndex()]) * time.Minute
+		at := to.Add(-span + time.Duration(float64(span)*float64(a.hover)/float64(max(g.w(), 1))))
+		about = fmt.Sprintf(a.tr("Values at %s"), at.Format("15:04:05"))
+	case a.selection != nil:
+		about = a.tr("Average during this event")
+	}
+	a.write(dc, a.fontBody, greyText, about, row, oneLine|middle)
+
+	x := g.right
+	box := int32(a.px(11))
+	for _, d := range []degree{severe, noticeable, slight} {
+		name := a.text.impact(d)
+		w := int32(a.wide(dc, a.fontSmall, name))
+		a.write(dc, a.fontSmall, greyText, name, rect{x - w, row.top, x, row.bottom}, oneLine|middle)
+		x -= w + int32(a.px(5)) + box
+		middleOf := (row.top + row.bottom - box) / 2
+		square := rect{x, middleOf, x + box, middleOf + box}
+		fillRect(dc, square, bands[d])
+		edge := gdi("CreateSolidBrush", 0xB4B4B4)
+		user("FrameRect", dc, ptr(&square), edge)
+		gdi("DeleteObject", edge)
+		x -= int32(a.px(14))
+	}
+}
+
+// wide returns how much room a text needs.
+func (a *app) wide(dc, font uintptr, s string) int {
+	old := gdi("SelectObject", dc, font)
+	defer gdi("SelectObject", dc, old)
+	u, err := syscall.UTF16FromString(s)
+	if err != nil {
+		return 0
+	}
+	var size position
+	gdi("GetTextExtentPoint32W", dc, ptr(&u[0]), uintptr(len(u)-1), ptr(&size))
+	return int(size.x)
+}
+
 func (a *app) paint() {
 	var p painting
 	screen := user("BeginPaint", a.window, ptr(&p))
@@ -833,6 +901,7 @@ func (a *app) paint() {
 	fillRect(dc, all, user("GetSysColor", 5))
 	a.head(dc, all.w(), true)
 	fillRect(dc, rect{0, a.graph.top - int32(a.px(41)), all.right, a.graph.top - int32(a.px(40))}, lineGrey)
+	a.paintLegend(dc)
 	a.paintGraph(dc)
 	gdi("BitBlt", screen, 0, 0, uintptr(all.w()), uintptr(all.h()), dc, 0, 0, 0xCC0020)
 	gdi("SelectObject", dc, old)
@@ -857,7 +926,13 @@ func (a *app) layout() {
 		user("MoveWindow", c, uintptr(x), uintptr(y), uintptr(max(w, 0)), uintptr(max(h, 0)), 1)
 	}
 	edge := a.px(16)
-	move(a.check, all.w()-edge-a.px(110), a.px(14), a.px(110), a.px(28))
+	move(a.check, all.w()-edge-a.px(buttonWidth), a.px(14), a.px(buttonWidth), a.px(28))
+	move(a.back, all.w()-edge-a.px(buttonWidth), a.px(14+28+6), a.px(buttonWidth), a.px(28))
+	show := uintptr(0)
+	if a.selection != nil {
+		show = 5
+	}
+	user("ShowWindow", a.back, show)
 	y += a.px(8)
 	move(a.span, edge, y, a.px(150), a.px(200))
 	y += a.px(33)
@@ -904,8 +979,10 @@ func (a *app) statusLine() {
 // ------------------------------------------------------------------ what people do
 
 func (a *app) key(k uintptr) bool {
-	const f5, letterC, control = 0x74, 0x43, 0x11
+	const f5, letterC, control, escape = 0x74, 0x43, 0x11, 0x1B
 	switch {
+	case k == escape:
+		a.choose(nil)
 	case k == f5:
 		a.startCheck()
 	case k == letterC && user("GetKeyState", control)&0x8000 != 0:
@@ -941,6 +1018,8 @@ func (a *app) command(id int) {
 		a.say(fmt.Sprintf(a.tr("lagbox %s\n\nExplains why a computer is slow, also after the fact.\n\nIt does not use the network, changes nothing on the computer and needs no administrator rights. The record holds program names and numbers only.\n\nLicence: MIT\ngithub.com/alzmqp00/lagbox"), a.version), 0x40)
 	case cmdOpen:
 		a.show()
+	case cmdBack:
+		a.choose(nil)
 	default:
 		if i := id - cmdSpan; i >= 0 && i < len(spans) {
 			a.setSpan(i)
@@ -968,7 +1047,11 @@ func (a *app) say(s string, kind uintptr) uintptr {
 func (a *app) copy() {
 	when, v, _ := a.shown()
 	a.mu.Lock()
-	s := a.text.report(v, when, a.last, a.history.episodes, a.version)
+	last := a.last
+	if a.selection != nil {
+		last = sample.Snapshot{}
+	}
+	s := a.text.report(v, when, last, a.history.episodes, a.version)
 	a.mu.Unlock()
 	u, err := syscall.UTF16FromString(s)
 	if err != nil || user("OpenClipboard", a.window) == 0 {
@@ -1019,7 +1102,7 @@ func (a *app) show() {
 func (a *app) tray(add bool) {
 	n := notifyIcon{window: a.window, id: 1, flags: 1 | 2 | 4, reply: msgTray}
 	n.size = uint32(unsafe.Sizeof(n))
-	call(comctl32, "LoadIconWithScaleDown", call(kernel32, "GetModuleHandleW", 0), 1, uintptr(a.px(16)), uintptr(a.px(16)), ptr(&n.icon))
+	call(comctl32, "LoadIconWithScaleDown", call(kernel32, "GetModuleHandleW", 0), 1, a.px(16), a.px(16), ptr(&n.icon))
 	if n.icon == 0 {
 		n.icon = a.smallIcons[fine]
 	}
@@ -1030,6 +1113,24 @@ func (a *app) tray(add bool) {
 		what = 0
 	}
 	call(shell32, "Shell_NotifyIconW", what, ptr(&n))
+}
+
+// tellAboutTray says once where the window has gone.
+func (a *app) tellAboutTray() {
+	if a.settings.KnowsTray {
+		return
+	}
+	a.settings.KnowsTray = true
+	settings.Save(a.folder, a.settings) // not worth a message when it fails
+	n := notifyIcon{window: a.window, id: 1, flags: 0x10, infoFlags: 1}
+	n.size = uint32(unsafe.Sizeof(n))
+	put := func(to []uint16, s string) {
+		u, _ := syscall.UTF16FromString(s)
+		copy(to[:len(to)-1], u)
+	}
+	put(n.infoTitle[:], a.tr("lagbox is still recording"))
+	put(n.info[:], a.tr("Click this icon to open the window again."))
+	call(shell32, "Shell_NotifyIconW", 1, ptr(&n))
 }
 
 func (a *app) trayMenu() {
@@ -1109,13 +1210,24 @@ func procedure(window uintptr, number uint32, w, l uintptr) uintptr {
 		if w&0xFFF0 == minimise && !a.settings.TaskbarOnly {
 			a.hidden = true
 			user("ShowWindow", window, 0)
+			a.tellAboutTray()
 			return 0
 		}
 		return other()
 	case msgNotify:
 		h := (*header)(*(*unsafe.Pointer)(unsafe.Pointer(&l)))
-		const tabChanged, itemChanged = -551, -101
+		const tabChanged, itemChanged, emptyText = -551, -101, -187
 		switch {
+		case h.from == a.list && h.code == emptyText && a.page != pageValues:
+			e := (*emptyList)(*(*unsafe.Pointer)(unsafe.Pointer(&l)))
+			s := a.tr("No slowdown has been recorded. Minimise the window to keep recording, and return after the next slowdown.")
+			if a.page == pageEvents {
+				s = a.tr("Windows has recorded no overheating, crashes or disk errors in the last three months.")
+			}
+			u, _ := syscall.UTF16FromString(s)
+			copy(e.markup[:len(e.markup)-1], u)
+			e.flags = 1 // in the middle
+			return 1
 		case h.from == a.tabs && h.code == tabChanged:
 			a.page = int(user("SendMessageW", a.tabs, 0x130B, 0, 0))
 			a.filling = true
@@ -1155,11 +1267,6 @@ func procedure(window uintptr, number uint32, w, l uintptr) uintptr {
 		}
 		if e := a.pointed(x); e != nil {
 			a.choose(e)
-			if a.page == pageEpisodes {
-				a.filling = true
-				a.mark()
-				a.filling = false
-			}
 		}
 	case msgNews:
 		a.arrived()

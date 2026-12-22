@@ -1,6 +1,7 @@
 package window
 
 import (
+	"runtime"
 	"syscall"
 	"unsafe"
 )
@@ -26,27 +27,55 @@ func systemFile(name string) string {
 
 var procs = map[string]*syscall.LazyProc{}
 
-// call calls a function of Windows. Only the thread of the window may use it.
-func call(dll *syscall.LazyDLL, name string, args ...uintptr) uintptr {
+// call calls a function of Windows with numbers and pointers. Only the thread of the
+// window may use it.
+func call(dll *syscall.LazyDLL, name string, args ...any) uintptr {
 	p := procs[name]
 	if p == nil {
 		p = dll.NewProc(name)
 		procs[name] = p
 	}
+	return invoke(p, args...)
+}
+
+func user(name string, args ...any) uintptr { return call(user32, name, args...) }
+func gdi(name string, args ...any) uintptr  { return call(gdi32, name, args...) }
+
+// settled is never read. A pointer that is stored in it belongs to something on the heap.
+var settled unsafe.Pointer
+
+// invoke makes sure that what Windows gets a pointer to stays where it is and is not
+// thrown away before Windows has returned. Windows calls our own code in between, whose
+// stack may have to grow; everything on it moves then. A pointer that has been turned
+// into a number does not protect anything, so it has to arrive here as a pointer.
+func invoke(p *syscall.LazyProc, args ...any) uintptr {
 	if p.Find() != nil {
 		return 0 // an older Windows
 	}
-	r, _, _ := p.Call(args...)
+	var raw [15]uintptr
+	for i, a := range args {
+		switch v := a.(type) {
+		case uintptr:
+			raw[i] = v
+		case int:
+			raw[i] = uintptr(v)
+		case int32:
+			raw[i] = uintptr(v)
+		case uint32:
+			raw[i] = uintptr(v)
+		case unsafe.Pointer:
+			settled = v
+			raw[i] = uintptr(v)
+		default:
+			panic("neither a number nor a pointer")
+		}
+	}
+	r, _, _ := p.Call(raw[:len(args)]...)
+	runtime.KeepAlive(args)
 	return r
 }
 
-func user(name string, args ...uintptr) uintptr { return call(user32, name, args...) }
-func gdi(name string, args ...uintptr) uintptr  { return call(gdi32, name, args...) }
-
-func ptr[T any](p *T) uintptr { return uintptr(unsafe.Pointer(p)) }
-
-// signed passes a number that may be negative.
-func signed(n int) uintptr { return uintptr(n) }
+func ptr[T any](p *T) unsafe.Pointer { return unsafe.Pointer(p) }
 
 func wide(s string) *uint16 {
 	p, err := syscall.UTF16PtrFromString(s)
@@ -121,6 +150,12 @@ type listChange struct { // NMLISTVIEW
 	newState, oldState, changed uint32
 	at                          position
 	param                       uintptr
+}
+
+type emptyList struct { // NMLVEMPTYMARKUP
+	header
+	flags  uint32
+	markup [2084]uint16
 }
 
 type tabItem struct { // TCITEMW

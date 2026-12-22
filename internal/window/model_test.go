@@ -164,3 +164,49 @@ func TestReportAndValues(t *testing.T) {
 		}
 	}
 }
+
+func TestDegrees(t *testing.T) {
+	for _, c := range []struct {
+		v    diagnose.Verdict
+		want degree
+	}{
+		{diagnose.Verdict{Cause: diagnose.NoReason}, fine},
+		{diagnose.Verdict{Cause: diagnose.OneCore}, fine},
+		{diagnose.Verdict{Cause: diagnose.Program, Mild: true}, slight},
+		{diagnose.Verdict{Cause: diagnose.Memory, Mild: true}, slight},
+		{diagnose.Verdict{Cause: diagnose.Frozen}, noticeable},
+		{diagnose.Verdict{Cause: diagnose.Program, Weight: 1.96}, noticeable},
+		{diagnose.Verdict{Cause: diagnose.Disk, Weight: 1.3}, noticeable},
+		{diagnose.Verdict{Cause: diagnose.Disk, Weight: 2}, severe},
+		{diagnose.Verdict{Cause: diagnose.Memory, Weight: 2.5}, severe},
+		{diagnose.Verdict{Cause: diagnose.Failing}, severe},
+	} {
+		if got := degreeOf(c.v); got != c.want {
+			t.Errorf("%+v is %d, want %d", c.v, got, c.want)
+		}
+	}
+}
+
+func TestNumbersOfAnEvent(t *testing.T) {
+	var h history
+	if h.span() != spans[0] || h.mean(noon, noon.Add(time.Minute)).known {
+		t.Error("an empty record")
+	}
+	for i := range 200 {
+		s := calm(i)
+		if i >= 100 && i < 110 {
+			s = busy(i)
+		}
+		h.add(s)
+	}
+	at := func(i int) time.Time { return noon.Add(time.Duration(i) * 5 * time.Second) }
+	if got := h.mean(at(100), at(109)); !got.known || got.cpu < 0.99 || got.memory != 0.5 {
+		t.Errorf("%+v", got)
+	}
+	if got := h.mean(at(10), at(19)); got.cpu > 0.11 {
+		t.Errorf("%+v", got)
+	}
+	if h.span() != spans[1] { // a quarter of an hour
+		t.Error("still shows only the last minutes")
+	}
+}

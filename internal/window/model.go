@@ -167,6 +167,22 @@ func columns(points []point, from, to time.Time, width int) []column {
 // spans is how much of the past can be shown, in minutes.
 var spans = []int{10, 60, 24 * 60}
 
+// span is how many minutes are shown when nobody has chosen: ten in the beginning, so
+// that a new graph is not almost empty.
+func (h *history) span() int {
+	if n := len(h.points); n > 0 && h.points[n-1].at.Sub(h.points[0].at) > time.Duration(spans[0])*time.Minute {
+		return spans[1]
+	}
+	return spans[0]
+}
+
+// mean is what was recorded between two moments.
+func (h *history) mean(from, to time.Time) column {
+	first := sort.Search(len(h.points), func(i int) bool { return !h.points[i].at.Before(from) })
+	last := sort.Search(len(h.points), func(i int) bool { return h.points[i].at.After(to) })
+	return columns(h.points[first:max(last, first)], from, to.Add(time.Second), 1)[0]
+}
+
 // ticks returns the times that are written below the graph.
 func ticks(from, to time.Time) []time.Time {
 	step := 2 * time.Minute
@@ -189,23 +205,40 @@ func ticks(from, to time.Time) []time.Time {
 	return out
 }
 
-// severity decides about the icon.
-type severity int
+// degree says how bad something is, or was. It decides about the icon, the colour in the
+// graph and the word in the list.
+type degree int
 
 const (
-	fine severity = iota
-	warning
-	problem
+	fine degree = iota
+	slight
+	noticeable
+	severe
 )
 
-func severe(v diagnose.Verdict) severity {
-	switch {
-	case v.Cause == diagnose.NoReason || v.Cause == diagnose.OneCore:
+func degreeOf(v diagnose.Verdict) degree {
+	switch v.Cause {
+	case diagnose.NoReason, diagnose.OneCore:
 		return fine
-	case v.Mild || v.Cause == diagnose.Graphics || v.Cause == diagnose.Stutter || v.Cause == diagnose.Unclear:
-		return warning
+	case diagnose.Graphics: // a game that uses the whole card is healthy
+		return slight
+	case diagnose.Memory, diagnose.Promised, diagnose.NoRoom, diagnose.Failing: // programs fail, or data is in danger
+		if !v.Mild {
+			return severe
+		}
+	case diagnose.Disk:
+		if v.Weight >= 1.9 { // every request takes a fifth of a second or longer
+			return severe
+		}
 	}
-	return problem
+	if v.Mild {
+		return slight
+	}
+	return noticeable
+}
+
+func (t text) impact(d degree) string {
+	return t.Words([...]string{fine: "None", slight: "Slight", noticeable: "Noticeable", severe: "Severe"}[d])
 }
 
 // text gives the words of the window in one language.
@@ -222,10 +255,6 @@ func (t text) lasting(d time.Duration) string {
 }
 
 func (t text) episode(e diagnose.Episode) []string {
-	impact := t.Words("Noticeable")
-	if e.Verdict.Mild {
-		impact = t.Words("Slight")
-	}
 	culprit := "–"
 	if e.Verdict.Culprit != "" {
 		culprit = t.Name(e.Verdict.Culprit)
@@ -234,7 +263,7 @@ func (t text) episode(e diagnose.Episode) []string {
 	if t.Is("zh-TW") { // the date next to it says already that this is over
 		headline = strings.TrimSpace(strings.TrimPrefix(headline, "當時"))
 	}
-	return []string{e.From.Local().Format("2006-01-02 15:04:05"), t.lasting(e.To.Sub(e.From)), headline, culprit, impact}
+	return []string{e.From.Local().Format("2006-01-02 15:04:05"), t.lasting(e.To.Sub(e.From)), headline, culprit, t.impact(degreeOf(e.Verdict))}
 }
 
 func (t text) note(n notes.Note) []string {
@@ -301,7 +330,8 @@ func (t text) values(s sample.Snapshot) [][]string {
 	return out
 }
 
-// report is what somebody pastes into a message when they ask for help.
+// report is what somebody pastes into a message when they ask for help. The last
+// snapshot is left out when the report is about something that is over.
 func (t text) report(v diagnose.Verdict, when string, last sample.Snapshot, episodes []diagnose.Episode, version string) string {
 	var b strings.Builder
 	line := func(parts ...string) { b.WriteString(strings.Join(parts, "\t") + "\r\n") }
@@ -316,9 +346,11 @@ func (t text) report(v diagnose.Verdict, when string, last sample.Snapshot, epis
 	for _, row := range t.facts(v) {
 		line(row...)
 	}
-	line()
-	for _, row := range t.values(last) {
-		line(row...)
+	if !last.Time.IsZero() {
+		line()
+		for _, row := range t.values(last) {
+			line(row...)
+		}
 	}
 	if len(episodes) > 0 {
 		line()
