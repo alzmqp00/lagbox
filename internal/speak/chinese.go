@@ -294,6 +294,7 @@ var chinese = Language{
 		"There was nothing to delete.":                                         "沒有可刪除的紀錄。",
 		"The record is deleted.":                                               "紀錄已刪除。",
 		"a terminal":                                                           "終端機",
+		"PowerShell":                                                           " PowerShell",
 		"\n  lagbox does not change your computer by itself.\n  Run this in %s to start recording whenever you log in:\n\n%s\n\n  To undo it:\n\n%s\n\n  Do not move the program afterwards. It is stored here:\n  %s\n\n": "\n  lagbox 不會變更您的電腦，因此這個步驟需要由您自行完成。\n  將下列內容貼到%s，之後每次登入就會自動開始記錄：\n\n%s\n\n  如要復原：\n\n%s\n\n  完成後請勿移動程式。目前位置：\n  %s\n\n",
 	},
 }

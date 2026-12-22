@@ -269,8 +269,8 @@ func (t Text) Episode(e diagnose.Episode) []string {
 		culprit = t.Name(e.Verdict.Culprit)
 	}
 	headline := t.Sentence(e.Verdict.Headline)
-	if t.Is("zh-TW") { // the date next to it says already that this is over
-		headline = strings.TrimSpace(strings.TrimPrefix(headline, "當時"))
+	for _, then := range []string{"當時", "当时"} { // the date next to it says already that this is over
+		headline = strings.TrimSpace(strings.TrimPrefix(headline, then))
 	}
 	return []string{e.From.Local().Format("2006-01-02 15:04:05"), t.Lasting(e.To.Sub(e.From)), headline, culprit, t.Impact(DegreeOf(e.Verdict))}
 }

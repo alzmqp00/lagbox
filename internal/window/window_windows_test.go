@@ -132,6 +132,11 @@ func TestTheWindow(t *testing.T) {
 		t.Errorf("does not remember the language: %+v", got)
 	}
 	look("past-en")
+	for _, l := range speak.Languages()[2:] { // the first two have their own pictures
+		language(l.Tag)
+		look("past-" + l.Tag)
+	}
+	language("en")
 	do(msgCommand, cmdLookDark, 0)
 	if !a.dark && windowsBuild() >= darkSince {
 		t.Error("it does not get dark")
@@ -208,9 +213,15 @@ func picture(window uintptr, file string) error {
 	dc := ask("gdi32.dll", "CreateCompatibleDC", screen)
 	bitmap := ask("gdi32.dll", "CreateCompatibleBitmap", screen, w, h)
 	ask("gdi32.dll", "SelectObject", dc, bitmap)
-	const everything = 2
-	if ask("user32.dll", "PrintWindow", window, dc, everything) == 0 {
-		return errors.New("the window did not paint itself")
+	// The first way gives what is on the screen, with everything that Windows adds. When
+	// nobody is connected there is no screen, and it stays black; the second way still works.
+	for _, way := range []int{2, 0} {
+		if ask("user32.dll", "PrintWindow", window, dc, way) == 0 {
+			return errors.New("the window did not paint itself")
+		}
+		if ask("gdi32.dll", "GetPixel", dc, w/2, h/2) != 0 || ask("gdi32.dll", "GetPixel", dc, w/3, h/3) != 0 {
+			break
+		}
 	}
 	info := struct {
 		size          uint32
