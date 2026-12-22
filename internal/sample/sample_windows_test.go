@@ -102,6 +102,7 @@ func BenchmarkRead(b *testing.B) {
 	}
 	defer r.Close()
 	w := r.(*windowsReader)
+	w.counters = <-w.loading
 	b.Run("everything", func(b *testing.B) {
 		for b.Loop() {
 			r.Read()
@@ -114,7 +115,7 @@ func BenchmarkRead(b *testing.B) {
 	})
 	b.Run("counters", func(b *testing.B) {
 		for b.Loop() {
-			pdhCollect.Call(w.query)
+			w.counters.collect()
 		}
 	})
 }

@@ -19,7 +19,8 @@ type Program struct {
 	Peak      float64 `json:"peak"`   // its busiest single thread, in cores; the busiest process where threads are unknown
 	Full      int     `json:"full"`   // threads that keep a core busy; 0 where threads are unknown
 	Memory    uint64  `json:"memory"` // bytes that nobody else can use
-	IO        float64 `json:"io"`     // bytes per second, read and written
+	Read      float64 `json:"read"`   // bytes per second. On Windows also what comes from the cache in memory
+	Write     float64 `json:"write"`  // or from another program, so compare it with what the disk did
 	GPU       float64 `json:"gpu"`    // 0 to 1, its part of the busiest engine of the graphics card
 }
 
@@ -38,6 +39,8 @@ type Snapshot struct {
 	PageOuts  float64       `json:"pageOuts"`       // pages per second that were moved to disk to make room
 	DiskBusy  float64       `json:"diskBusy"`       // 0 to 1, the busiest disk
 	DiskDelay time.Duration `json:"diskDelay"`
+	DiskRead  float64       `json:"diskRead"` // bytes per second that all disks really read
+	DiskWrite float64       `json:"diskWrite"`
 	GPU       float64       `json:"gpu"`                // 0 to 1, the busiest engine of all graphics cards
 	Late      time.Duration `json:"late"`               // how long a program waits for its turn; 0 is unknown
 	Worst     time.Duration `json:"worst"`              // the longest single wait, which a mean would hide
@@ -71,7 +74,8 @@ type process struct {
 	peak   float64
 	full   int
 	memory uint64
-	io     float64
+	read   float64
+	write  float64
 	gpu    float64
 }
 
@@ -90,7 +94,8 @@ func merge(all []process, keep int) []Program {
 		m.Peak = max(m.Peak, p.peak)
 		m.Full += p.full
 		m.Memory += p.memory
-		m.IO += p.io
+		m.Read += p.read
+		m.Write += p.write
 		m.GPU += p.gpu
 	}
 	programs := make([]Program, 0, len(byName))
@@ -101,7 +106,7 @@ func merge(all []process, keep int) []Program {
 	for _, by := range []func(Program) float64{
 		func(p Program) float64 { return p.CPU },
 		func(p Program) float64 { return float64(p.Memory) },
-		func(p Program) float64 { return p.IO },
+		func(p Program) float64 { return p.Read + p.Write },
 		func(p Program) float64 { return p.GPU },
 	} {
 		sort.Slice(programs, func(i, j int) bool {

@@ -11,7 +11,7 @@ func TestParseMacRusage(t *testing.T) {
 		binary.LittleEndian.PutUint64(b[offset:], v)
 	}
 	got, ok := parseMacRusage(b)
-	if want := (macUsage{ticks: 3, pageIns: 4, memory: 5, started: 6, disk: 15}); !ok || got != want {
+	if want := (macUsage{ticks: 3, pageIns: 4, memory: 5, started: 6, read: 7, written: 8}); !ok || got != want {
 		t.Errorf("got %+v, %v; want %+v", got, ok, want)
 	}
 	if _, ok := parseMacRusage(b[:100]); ok {

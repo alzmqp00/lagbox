@@ -2,14 +2,21 @@ package main
 
 import (
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"strings"
+	"unicode"
 )
 
 // startup explains how to start the recorder at every login. lagbox does not do
 // it itself: it promises to change nothing, and a program that adds itself to
 // the startup folder looks like malware, because that is what malware does.
-func startup(system, path string) string {
+//
+// What we print is going to be run, so a path must not be able to add anything to it.
+func startup(system, path string) (string, error) {
+	if strings.ContainsFunc(path, unicode.IsControl) {
+		return "", errors.New("the name of my folder contains a line break or something like it; move me to another one first")
+	}
 	var do, undo string
 	switch system {
 	case "Windows":
@@ -18,7 +25,7 @@ func startup(system, path string) string {
 $s.TargetPath = '%s'
 $s.Arguments = 'record'
 $s.WindowStyle = 7
-$s.Save()`, link, strings.ReplaceAll(path, "'", "''"))
+$s.Save()`, link, inPowerShellQuotes.Replace(path))
 		undo = "Remove-Item " + link
 	case "Linux":
 		quoted := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "%", "%%", "$", "$$").Replace(path)
@@ -65,8 +72,11 @@ rm ~/Library/LaunchAgents/lagbox.plist`
   Do not move the program afterwards. It is here now:
   %s
 
-`, where, indent(do), indent(undo), path)
+`, where, indent(do), indent(undo), path), nil
 }
+
+// PowerShell ends a quoted text at a curly quote as well as at a straight one.
+var inPowerShellQuotes = strings.NewReplacer("'", "''", "\u2018", "\u2018\u2018", "\u2019", "\u2019\u2019", "\u201a", "\u201a\u201a", "\u201b", "\u201b\u201b")
 
 // indent moves commands to the right, except for a file that is written word for
 // word: there the end mark has to stay at the beginning of its line.

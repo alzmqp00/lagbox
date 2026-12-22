@@ -18,10 +18,11 @@ import (
 var more = map[string]func(end time.Time){}
 
 func main() {
-	cause := flag.String("cause", "", "cpu, onecore, disk, memory, and on Windows hang or freeze")
+	cause := flag.String("cause", "", "cpu, onecore, disk, memory, pipe, cache, and on Windows hang or freeze")
 	seconds := flag.Int("seconds", 10, "stop after this time, at most 60")
 	threads := flag.Int("threads", 0, "how many to use, for cpu and disk")
 	megabytes := flag.Int("megabytes", 1024, "how much memory to take, or the size of the test file")
+	block := flag.Int("block", 4, "size of one write in KB, for disk")
 	flag.Parse()
 	end := time.Now().Add(time.Duration(min(*seconds, 60)) * time.Second)
 	switch *cause {
@@ -44,12 +45,18 @@ func main() {
 		var wait sync.WaitGroup
 		for range n {
 			wait.Go(func() {
-				if err := churn(max(*megabytes/n, 1), end); err != nil {
+				if err := churn(max(*megabytes/n, 1), *block, end); err != nil {
 					fmt.Fprintln(os.Stderr, err)
 				}
 			})
 		}
 		wait.Wait()
+	case "pipe":
+		pipe(end)
+	case "cache":
+		if err := reread(end); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+		}
 	case "memory":
 		hold(*megabytes, end)
 	default:
@@ -80,20 +87,65 @@ func spin(threads int, end time.Time) {
 }
 
 // churn writes small blocks all over a file and forces each one onto the disk.
-func churn(megabytes int, end time.Time) error {
+func churn(megabytes, kilobytes int, end time.Time) error {
 	f, err := os.CreateTemp("", "lagbox-induce-*")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(f.Name())
 	defer f.Close()
-	block := make([]byte, 1<<20)
+	block := make([]byte, kilobytes<<10)
 	rand.Read(block)
+	places := max(int64(megabytes)<<10/int64(kilobytes), 1)
 	for i := int64(0); time.Now().Before(end); i++ {
-		if _, err := f.WriteAt(block, (i*7919%int64(megabytes))<<20); err != nil {
+		if _, err := f.WriteAt(block, i*7919%places*int64(len(block))); err != nil {
 			return err
 		}
 		if err := f.Sync(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// pipe moves a lot of data from one part of the program to the other. The disk has
+// nothing to do with it, but Windows counts it like reading and writing a file.
+func pipe(end time.Time) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		return
+	}
+	go func() {
+		b := make([]byte, 1<<20)
+		for time.Now().Before(end) {
+			w.Write(b)
+		}
+		w.Close()
+	}()
+	b := make([]byte, 1<<20)
+	for {
+		if _, err := r.Read(b); err != nil {
+			return
+		}
+	}
+}
+
+// reread reads a small file again and again. It comes from the cache in memory.
+func reread(end time.Time) error {
+	f, err := os.CreateTemp("", "lagbox-induce-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	defer f.Close()
+	b := make([]byte, 1<<20)
+	for range 32 {
+		if _, err := f.Write(b); err != nil {
+			return err
+		}
+	}
+	for i := int64(0); time.Now().Before(end); i++ {
+		if _, err := f.ReadAt(b, i%32<<20); err != nil {
 			return err
 		}
 	}

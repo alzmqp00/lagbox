@@ -25,6 +25,8 @@ type diskTimes struct {
 	requests uint64 // finished reads and writes
 	waited   uint64 // milliseconds those requests took, added up
 	busy     uint64 // milliseconds with at least one request under way
+	read     uint64 // bytes
+	written  uint64
 }
 
 type processStat struct {
@@ -37,7 +39,8 @@ type processStat struct {
 type times struct {
 	started uint64
 	ticks   uint64
-	io      int64 // bytes, or -1 when we may not know
+	read    int64 // bytes, or -1 when we may not know
+	write   int64
 }
 
 type linuxReader struct {
@@ -98,6 +101,7 @@ func (r *linuxReader) Read() (Snapshot, error) {
 	text, _ = read("/proc/diskstats")
 	disks := parseDiskstats(text, wholeDisks())
 	s.DiskBusy, s.DiskDelay = busiest(r.disks, disks, elapsed)
+	s.DiskRead, s.DiskWrite = traffic(r.disks, disks, elapsed)
 	r.disks = disks
 
 	s.Pressure = r.pressure(elapsed)
@@ -158,10 +162,10 @@ func (r *linuxReader) processes(elapsed float64) ([]process, error) {
 		}
 		q := process{name: display(p.name), memory: parseStatm(text, pageSize)}
 
-		t := times{started: p.started, ticks: p.ticks, io: -1}
+		t := times{started: p.started, ticks: p.ticks, read: -1, write: -1}
 		// Only the owner of a process may read its traffic.
 		if text, err := read(dir + "io"); err == nil {
-			t.io = parseIO(text)
+			t.read, t.write = parseIO(text)
 		}
 		seen[pid] = t
 		// The number of a finished process is used again, so compare the start time too.
@@ -169,8 +173,8 @@ func (r *linuxReader) processes(elapsed float64) ([]process, error) {
 			if t.ticks >= old.ticks {
 				q.cpu = float64(t.ticks-old.ticks) / ticksPerSecond / elapsed
 			}
-			if old.io >= 0 && t.io >= old.io {
-				q.io = float64(t.io-old.io) / elapsed
+			if old.read >= 0 && t.read >= old.read && t.write >= old.write {
+				q.read, q.write = float64(t.read-old.read)/elapsed, float64(t.write-old.write)/elapsed
 			}
 		}
 		q.peak = q.cpu
@@ -341,6 +345,8 @@ func parseStall(text string) int64 {
 	return -1
 }
 
+const sector = 512 // the unit of /proc/diskstats, whatever the disk uses itself
+
 func parseDiskstats(text string, whole map[string]bool) map[string]diskTimes {
 	out := map[string]diskTimes{}
 	for _, line := range strings.Split(text, "\n") {
@@ -352,6 +358,8 @@ func parseDiskstats(text string, whole map[string]bool) map[string]diskTimes {
 			requests: number(f[3]) + number(f[7]),
 			waited:   number(f[6]) + number(f[10]),
 			busy:     number(f[12]),
+			read:     number(f[5]) * sector,
+			written:  number(f[9]) * sector,
 		}
 	}
 	return out
@@ -375,6 +383,24 @@ func busiest(before, after map[string]diskTimes, elapsed float64) (float64, time
 		}
 	}
 	return busy, delay
+}
+
+// traffic returns the bytes per second that all disks together read and wrote.
+func traffic(before, after map[string]diskTimes, elapsed float64) (read, written float64) {
+	known := false
+	for name, now := range after {
+		old, ok := before[name]
+		if !ok || elapsed <= 0 || now.read < old.read || now.written < old.written {
+			continue
+		}
+		known = true
+		read += float64(now.read-old.read) / elapsed
+		written += float64(now.written-old.written) / elapsed
+	}
+	if !known {
+		return -1, -1
+	}
+	return read, written
 }
 
 // parseProcess reads /proc/<pid>/stat. The name is in parentheses and may
@@ -406,14 +432,16 @@ func parseStatm(text string, pageSize uint64) uint64 {
 	return (resident - min(shared, resident)) * pageSize
 }
 
-// parseIO returns the bytes that went to and from the disk.
-func parseIO(text string) int64 {
-	var sum int64
+// parseIO returns the bytes that a program caused to be read from the disk and
+// written to it. The cache in memory does not count.
+func parseIO(text string) (read, written int64) {
 	for _, line := range strings.Split(text, "\n") {
-		name, value, _ := strings.Cut(line, ":")
-		if name == "read_bytes" || name == "write_bytes" {
-			sum += int64(number(value))
+		switch name, value, _ := strings.Cut(line, ":"); name {
+		case "read_bytes":
+			read = int64(number(value))
+		case "write_bytes":
+			written = int64(number(value))
 		}
 	}
-	return sum
+	return read, written
 }

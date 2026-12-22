@@ -47,6 +47,9 @@ func TestOurCodeOnlyLooks(t *testing.T) {
 			if found := forbidden.Find(code); found != nil {
 				t.Errorf("%s uses %s", path, found)
 			}
+			if strings.Contains(string(code), "PhysicalDrive") && !strings.Contains(string(code), "CreateFile(name, noAccess,") {
+				t.Errorf("%s opens a disk with more rights than none", path)
+			}
 			return err
 		})
 		if err != nil {

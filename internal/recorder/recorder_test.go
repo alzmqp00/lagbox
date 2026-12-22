@@ -3,6 +3,7 @@ package recorder
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -97,7 +98,7 @@ func TestADayFits(t *testing.T) {
 	busy.CPU, busy.Speed, busy.Commit, busy.PageIns, busy.DiskBusy, busy.DiskDelay = 0.5245203093145123, 1.5999542769415611, 0.8895674593988532, 5.592768550264507, 0.005417328500299967, 925361
 	busy.Programs = nil
 	for _, name := range []string{"Chrome", "Edge", "VS Code", "Windows services", "llama-server"} { // five programs worth a line, all day
-		busy.Programs = append(busy.Programs, sample.Program{Name: name, Processes: 12, CPU: 1.2345678901234, Peak: 0.98765432101, Memory: 3456789012, IO: 23456789.0123})
+		busy.Programs = append(busy.Programs, sample.Program{Name: name, Processes: 12, CPU: 1.2345678901234, Peak: 0.98765432101, Memory: 3456789012, Read: 23456789.0123, Write: 3456789.0123})
 	}
 	for i := range 24 * 720 {
 		busy.Time = at(i).Time
@@ -128,5 +129,64 @@ func TestOnlyOneRecorder(t *testing.T) {
 	}
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {
 		t.Errorf("something is left: %v", err)
+	}
+}
+
+func TestTheClockWasSetBack(t *testing.T) {
+	dir := t.TempDir()
+	b, _ := Open(dir)
+	wrong := at(0)
+	wrong.Time = noon.Add(8 * time.Hour) // a computer with two systems starts with the wrong time
+	b.Add(wrong)
+	for i := range 20 {
+		b.Add(at(i))
+	}
+	b.Close()
+	if got, err := Between(dir, noon, noon.Add(time.Minute)); err != nil || len(got) != 13 {
+		t.Errorf("%d snapshots, %v", len(got), err)
+	}
+}
+
+func TestGoesOnAfterAFullDisk(t *testing.T) {
+	dir := t.TempDir()
+	b, _ := Open(dir)
+	b.Add(at(0))
+	good := b.file
+	b.file, _ = os.Open(good.Name()) // cannot be written to
+	if err := b.Add(at(1)); err == nil {
+		t.Fatal("did not notice")
+	}
+	b.file.Close()
+	b.file, b.torn = good, true // as if half a line had been written
+	good.WriteString(`{"time":"2026-12-22T12:00:05Z","co`)
+	for i := 2; i < 5; i++ {
+		if err := b.Add(at(i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b.Close()
+	if got, err := Between(dir, noon, noon.Add(time.Minute)); err != nil || len(got) != 4 {
+		t.Errorf("%d snapshots, %v", len(got), err)
+	}
+	if parts, _ := list(dir); len(parts) != 1 {
+		t.Errorf("a full disk used up %d files, and each one pushes out an old one", len(parts))
+	}
+}
+
+func TestDamagedAndHostileRecords(t *testing.T) {
+	dir := t.TempDir()
+	b, _ := Open(dir)
+	evil := at(0)
+	evil.Programs[0].Name = "x\x1b]0;you have been hacked\x07\x1b[2J"
+	evil.Hung = []string{"y\x1b[2J"}
+	b.Add(evil)
+	b.file.WriteString("null\n[]\n{}\n\x00\x00\x00\n{\"time\":\"2026-12-22T12:00:10Z\",\"cores\":0,\"memTotal\":5}\n")
+	b.Close()
+	got, err := Between(dir, noon, noon.Add(time.Minute))
+	if err != nil || len(got) != 1 {
+		t.Fatalf("%d snapshots, %v", len(got), err)
+	}
+	if name := got[0].Programs[0].Name + got[0].Hung[0]; strings.ContainsAny(name, "\x1b\x07") {
+		t.Errorf("%q reaches the screen", name)
 	}
 }

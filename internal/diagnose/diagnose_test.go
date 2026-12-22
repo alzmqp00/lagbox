@@ -15,10 +15,10 @@ const gb = 1 << 30
 func calm() sample.Snapshot {
 	return sample.Snapshot{
 		Cores: 8, CPU: 0.12, Speed: 1.1, MemTotal: 16 * gb, MemFree: 7 * gb, Commit: 0.5, PageIns: 3,
-		DiskBusy: 0.04, DiskDelay: 300 * time.Microsecond,
+		DiskBusy: 0.04, DiskDelay: 300 * time.Microsecond, DiskWrite: 3e5,
 		Programs: []sample.Program{
-			{Name: "Chrome", Processes: 31, CPU: 0.3, Peak: 0.1, Memory: 3 * gb, IO: 2e5},
-			{Name: "Code", Processes: 9, CPU: 0.2, Peak: 0.1, Memory: gb, IO: 1e5},
+			{Name: "Chrome", Processes: 31, CPU: 0.3, Peak: 0.1, Memory: 3 * gb, Write: 2e5},
+			{Name: "Code", Processes: 9, CPU: 0.2, Peak: 0.1, Memory: gb, Write: 1e5},
 		},
 	}
 }
@@ -62,10 +62,10 @@ func TestVerdicts(t *testing.T) {
 		}, Crowd, ""},
 		{"disk with a clear culprit", func(s *sample.Snapshot) {
 			s.DiskBusy, s.DiskDelay = 0.99, 80*time.Millisecond
-			s.Programs[1].IO = 9e7
+			s.Programs[1].Write, s.DiskWrite = 9e7, 1e8
 		}, Disk, "Code"},
-		{"disk without a culprit", func(s *sample.Snapshot) { s.DiskBusy, s.DiskDelay = 0.99, 80*time.Millisecond }, Disk, ""},
-		{"busy but quick disk", func(s *sample.Snapshot) { s.DiskBusy = 0.99 }, Disk, ""},
+		{"disk without a culprit", func(s *sample.Snapshot) { s.DiskWrite = 5e7; s.DiskBusy, s.DiskDelay = 0.99, 80*time.Millisecond }, Disk, ""},
+		{"busy but quick disk", func(s *sample.Snapshot) { s.DiskWrite = 5e7; s.DiskBusy = 0.99 }, Disk, ""},
 		{"hot laptop", func(s *sample.Snapshot) { s.CPU, s.Speed = 0.7, 0.35 }, Slowed, ""},
 		{"idle laptop runs slowly on purpose", func(s *sample.Snapshot) { s.CPU, s.Speed = 0.05, 0.3 }, NoReason, ""},
 		{"one full core", func(s *sample.Snapshot) { s.Programs[1].Peak, s.Programs[1].CPU = 0.99, 1.05 }, OneCore, "Code"},
@@ -121,7 +121,8 @@ func TestNumbersReadWell(t *testing.T) {
 func TestNobodyIsToldToCloseWindows(t *testing.T) {
 	v := Explain(with(func(s *sample.Snapshot) {
 		s.DiskBusy, s.DiskDelay = 1, 70*time.Millisecond
-		s.Programs = append(s.Programs, sample.Program{Name: "Windows antivirus", IO: 3e8})
+		s.Programs = append(s.Programs, sample.Program{Name: "Windows antivirus", Read: 3e8})
+		s.DiskRead = 3.1e8
 	}), "Windows")[0]
 	if v.Culprit != "Windows antivirus" || !strings.Contains(v.Advice, "do not close it") {
 		t.Fatalf("%q: %s", v.Culprit, v.Advice)
@@ -156,7 +157,7 @@ func TestFindsTheLagThatIsOver(t *testing.T) {
 		}
 		if m == 20 {
 			s.DiskBusy, s.DiskDelay = 1, 60*time.Millisecond
-			s.Programs[1].IO = 2e8
+			s.Programs[1].Write, s.DiskWrite = 2e8, 2.2e8
 		}
 	}), "Windows")
 	if len(got) != 2 || got[0].Verdict.Culprit != "Chrome" || got[1].Verdict.Culprit != "Code" {
@@ -188,7 +189,9 @@ func TestThePastIsToldInThePast(t *testing.T) {
 		func(s *sample.Snapshot) { s.Hung = []string{"Code"} },
 		func(s *sample.Snapshot) { s.Worst = 300 * time.Millisecond },
 		func(s *sample.Snapshot) { s.CPU, s.Programs[1].Peak, s.Programs[1].CPU = -1, 0.99, 1.05 },
-		func(s *sample.Snapshot) { s.DiskBusy, s.DiskDelay, s.Programs[1].IO = 1, 60*time.Millisecond, 2e8 },
+		func(s *sample.Snapshot) {
+			s.DiskBusy, s.DiskDelay, s.Programs[1].Write, s.DiskWrite = 1, 60*time.Millisecond, 2e8, 2.2e8
+		},
 		func(s *sample.Snapshot) { s.DiskBusy, s.DiskDelay = 1, 60*time.Millisecond },
 		func(s *sample.Snapshot) { s.CPU, s.Speed = 0.7, 0.35 },
 		func(s *sample.Snapshot) { s.CPU, s.Programs[0].CPU = 0.97, 7 },
@@ -198,7 +201,9 @@ func TestThePastIsToldInThePast(t *testing.T) {
 		func(s *sample.Snapshot) { s.CPU, s.Slower = 0.97, 4 },
 		func(s *sample.Snapshot) { s.CPU, s.Slower = 0.97, 1.2 },
 		func(s *sample.Snapshot) { s.CPU, s.Programs[0].CPU, s.Programs[1].CPU = 0.97, 3, 0 },
-		func(s *sample.Snapshot) { s.DiskBusy, s.DiskDelay, s.Programs[1].IO = 1, 6*time.Millisecond, 2e8 },
+		func(s *sample.Snapshot) {
+			s.DiskBusy, s.DiskDelay, s.Programs[1].Write, s.DiskWrite = 1, 6*time.Millisecond, 2e8, 2.2e8
+		},
 		func(s *sample.Snapshot) { s.DiskBusy, s.DiskDelay = 1, 6*time.Millisecond },
 		func(s *sample.Snapshot) { s.MemFree, s.PageIns, s.Zram = gb/4, 2500, true },
 		func(s *sample.Snapshot) { s.CPU = 0.97 },
@@ -382,7 +387,9 @@ func TestAMomentOfStandstill(t *testing.T) {
 }
 
 func TestABusyDiskThatAnswersIsNotSlow(t *testing.T) {
-	v := Explain(with(func(s *sample.Snapshot) { s.DiskBusy, s.DiskDelay, s.Programs[1].IO = 1, 6*time.Millisecond, 2e8 }), "Windows")[0]
+	v := Explain(with(func(s *sample.Snapshot) {
+		s.DiskBusy, s.DiskDelay, s.Programs[1].Write, s.DiskWrite = 1, 6*time.Millisecond, 2e8, 2.2e8
+	}), "Windows")[0]
 	if v.Cause != Disk || !v.Mild || v.Culprit != "Code" || strings.Contains(v.Because, "room to spare") {
 		t.Errorf("%+v", v)
 	}
@@ -471,5 +478,44 @@ func TestBurstsAreNotHiddenByTheMean(t *testing.T) {
 	s = append(s, with(func(s *sample.Snapshot) { s.CPU, s.Programs[0].CPU, s.Late, s.Slower = 1, 7, 16*time.Millisecond, 6 })...)
 	if v := Explain(s, "Windows")[0]; v.Cause != Program || v.Culprit != "Chrome" || v.Mild {
 		t.Errorf("%+v", v)
+	}
+}
+
+// Both were measured: a program that filled a pipe, or read a small file from the cache
+// again and again, was blamed for a disk that another one kept busy.
+func TestDataThatNeverTouchesTheDisk(t *testing.T) {
+	busy := func(s *sample.Snapshot) {
+		s.DiskBusy, s.DiskDelay, s.DiskWrite, s.DiskRead = 1, 40*time.Millisecond, 1.7e9, 2e6
+		s.Programs[1].Write = 1.65e9
+	}
+	for name, noise := range map[string]sample.Program{
+		"pipe": {Name: "noise", Read: 3.1e9, Write: 3.1e9}, "cache": {Name: "noise", Read: 4.1e9},
+	} {
+		v := Explain(with(busy, func(s *sample.Snapshot) { s.Programs = append(s.Programs, noise) }), "Windows")[0]
+		if v.Cause != Disk || v.Culprit != "Code" {
+			t.Errorf("%s: %+v", name, v)
+		}
+	}
+	alone := with(busy, func(s *sample.Snapshot) { s.Programs = []sample.Program{{Name: "noise", Read: 4.1e9}} })
+	if v := Explain(alone, "Windows")[0]; v.Cause != Disk || v.Culprit != "" || strings.Contains(v.Because, "noise") {
+		t.Errorf("nobody visible does it, so nobody is to blame: %+v", v)
+	}
+	// Small writes: the file system writes about three times as much as the program.
+	small := with(busy, func(s *sample.Snapshot) {
+		s.DiskWrite, s.DiskRead, s.Programs[1].Write, s.Programs[0].Write = 6e5, 0, 2e5, 2e4
+	})
+	if v := Explain(small, "Windows")[0]; v.Culprit != "Code" {
+		t.Errorf("%+v", v)
+	}
+}
+
+// Measured in a virtual machine: one program without memory, and four busy cores.
+func TestStandingStillAmongBusyCores(t *testing.T) {
+	got := Explain(with(func(s *sample.Snapshot) {
+		s.Cores, s.CPU, s.Slower, s.Programs[0].CPU = 4, 1, 1.9, 3.9
+		s.MemFree, s.PageIns, s.Pressure = gb/3, 3000, &sample.Pressure{CPU: 0.03, Memory: 0.25, Disk: 0.24}
+	}), "Linux")
+	if got[0].Cause != Memory || got[0].Mild || len(got) < 2 || got[1].Cause != Program {
+		t.Errorf("%+v", got)
 	}
 }

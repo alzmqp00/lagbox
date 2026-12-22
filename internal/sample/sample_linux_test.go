@@ -80,6 +80,12 @@ func TestDisks(t *testing.T) {
 	if busy != 0.9 || delay != 25*time.Millisecond {
 		t.Errorf("got %v %v, want 0.9 25ms", busy, delay)
 	}
+	if read, written := traffic(before, after, 1); read != (80+8000)*512 || written != 240*512 {
+		t.Errorf("traffic: got %v and %v", read, written)
+	}
+	if read, written := traffic(nil, after, 1); read != -1 || written != -1 {
+		t.Errorf("traffic without an earlier reading: got %v and %v", read, written)
+	}
 	if busy, delay = busiest(nil, after, 1); busy != -1 || delay != -1 {
 		t.Errorf("without an earlier reading: got %v %v", busy, delay)
 	}
@@ -156,8 +162,8 @@ func TestParseStatmAndIO(t *testing.T) {
 		t.Errorf("empty statm: got %d", got)
 	}
 	text := "rchar: 9999\nwchar: 8888\nsyscr: 10\nsyscw: 10\nread_bytes: 4096\nwrite_bytes: 8192\ncancelled_write_bytes: 100\n"
-	if got := parseIO(text); got != 12288 {
-		t.Errorf("traffic: got %d", got)
+	if read, written := parseIO(text); read != 4096 || written != 8192 {
+		t.Errorf("traffic: got %d and %d", read, written)
 	}
 }
 

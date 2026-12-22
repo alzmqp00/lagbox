@@ -35,6 +35,8 @@ type Box struct {
 	lock io.Closer
 	file *os.File
 	size int64
+	from time.Time // the first snapshot in this file
+	torn bool      // the last line was cut off, for example because the disk is full
 }
 
 // Folder is where the record of this user lives.
@@ -64,24 +66,33 @@ func (b *Box) Add(s sample.Snapshot) error {
 	if err != nil {
 		return err
 	}
-	if b.file == nil || b.size+int64(len(line)) > partSize {
+	// Somebody may have set the clock back. A file never holds anything that is older
+	// than its name says, because it would not be found there.
+	if b.file == nil || b.size+int64(len(line)) > partSize || s.Time.Before(b.from) {
 		if err := b.next(s.Time); err != nil {
 			return err
 		}
 	}
+	if b.torn {
+		line = append([]byte{'\n'}, line...)
+	}
 	n, err := b.file.Write(append(line, '\n'))
 	b.size += int64(n)
+	b.torn = err != nil && (n > 0 || b.torn)
 	return err
 }
 
 func (b *Box) next(now time.Time) error {
 	b.closeFile()
+	if err := os.MkdirAll(b.dir, 0o700); err != nil { // somebody may have tidied up
+		return err
+	}
 	name := fmt.Sprintf("%s%020d.jsonl", prefix, now.UnixNano())
 	f, err := os.OpenFile(filepath.Join(b.dir, name), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
 		return err
 	}
-	b.file, b.size = f, 0
+	b.file, b.size, b.from, b.torn = f, 0, now, false
 	parts, err := list(b.dir)
 	if err != nil {
 		return err
@@ -112,9 +123,11 @@ func (b *Box) closeFile() error {
 func small(s sample.Snapshot) sample.Snapshot {
 	var keep []sample.Program
 	for _, p := range s.Programs {
-		if p.CPU >= 0.25 || p.GPU >= 0.25 || p.IO >= 2<<20 || float64(p.Memory) >= 0.05*float64(s.MemTotal) {
+		traffic := p.Read + p.Write
+		if p.CPU >= 0.25 || p.GPU >= 0.25 || traffic >= 2<<20 || s.DiskBusy > 0.5 && traffic >= 0.2*(s.DiskRead+s.DiskWrite) || float64(p.Memory) >= 0.05*float64(s.MemTotal) {
 			p.GPU = short(p.GPU)
-			p.CPU, p.Peak, p.IO, p.Memory = short(p.CPU), short(p.Peak), math.Round(p.IO/1e5)*1e5, p.Memory>>20<<20
+			p.CPU, p.Peak, p.Memory = short(p.CPU), short(p.Peak), p.Memory>>20<<20
+			p.Read, p.Write = tens(p.Read), tens(p.Write)
 			keep = append(keep, p)
 		}
 	}
@@ -128,8 +141,12 @@ func small(s sample.Snapshot) sample.Snapshot {
 	s.Hung = s.Hung[:min(len(s.Hung), 5)]
 	s.CPU, s.Speed, s.Commit, s.DiskBusy, s.PageIns = short(s.CPU), short(s.Speed), short(s.Commit), short(s.DiskBusy), math.Round(s.PageIns)
 	s.PageOuts = math.Round(s.PageOuts)
+	s.DiskRead, s.DiskWrite = tens(s.DiskRead), tens(s.DiskWrite)
 	return s
 }
+
+// tens rounds bytes to tens of kilobytes.
+func tens(x float64) float64 { return math.Round(x/1e4) * 1e4 }
 
 // short drops digits that nobody measured.
 func short(x float64) float64 { return math.Round(x*100) / 100 }
@@ -156,9 +173,16 @@ func Between(dir string, from, to time.Time) ([]sample.Snapshot, error) {
 		lines.Buffer(nil, partSize)
 		for lines.Scan() {
 			var s sample.Snapshot
-			if json.Unmarshal(lines.Bytes(), &s) == nil && !s.Time.Before(from) && !s.Time.After(to) {
-				out = append(out, s)
+			if json.Unmarshal(lines.Bytes(), &s) != nil || s.Time.Before(from) || s.Time.After(to) || s.Cores <= 0 || s.MemTotal == 0 {
+				continue
 			}
+			for i := range s.Programs { // nothing from a file may take over the screen
+				s.Programs[i].Name = sample.Printable(s.Programs[i].Name)
+			}
+			for i := range s.Hung {
+				s.Hung[i] = sample.Printable(s.Hung[i])
+			}
+			out = append(out, s)
 		}
 		f.Close()
 	}

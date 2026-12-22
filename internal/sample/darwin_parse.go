@@ -22,7 +22,8 @@ type macUsage struct {
 	pageIns uint64
 	memory  uint64 // ri_phys_footprint, "Memory" in Activity Monitor
 	started uint64
-	disk    uint64 // bytes read and written
+	read    uint64 // bytes
+	written uint64
 }
 
 func parseMacRusage(b []byte) (macUsage, bool) {
@@ -31,11 +32,12 @@ func parseMacRusage(b []byte) (macUsage, bool) {
 	}
 	at := func(offset int) uint64 { return binary.LittleEndian.Uint64(b[offset:]) }
 	return macUsage{
-		ticks:   at(16) + at(24),   // ri_user_time, ri_system_time
-		pageIns: at(48),            // ri_pageins
-		memory:  at(72),            // ri_phys_footprint
-		started: at(80),            // ri_proc_start_abstime
-		disk:    at(144) + at(152), // ri_diskio_bytesread, ri_diskio_byteswritten
+		ticks:   at(16) + at(24), // ri_user_time, ri_system_time
+		pageIns: at(48),          // ri_pageins
+		memory:  at(72),          // ri_phys_footprint
+		started: at(80),          // ri_proc_start_abstime
+		read:    at(144),         // ri_diskio_bytesread
+		written: at(152),         // ri_diskio_byteswritten
 	}, true
 }
 

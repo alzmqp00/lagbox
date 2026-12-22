@@ -34,7 +34,7 @@ func main() {
 			show([]sample.Snapshot{s})
 			sort.Slice(s.Programs, func(i, j int) bool { return s.Programs[i].Peak > s.Programs[j].Peak })
 			for _, p := range s.Programs[:min(3, len(s.Programs))] {
-				fmt.Printf("   %-16s cpu %.2f peak %.2f full %d memory %d MB io %.1f MB/s gpu %.2f\n", p.Name, p.CPU, p.Peak, p.Full, p.Memory>>20, p.IO/1e6, p.GPU)
+				fmt.Printf("   %-16s cpu %.2f peak %.2f full %d memory %d MB read %.1f write %.1f MB/s gpu %.2f\n", p.Name, p.CPU, p.Peak, p.Full, p.Memory>>20, p.Read/1e6, p.Write/1e6, p.GPU)
 			}
 		}
 	}
@@ -56,10 +56,10 @@ func show(s []sample.Snapshot) {
 	for _, x := range s {
 		worst = max(worst, x.Worst)
 	}
-	fmt.Printf("cpu %.2f  late %.2f ms, worst %.1f  free %.0f %%  commit %.2f  pages in %.0f out %.0f  disk %.2f, %.1f ms  gpu %.2f  speed %.2f",
+	fmt.Printf("cpu %.2f  late %.2f ms, worst %.1f  free %.0f %%  commit %.2f  pages in %.0f out %.0f  disk %.2f, %.1f ms, read %.1f write %.1f MB/s  gpu %.2f  speed %.2f",
 		mean(func(x sample.Snapshot) float64 { return x.CPU }), mean(func(x sample.Snapshot) float64 { return float64(x.Late) / 1e6 }), float64(worst)/1e6,
 		100*mean(func(x sample.Snapshot) float64 { return float64(x.MemFree) / float64(x.MemTotal) }), last.Commit, mean(func(x sample.Snapshot) float64 { return x.PageIns }), mean(func(x sample.Snapshot) float64 { return x.PageOuts }),
-		mean(func(x sample.Snapshot) float64 { return x.DiskBusy }), mean(func(x sample.Snapshot) float64 { return float64(x.DiskDelay) / 1e6 }), last.GPU, last.Speed)
+		mean(func(x sample.Snapshot) float64 { return x.DiskBusy }), mean(func(x sample.Snapshot) float64 { return float64(x.DiskDelay) / 1e6 }), mean(func(x sample.Snapshot) float64 { return x.DiskRead })/1e6, mean(func(x sample.Snapshot) float64 { return x.DiskWrite })/1e6, last.GPU, last.Speed)
 	slower, n := 0.0, 0
 	for _, x := range s {
 		if x.Slower > 0 {

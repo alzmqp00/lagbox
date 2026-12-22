@@ -9,11 +9,17 @@ import (
 func TestStartupQuotesThePath(t *testing.T) {
 	for _, c := range []struct{ system, path, want string }{
 		{"Windows", `C:\Users\O'Brien\lagbox.exe`, `$s.TargetPath = 'C:\Users\O''Brien\lagbox.exe'`},
+		{"Windows", "C:\\a\u2019; calc; \u2019\\lagbox.exe", "$s.TargetPath = 'C:\\a\u2019\u2019; calc; \u2019\u2019\\lagbox.exe'"},
 		{"Linux", `/home/a "b"/100%/$HOME/lagbox`, `ExecStart="/home/a \"b\"/100%%/$$HOME/lagbox" record`},
 		{"macOS", `/Users/a&b/<x>/lagbox`, `<string>/Users/a&amp;b/&lt;x&gt;/lagbox</string>`},
 	} {
-		if got := startup(c.system, c.path); !strings.Contains(got, c.want) || !strings.Contains(got, "To undo it") {
-			t.Errorf("%s:\n%s", c.system, got)
+		if got, err := startup(c.system, c.path); err != nil || !strings.Contains(got, c.want) || !strings.Contains(got, "To undo it") {
+			t.Errorf("%s: %v\n%s", c.system, err, got)
+		}
+	}
+	for _, system := range []string{"Windows", "Linux", "macOS"} {
+		if got, err := startup(system, "/home/a\nEND\nrm -rf ~\n/lagbox"); err == nil || got != "" {
+			t.Errorf("%s: a line break in the path was accepted:\n%s", system, got)
 		}
 	}
 }

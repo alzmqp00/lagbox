@@ -203,7 +203,14 @@ func memory(m sample.Snapshot, system string) *Verdict {
 // a program stood still until a page had come from disk.
 func waitForPages(m sample.Snapshot) float64 {
 	if p := m.Pressure; p != nil {
-		return max(p.Memory, p.Disk)
+		wait := max(p.Memory, p.Disk)
+		if p.CPU >= 0 {
+			// Linux divides by the number of cores that have something to do. One
+			// program that stands still all the time counts only a quarter while
+			// four cores are busy.
+			wait *= max(m.CPU*float64(m.Cores), 1)
+		}
+		return wait
 	}
 	if m.DiskDelay >= 0 { // as if every page were a read of its own, so this is the most
 		return max(m.PageIns, 0) * m.DiskDelay.Seconds()
@@ -232,21 +239,53 @@ func disk(m sample.Snapshot, _ string) *Verdict {
 		v.Because = "Programs that need it get their turn soon, so you may hardly notice it."
 		v.Advice = "If you are copying or installing something, it just needs time."
 	}
-	total := 0.0
-	for _, p := range m.Programs {
-		total += p.IO
-	}
-	top := most(m.Programs, func(p sample.Program) float64 { return p.IO })
-	if top == nil || top.IO <= mostOfIt*total || top.IO <= 1<<20 {
+	top := whoUsesTheDisk(m)
+	if top == nil {
 		return v
 	}
 	v.Culprit = top.Name
+	moves := Bytes(uint64(top.Read + top.Write))
 	v.Advice = closeIt(top.Name, fmt.Sprintf("Let %s finish, or pause it.", top.Name))
-	v.Because = fmt.Sprintf("%s is reading and writing %s per second, and everything else has to wait in line.", top.Name, Bytes(uint64(top.IO)))
+	v.Because = fmt.Sprintf("%s is reading and writing %s per second, and everything else has to wait in line.", top.Name, moves)
 	if v.Mild {
-		v.Because = fmt.Sprintf("%s is reading and writing %s per second. Others still get their turn soon, so you may hardly notice it.", top.Name, Bytes(uint64(top.IO)))
+		v.Because = fmt.Sprintf("%s is reading and writing %s per second. Others still get their turn soon, so you may hardly notice it.", top.Name, moves)
 	}
 	return v
+}
+
+// whoUsesTheDisk returns the program whose traffic explains what the disk did, or nil.
+//
+// Windows counts everything that a program reads and writes, also from the cache in
+// memory and through pipes to other programs. So somebody who moves far more than the
+// disk did cannot be the one who keeps it busy, however large the number is.
+func whoUsesTheDisk(m sample.Snapshot) *sample.Program {
+	near := func(a, b float64) float64 {
+		if a <= 0 || b <= 0 {
+			return 0
+		}
+		return min(a, b) / max(a, b)
+	}
+	fits := func(p sample.Program) float64 {
+		return (m.DiskRead*near(p.Read, m.DiskRead) + m.DiskWrite*near(p.Write, m.DiskWrite)) / (m.DiskRead + m.DiskWrite)
+	}
+	if m.DiskRead < 0 || m.DiskWrite < 0 || m.DiskRead+m.DiskWrite == 0 {
+		return nil
+	}
+	best := most(m.Programs, fits)
+	if best == nil {
+		return nil
+	}
+	second := 0.0
+	for _, p := range m.Programs {
+		if p.Name != best.Name {
+			second = max(second, fits(p))
+		}
+	}
+	// The file system adds its own notes to small writes, so half is a lot.
+	if f := fits(*best); f >= 0.5 || f >= 0.25 && f >= 3*second {
+		return best
+	}
+	return nil
 }
 
 func slowed(m sample.Snapshot, _ string) *Verdict {
@@ -556,6 +595,8 @@ func average(s []sample.Snapshot) sample.Snapshot {
 	out.PageIns = mean(func(x sample.Snapshot) float64 { return x.PageIns })
 	out.PageOuts = mean(func(x sample.Snapshot) float64 { return x.PageOuts })
 	out.GPU = mean(func(x sample.Snapshot) float64 { return x.GPU })
+	out.DiskRead = mean(func(x sample.Snapshot) float64 { return x.DiskRead })
+	out.DiskWrite = mean(func(x sample.Snapshot) float64 { return x.DiskWrite })
 	out.DiskBusy = mean(func(x sample.Snapshot) float64 { return x.DiskBusy })
 	out.DiskDelay = time.Duration(mean(func(x sample.Snapshot) float64 { return float64(x.DiskDelay) }))
 	out.Late = time.Duration(max(mean(func(x sample.Snapshot) float64 {
@@ -610,7 +651,8 @@ func average(s []sample.Snapshot) sample.Snapshot {
 			t.CPU += p.CPU
 			t.Peak += p.Peak
 			t.GPU += p.GPU
-			t.IO += p.IO
+			t.Read += p.Read
+			t.Write += p.Write
 			t.Memory = max(t.Memory, p.Memory)
 			t.Full = max(t.Full, p.Full)
 			t.Processes = max(t.Processes, p.Processes)
@@ -619,7 +661,7 @@ func average(s []sample.Snapshot) sample.Snapshot {
 	out.Programs = nil
 	n := float64(len(s)) // a program that was only there for a moment counts less
 	for _, p := range sums {
-		p.CPU, p.Peak, p.IO, p.GPU = p.CPU/n, p.Peak/n, p.IO/n, p.GPU/n
+		p.CPU, p.Peak, p.Read, p.Write, p.GPU = p.CPU/n, p.Peak/n, p.Read/n, p.Write/n, p.GPU/n
 		out.Programs = append(out.Programs, *p)
 	}
 	sort.Slice(out.Programs, func(i, j int) bool { return out.Programs[i].Name < out.Programs[j].Name })

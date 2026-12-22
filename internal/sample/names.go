@@ -23,7 +23,7 @@ var friendly = map[string]string{
 
 // display turns "chrome.exe" into "Chrome". Unknown programs keep their name.
 func display(file string) string {
-	name := strings.TrimSuffix(strings.TrimSuffix(printable(file), ".exe"), ".EXE")
+	name := strings.TrimSuffix(strings.TrimSuffix(Printable(file), ".exe"), ".EXE")
 	if known, ok := friendly[strings.ToLower(name)]; ok {
 		return known
 	}
@@ -36,9 +36,9 @@ func PartOfSystem(name string) bool {
 	return strings.HasPrefix(name, "Windows ") || strings.HasPrefix(name, "Linux ") || strings.HasPrefix(name, "macOS ") || name == "File Explorer"
 }
 
-// printable removes what a program could use to take over the terminal: any
+// Printable removes what a program could use to take over the terminal: any
 // program may choose its own name.
-func printable(name string) string {
+func Printable(name string) string {
 	return strings.Map(func(r rune) rune {
 		if r == unicode.ReplacementChar || !unicode.IsPrint(r) {
 			return -1

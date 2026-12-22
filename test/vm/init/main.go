@@ -50,6 +50,9 @@ func main() {
 		b, err := os.ReadFile("/" + name)
 		must(err)
 		must(os.WriteFile("/tmp/bin/"+name, b, 0o755))
+		if name == "induce" { // the same under another name, for tests with two programs
+			must(os.WriteFile("/tmp/bin/noise", b, 0o755))
+		}
 		must(os.Remove("/" + name))
 	}
 	syscall.Sync()
@@ -99,15 +102,58 @@ func measure(load string) {
 	time.Sleep(2 * time.Second)
 }
 
-func try(cause string, show bool) bool {
+// A test is something that makes the computer slow, and what lagbox has to say about it.
+type test struct {
+	loads [][]string // arguments of induce, or of its copy called noise
+	first string     // cause and culprit of the first verdict
+	also  string     // of another one
+	mild  bool       // the answer may be that others hardly have to wait
+}
+
+func tests() map[string]test {
 	half := runtime.NumCPU() / 2
-	want := map[string]string{
-		"cpu": "program induce", "onecore": "one-core induce", "disk": "disk induce", "memory": "memory induce", "none": "none ", "half": "none ",
-	}[cause]
-	if cause == "half" && half == 1 {
-		want = "one-core induce"
+	size := memory() * 5 / 4 // more than there is, so that it has to move to the swap disk
+	free, swap := left()
+	if swap == 0 {
+		size = free - 14 // without swap the system would end the program that takes too much
 	}
-	stop := start(cause)
+	disk := []string{"induce", "-cause", "disk", "-megabytes", "128"}
+	full := []string{"induce", "-cause", "memory", "-megabytes", strconv.Itoa(size)}
+	noise := []string{"noise", "-cause", "cpu"}
+	all := map[string]test{
+		"none":    {first: "none "},
+		"cpu":     {loads: [][]string{{"induce", "-cause", "cpu"}}, first: "program induce", mild: true},
+		"onecore": {loads: [][]string{{"induce", "-cause", "onecore"}}, first: "one-core induce"},
+		"half":    {loads: [][]string{{"induce", "-cause", "cpu", "-threads", strconv.Itoa(half)}}, first: "none "},
+		"disk":    {loads: [][]string{disk}, first: "disk induce", mild: true},
+		"memory":  {loads: [][]string{full}, first: "memory induce", mild: swap == 0},
+		// Two at once: the worst comes first, and the other one must not be missing.
+		"cpu+disk":   {loads: [][]string{noise, disk}, also: "program noise+disk induce", mild: true},
+		"cpu+memory": {loads: [][]string{noise, full}, first: "memory induce", also: "program noise", mild: swap == 0},
+		// Far more data goes through a pipe or comes from the cache than the disk moves.
+		"disk+pipe":  {loads: [][]string{{"noise", "-cause", "pipe"}, disk}, also: "disk induce", mild: true},
+		"disk+cache": {loads: [][]string{{"noise", "-cause", "cache"}, disk}, also: "disk induce", mild: true},
+	}
+	if half == 1 {
+		t := all["half"]
+		t.first = "one-core induce"
+		all["half"] = t
+	}
+	return all
+}
+
+func try(name string, show bool) bool {
+	t, ok := tests()[name]
+	if !ok {
+		fmt.Println("there is no test called", name)
+		return false
+	}
+	var running []*exec.Cmd
+	for _, load := range t.loads {
+		c := command("/"+load[0], append(load[1:], "-seconds", "60")...)
+		must(c.Start())
+		running = append(running, c)
+	}
 	time.Sleep(4 * time.Second)
 	var raw strings.Builder // what the system reports in the same seconds
 	watching := command("/raw", "-seconds", "4")
@@ -122,64 +168,45 @@ func try(cause string, show bool) bool {
 		watching.Wait()
 		defer func() { fmt.Print(raw.String()) }()
 	}
-	stop()
+	for _, c := range running {
+		c.Process.Kill()
+		c.Wait()
+	}
 	var verdicts []struct {
 		Cause, Culprit, Headline, Because string
 		Mild                              bool
 		Facts                             []struct{ Name, Value string }
 	}
 	if err != nil || json.Unmarshal(out, &verdicts) != nil || len(verdicts) == 0 {
-		fmt.Printf("%-6s %-8s -> no answer: %v\n", "WRONG", cause, err)
+		fmt.Printf("%-6s %-10s -> no answer: %v\n", "WRONG", name, err)
 		return false
 	}
-	v := verdicts[0]
-	got, mark := v.Cause+" "+v.Culprit, "WRONG"
-	if v.Mild {
-		got += " (mild)"
+	var got []string
+	for _, v := range verdicts {
+		words := v.Cause + " " + v.Culprit
+		if v.Mild && !t.mild {
+			words += " (only mild)"
+		}
+		got = append(got, words)
 	}
-	// A full processor or a busy disk may be mild, depending on the machine. A
-	// memory that spills onto the disk is not.
-	_, swap := left()
-	good := got == want || (cause == "cpu" || cause == "disk" || cause == "memory" && swap == 0) && got == want+" (mild)"
+	good := t.first == "" || got[0] == t.first
+	for _, other := range strings.Split(t.also, "+") {
+		good = good && (other == "" || slices.Contains(got, other))
+	}
+	mark := "WRONG"
 	if good {
 		mark = "ok"
 	}
 	var facts []string
-	for _, f := range v.Facts {
+	for _, f := range verdicts[0].Facts {
 		facts = append(facts, f.Name+" "+f.Value)
 	}
-	fmt.Printf("%-6s %-8s -> %-22s in %4.1f s  %s\n", mark, cause, got, took.Seconds(), strings.Join(facts, ", "))
+	fmt.Printf("%-6s %-10s -> %-34s in %4.1f s  %s\n", mark, name, strings.Join(got, ", "), took.Seconds(), strings.Join(facts, ", "))
 	if show {
-		fmt.Printf("       %s %s\n", v.Headline, v.Because)
+		fmt.Printf("       %s %s\n", verdicts[0].Headline, verdicts[0].Because)
 	}
 	time.Sleep(3 * time.Second) // the machine has to calm down before the next one
 	return good
-}
-
-// start begins a slowdown and returns a way to end it.
-func start(cause string) func() {
-	args := []string{"-cause", cause, "-seconds", "60"}
-	switch cause {
-	case "none":
-		return func() {}
-	case "half":
-		args[1] = "cpu"
-		args = append(args, "-threads", strconv.Itoa(runtime.NumCPU()/2))
-	case "disk":
-		args = append(args, "-megabytes", "128")
-	case "memory":
-		size := memory() * 5 / 4 // more than there is, so that it has to move to the swap disk
-		if free, swap := left(); swap == 0 {
-			size = free - 14 // without swap the system would end the program that takes too much
-		}
-		args = append(args, "-megabytes", strconv.Itoa(size))
-	}
-	c := command("/induce", args...)
-	must(c.Start())
-	return func() {
-		c.Process.Kill()
-		c.Wait()
-	}
 }
 
 // command runs a program as an ordinary user.

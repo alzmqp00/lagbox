@@ -5,7 +5,7 @@
 #     -m 512      memory in MB         -c 4      processors
 #     -s 1024     swap in MB, or 0     -o 2000   disk operations per second; an old hard disk has about 120
 #     -v          show the measurements
-#   ... followed by the causes: cpu onecore half disk memory none
+#   ... followed by the tests: cpu onecore half disk memory none cpu+disk cpu+memory disk+pipe disk+cache
 #   or by loads that are only measured, such as cpu:8 (threads) disk:4 (writers) memory:120 (percent of the memory)
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -14,7 +14,7 @@ while getopts m:c:s:o:v option; do
   case $option in m) memory=$OPTARG;; c) processors=$OPTARG;; s) swap=$OPTARG;; o) operations=$OPTARG;; v) show=show;; *) exit 2;; esac
 done
 shift $((OPTIND - 1))
-[ $# -gt 0 ] || set -- cpu onecore half disk memory none
+[ $# -gt 0 ] || set -- cpu onecore half disk memory none cpu+disk cpu+memory disk+pipe disk+cache
 out=dist/vm; mkdir -p $out
 export GOOS=linux GOARCH=amd64 CGO_ENABLED=0
 go build -trimpath -o $out/lagbox ./cmd/lagbox

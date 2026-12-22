@@ -118,8 +118,9 @@ func run(args []string, w io.Writer) error {
 		if err != nil {
 			return err
 		}
-		fmt.Fprint(w, startup(sample.System, path))
-		return nil
+		text, err := startup(sample.System, path)
+		fmt.Fprint(w, text)
+		return err
 	case "help":
 		flags.Usage()
 		return nil
@@ -158,18 +159,21 @@ func record(w io.Writer, folder string) error {
 	fmt.Fprintln(w, "Recording. When something lags, open another window and run: lagbox back 10m")
 	tick := time.NewTicker(every)
 	defer tick.Stop()
+	complained := false
 	for {
 		select {
 		case <-stop:
 			return nil
 		case <-tick.C:
 			s, err := r.Read()
-			if err != nil {
-				return err
+			if err == nil {
+				err = box.Add(s)
 			}
-			if err := box.Add(s); err != nil {
-				return err
+			// A full disk must not end the recording: that is a moment to remember.
+			if err != nil && !complained {
+				fmt.Fprintln(w, "I could not record this moment, but I keep trying:", err)
 			}
+			complained = err != nil
 		}
 	}
 }

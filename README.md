@@ -87,6 +87,7 @@ It says so instead of guessing.
   adds one. In the Windows file you will still find the name `ws2_32.dll`, because
   Go's own file code mentions it. It is never loaded, and a test checks that too.
 - **Change anything.** It closes nothing and deletes nothing except its own record.
+  Disks are asked for their counters without the right to read or write them.
   It does not even add itself to the startup programs; it prints the commands, and
   you decide.
 - **Ask for administrator rights.**
@@ -99,17 +100,24 @@ It is written in Go with the standard library only, so there is no other code to
 ## How well does it work?
 
 A computer is made slow on purpose, in random order, and lagbox has to name the cause
-without being told: a full processor, one full core, a busy disk, a window that hangs,
-a full memory, half of the cores at work (which is not a problem), and nothing at all.
+and the program without being told. Some of the tests are traps: half of the cores at
+work, which is not a problem; a program that moves gigabytes through memory while
+another one fills the disk; two things going wrong at once.
 
-- **Windows**, on a real computer: 6 of 6. A full memory is missing there, because
-  nobody should do that to a computer that is in use.
-- **Linux**, in small virtual machines (`test/vm`): one with 2 processors and a disk as
-  slow as an old hard drive, one with a slow SSD, one without swap. The last runs had 6
-  of 6, 7 of 7 and 6 of 6, with the memory really full.
+| | |
+|---|---|
+| Windows, a desktop computer in daily use | 7 of 7 |
+| Linux, 2 processors and a disk as slow as an old hard drive | 10 of 10 |
+| Linux, 4 processors and a cheap SSD | 10 of 10 |
+| Linux, no swap space | 10 of 10 |
 
-The first versions got 4 of 8 and 3 of 6. All of these are clear cases that were made on
-purpose. Heat, weak batteries, real games and macOS are still to come.
+The Linux ones are small virtual machines (`test/vm`), so that the memory can be filled
+until it really spills onto the disk. Nobody should do that to a computer in use, which
+is why this case is missing on Windows.
+
+The first versions got 4 of 8 and 3 of 6, and every wrong answer became a test. All of
+these are clear cases, though, made on purpose. Heat, weak batteries, real games and
+macOS are still to come.
 
 Recording costs about 0.2 % of one core and 22 MB of memory.
 
@@ -124,4 +132,5 @@ There, lagbox cannot see the disk or the total processor load, and it tells you 
 give the same bytes, so you can check that a download was made from this code.
 
 If it blames the wrong program, please open an issue with the output of
-`lagbox -json`. Those reports are the most useful thing you can send.
+`lagbox -json`. Those reports are the most useful thing you can send. The output holds
+the names of your busiest programs, so look at it before you post it.
