@@ -18,6 +18,7 @@ var (
 	kernel32    = syscall.NewLazyDLL("kernel32.dll") // these two are part of every process already
 	ntdll       = syscall.NewLazyDLL("ntdll.dll")
 	memoryState = kernel32.NewProc("GlobalMemoryStatusEx")
+	systemTimes = kernel32.NewProc("GetSystemTimes")
 	systemInfo  = ntdll.NewProc("NtQuerySystemInformation")
 
 	pdh        = syscall.NewLazyDLL(systemFile("pdh.dll"))
@@ -70,7 +71,8 @@ type windowsReader struct {
 	query    uintptr
 	counters map[string]uintptr
 	last     map[uintptr]times
-	idle     int64
+	idle     int64 // of all cores together
+	total    int64
 	at       time.Time
 	buffer   []byte
 }
@@ -96,9 +98,10 @@ func New() (Reader, error) {
 		}
 	}
 	pdhCollect.Call(r.query)
-	if _, _, err := r.processes(); err != nil {
+	if _, err := r.processes(); err != nil {
 		return nil, err
 	}
+	r.busy()
 	return r, nil
 }
 
@@ -109,24 +112,21 @@ func (r *windowsReader) Close() error {
 
 func (r *windowsReader) Read() (Snapshot, error) {
 	pdhCollect.Call(r.query)
-	before := r.at
-	all, idle, err := r.processes()
+	all, err := r.processes()
 	if err != nil {
 		return Snapshot{}, err
 	}
-	cores := runtime.NumCPU()
-	elapsed := r.at.Sub(before).Seconds()
-	s := Snapshot{Time: r.at, Cores: cores, Programs: merge(all, 6)}
-	s.CPU = min(max(1-idle/(elapsed*float64(cores)), 0), 1)
-
+	s := Snapshot{Time: r.at, Cores: runtime.NumCPU(), CPU: r.busy(), Programs: merge(all, 6)}
 	s.PageIns = first(r.values("pages"), 1)
 	s.Speed = first(r.values("speed"), 100)
 	s.DiskBusy, s.DiskDelay = -1, -1
 	delays := r.values("delay")
 	for disk, idle := range r.values("idle") {
 		if busy := min(max(1-idle/100, 0), 1); disk != "_Total" && busy > s.DiskBusy {
-			s.DiskBusy = busy
-			s.DiskDelay = time.Duration(delays[disk] * float64(time.Second))
+			s.DiskBusy, s.DiskDelay = busy, -1
+			if delay, ok := delays[disk]; ok {
+				s.DiskDelay = time.Duration(delay * float64(time.Second))
+			}
 		}
 	}
 
@@ -144,10 +144,24 @@ func (r *windowsReader) Read() (Snapshot, error) {
 	return s, nil
 }
 
+// busy is the share of processor time that was used since the last call. It uses
+// no clock: a computer that sleeps for a night is not busy, although time passes.
+func (r *windowsReader) busy() float64 {
+	var idle, kernel, user int64 // the time of the kernel includes the idle time
+	if ok, _, _ := systemTimes.Call(uintptr(unsafe.Pointer(&idle)), uintptr(unsafe.Pointer(&kernel)), uintptr(unsafe.Pointer(&user))); ok == 0 {
+		return -1
+	}
+	passed, unused := kernel+user-r.total, idle-r.idle
+	r.total, r.idle = kernel+user, idle
+	if passed <= 0 {
+		return -1
+	}
+	return min(max(1-float64(unused)/float64(passed), 0), 1)
+}
+
 // processes reads the whole process table with one call, which needs no
-// permission on any of the processes. It returns rates since the last call and
-// the idle time in core-seconds.
-func (r *windowsReader) processes() ([]process, float64, error) {
+// permission on any of the processes. It returns rates since the last call.
+func (r *windowsReader) processes() ([]process, error) {
 	for {
 		const processInformation, lengthMismatch = 5, 0xC0000004
 		var need uint32
@@ -156,7 +170,7 @@ func (r *windowsReader) processes() ([]process, float64, error) {
 			break
 		}
 		if uint32(status) != lengthMismatch {
-			return nil, 0, fmt.Errorf("cannot read the process table (0x%x)", uint32(status))
+			return nil, fmt.Errorf("cannot read the process table (0x%x)", uint32(status))
 		}
 		r.buffer = make([]byte, max(int(need)+1<<16, 2*len(r.buffer)))
 	}
@@ -164,14 +178,10 @@ func (r *windowsReader) processes() ([]process, float64, error) {
 	elapsed := now.Sub(r.at).Seconds()
 	seen := map[uintptr]times{}
 	var out []process
-	var idle float64
 	for offset := uintptr(0); ; {
 		p := (*processInfo)(unsafe.Pointer(&r.buffer[offset]))
 		t := times{created: p.created, cpu: p.user + p.kernel, io: p.bytesRead + p.bytesWritten}
-		if p.id == 0 {
-			idle = float64(t.cpu-r.idle) / 1e7
-			r.idle = t.cpu
-		} else {
+		if p.id != 0 { // number 0 stands for the time that nobody uses
 			seen[p.id] = t
 			q := process{name: display(text(p.name, int(p.nameLength)/2)), memory: uint64(p.private)}
 			// The number of a finished process is used again, so compare the start time too.
@@ -187,7 +197,7 @@ func (r *windowsReader) processes() ([]process, float64, error) {
 		offset += uintptr(p.next)
 	}
 	r.last, r.at = seen, now
-	return out, idle, nil
+	return out, nil
 }
 
 // values reads one counter for all its instances.

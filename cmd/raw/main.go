@@ -11,7 +11,7 @@ import (
 )
 
 func main() {
-	r, err := sample.New()
+	r, err := sample.Open()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -24,7 +24,7 @@ func main() {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
-		fmt.Printf("cpu %.2f speed %.2f free %d MB commit %.2f pages %.0f disk %.2f delay %.2f ms\n", s.CPU, s.Speed, s.MemFree>>20, s.Commit, s.PageIns, s.DiskBusy, float64(s.DiskDelay)/1e6)
+		fmt.Printf("cpu %.2f speed %.2f free %d MB commit %.2f pages %.0f disk %.2f delay %.2f ms late %.2f ms\n", s.CPU, s.Speed, s.MemFree>>20, s.Commit, s.PageIns, s.DiskBusy, float64(s.DiskDelay)/1e6, float64(s.Late)/1e6)
 		sort.Slice(s.Programs, func(i, j int) bool { return s.Programs[i].Peak > s.Programs[j].Peak })
 		for _, p := range s.Programs[:min(3, len(s.Programs))] {
 			fmt.Printf("   %-16s cpu %.2f peak %.2f io %.1f MB/s\n", p.Name, p.CPU, p.Peak, p.IO/1e6)

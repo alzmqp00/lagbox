@@ -119,6 +119,7 @@ func small(s sample.Snapshot) sample.Snapshot {
 	}
 	s.Programs = keep
 	s.Time = s.Time.Round(time.Millisecond)
+	s.Late = s.Late.Round(10 * time.Microsecond)
 	s.CPU, s.Speed, s.Commit, s.DiskBusy, s.PageIns = short(s.CPU), short(s.Speed), short(s.Commit), short(s.DiskBusy), math.Round(s.PageIns)
 	return s
 }

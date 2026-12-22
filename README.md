@@ -44,12 +44,28 @@ several commands and knowing what "commit charge" means. That should be one word
 - the disk cannot keep up
 - one program takes the whole processor
 - many programs share it
+- the processor is full, but nothing has to wait for it
 - the processor was slowed down by heat or power saving
 - the computer is fine, but one program is stuck on a single core
 - nothing is overloaded, so look at the network
 
 If the numbers do not point anywhere, it says that. A wrong culprit is worse than
 none, and every answer shows the numbers behind it.
+
+## Busy is not the same as slow
+
+A computer that compiles something is busy, and you may not notice it at all. So
+lagbox also measures the lag itself. Ten times a second it asks to be woken up, and
+looks at how late that happens:
+
+| what the laptop was doing             | late by |
+|---------------------------------------|--------:|
+| a language model on half of the cores |  0.3 ms |
+| the same, and compiling               |  0.7 ms |
+| the same, and nearly full             |  1.3 ms |
+| more work than cores                  |   11 ms |
+
+It blames the processor only when programs wait 4 ms or longer.
 
 ## What it will not do
 
@@ -73,7 +89,7 @@ name the cause without being told. The first version got 4 of 8. The current one
 8 of 8 on the one Windows laptop it was tried on: full processor, one full core, busy
 disk, and nothing at all. Memory, heat and other computers are still to come.
 
-Recording costs about 0.1 % of one core and 22 MB of memory.
+Recording costs about 0.2 % of one core and 22 MB of memory.
 
 ## Status
 

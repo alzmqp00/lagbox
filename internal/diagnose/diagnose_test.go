@@ -252,3 +252,35 @@ func TestDoesNotExaggerate(t *testing.T) {
 		t.Errorf("%+v", v)
 	}
 }
+
+func TestBusyIsNotSlow(t *testing.T) {
+	full := func(late time.Duration) func(*sample.Snapshot) {
+		return func(s *sample.Snapshot) { s.CPU, s.Programs[0].CPU, s.Late = 0.97, 7, late }
+	}
+	for late, want := range map[time.Duration]Cause{0: Program, 700 * time.Microsecond: Busy, 11 * time.Millisecond: Program} {
+		if v := Explain(with(full(late)), "Windows")[0]; v.Cause != want {
+			t.Errorf("waiting %v: %+v", late, v)
+		}
+	}
+	calmly := record(3, func(m int, s *sample.Snapshot) { full(700 * time.Microsecond)(s) })
+	if got := Episodes(calmly, "Windows"); len(got) != 0 {
+		t.Errorf("reported something that nobody felt: %+v", got)
+	}
+}
+
+func TestAdmitsAWaitWithoutACause(t *testing.T) {
+	v := Explain(with(func(s *sample.Snapshot) { s.Late = 20 * time.Millisecond }), "Windows")[0]
+	if v.Cause != NoReason || !strings.Contains(v.Headline, "cannot see why") {
+		t.Errorf("%+v", v)
+	}
+}
+
+func TestDoesNotBlameIdlePrograms(t *testing.T) {
+	v := Explain(with(func(s *sample.Snapshot) {
+		s.CPU, s.Programs[0].CPU, s.Programs[1].CPU = 0.97, 3.5, 3.5
+		s.Programs = append(s.Programs, sample.Program{Name: "Windows itself", CPU: 0.02})
+	}), "Windows")[0]
+	if v.Cause != Crowd || strings.Contains(v.Because, "Windows") {
+		t.Errorf("%+v", v)
+	}
+}

@@ -144,7 +144,7 @@ func record(w io.Writer, folder string) error {
 		return err
 	}
 	defer box.Close()
-	r, err := sample.New()
+	r, err := sample.Open()
 	if err != nil {
 		return err
 	}
@@ -222,7 +222,7 @@ func encode(w io.Writer, v any) error {
 }
 
 func now(w io.Writer, seconds int, asJSON bool) error {
-	r, err := sample.New()
+	r, err := sample.Open()
 	if err != nil {
 		return err
 	}

@@ -34,6 +34,7 @@ type Snapshot struct {
 	PageIns   float64       `json:"pageIns"`  // pages per second that had to come back from disk
 	DiskBusy  float64       `json:"diskBusy"` // 0 to 1, the busiest disk
 	DiskDelay time.Duration `json:"diskDelay"`
+	Late      time.Duration `json:"late"` // how long a program waits for its turn; 0 is unknown
 	Programs  []Program     `json:"programs"`
 }
 

@@ -23,6 +23,7 @@ const (
 	Crowd    Cause = "crowd"    // many programs share the processor
 	Slowed   Cause = "slowed"   // the processor runs below its normal speed
 	OneCore  Cause = "one-core" // one program is limited by a single core
+	Busy     Cause = "busy"     // the processor is full, but nobody has to wait
 	NoReason Cause = "none"     // nothing is overloaded
 )
 
@@ -54,6 +55,11 @@ const (
 	lowSpeed    = 0.65                  // of the nominal clock
 	mostOfIt    = 0.5                   // one program's share, to be called the culprit
 	oneCoreFull = 0.92
+
+	// How long a program waits for its turn. Measured on a laptop with 16 threads:
+	// 0.3 ms at rest, 0.7 ms while compiling, 1.3 ms when it is nearly full, and
+	// 11 ms when there is more work than cores.
+	longWait = 4 * time.Millisecond
 )
 
 // Explain returns the verdicts for a stretch of time, the most likely first.
@@ -209,6 +215,19 @@ func processor(m sample.Snapshot, _ string) *Verdict {
 	}
 	used := busy * float64(m.Cores)
 	facts := []Fact{{"processor busy", words, "under 85 %"}}
+	if m.Late > 0 {
+		facts = append(facts, Fact{"waiting for a turn", milliseconds(m.Late), "under 1 ms"})
+	}
+	if m.Late > 0 && m.Late < longWait {
+		return &Verdict{
+			Cause:    Busy,
+			Headline: "Your processor is full, but nothing has to wait for it.",
+			Because:  "Other programs still get their turn right away, so this is not what feels slow.",
+			Advice:   "If you are waiting for the program that does the work, it just needs time.",
+			Weight:   0.6,
+			Facts:    append(facts, users(m)...),
+		}
+	}
 	top := most(m.Programs, func(p sample.Program) float64 { return p.CPU })
 	if top != nil && top.CPU > mostOfIt*used {
 		headline := fmt.Sprintf("%s is using your whole processor.", top.Name)
@@ -225,12 +244,10 @@ func processor(m sample.Snapshot, _ string) *Verdict {
 			Facts:    append(facts, Fact{top.Name, fmt.Sprintf("%.1f of %d cores", top.CPU, m.Cores), ""}),
 		}
 	}
-	ranked := append([]sample.Program(nil), m.Programs...)
-	sort.Slice(ranked, func(i, j int) bool { return ranked[i].CPU > ranked[j].CPU })
 	var names []string
-	for _, p := range ranked[:min(3, len(ranked))] {
-		names = append(names, p.Name)
-		facts = append(facts, Fact{p.Name, fmt.Sprintf("%.1f of %d cores", p.CPU, m.Cores), ""})
+	for _, f := range users(m) {
+		names = append(names, f.Name)
+		facts = append(facts, f)
 	}
 	because := "Many small programs add up, and I cannot see the biggest one."
 	if len(names) > 0 {
@@ -244,6 +261,20 @@ func processor(m sample.Snapshot, _ string) *Verdict {
 		Weight:   1.2,
 		Facts:    facts,
 	}
+}
+
+// users lists up to three programs that use a good part of the processor.
+func users(m sample.Snapshot) []Fact {
+	ranked := append([]sample.Program(nil), m.Programs...)
+	sort.Slice(ranked, func(i, j int) bool { return ranked[i].CPU > ranked[j].CPU })
+	var out []Fact
+	for _, p := range ranked[:min(3, len(ranked))] {
+		if p.CPU < 0.03*float64(m.Cores) {
+			break
+		}
+		out = append(out, Fact{p.Name, fmt.Sprintf("%.1f of %d cores", p.CPU, m.Cores), ""})
+	}
+	return out
 }
 
 // oneCore is a hint, not an alarm: the computer is fine, but one program cannot
@@ -321,6 +352,12 @@ func nothing(m sample.Snapshot) Verdict {
 			v.Because += fmt.Sprintf(" The biggest part, %s, belongs to %s.", Bytes(top.Memory), top.Name)
 		}
 	}
+	if m.Late >= longWait {
+		v.Headline = "Programs have to wait for their turn, and I cannot see why."
+		v.Because = fmt.Sprintf("It takes %s until a program gets the processor, although nothing looks overloaded.", milliseconds(m.Late))
+		v.Advice = "Run lagbox again while it is slow, to see whether this stays."
+		v.Facts = append(v.Facts, Fact{"waiting for a turn", milliseconds(m.Late), "under 1 ms"})
+	}
 	return v
 }
 
@@ -348,6 +385,12 @@ func average(s []sample.Snapshot) sample.Snapshot {
 	out.PageIns = mean(func(x sample.Snapshot) float64 { return x.PageIns })
 	out.DiskBusy = mean(func(x sample.Snapshot) float64 { return x.DiskBusy })
 	out.DiskDelay = time.Duration(mean(func(x sample.Snapshot) float64 { return float64(x.DiskDelay) }))
+	out.Late = time.Duration(max(mean(func(x sample.Snapshot) float64 {
+		if x.Late == 0 {
+			return -1
+		}
+		return float64(x.Late)
+	}), 0))
 	out.MemFree = uint64(max(mean(func(x sample.Snapshot) float64 { return float64(x.MemFree) }), 0))
 
 	sums := map[string]*sample.Program{}
@@ -406,6 +449,10 @@ func list(names []string) string {
 		return strings.Join(names, "")
 	}
 	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
+}
+
+func milliseconds(d time.Duration) string {
+	return fmt.Sprintf("%.1f ms", float64(d)/float64(time.Millisecond))
 }
 
 // Percent and Bytes write numbers the way a person would say them.
@@ -471,7 +518,7 @@ func Episodes(s []sample.Snapshot, system string) []Episode {
 			continue
 		}
 		v := Explain(s[start:i+1], system)[0]
-		if v.Cause == NoReason || v.Cause == OneCore {
+		if v.Cause == NoReason || v.Cause == OneCore || v.Cause == Busy {
 			continue
 		}
 		if n := len(out) - 1; n >= 0 && out[n].Verdict.Cause == v.Cause && out[n].Verdict.Culprit == v.Culprit && s[start].Time.Sub(out[n].To) <= gap {
