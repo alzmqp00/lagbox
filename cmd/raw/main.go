@@ -77,6 +77,7 @@ func show(s []sample.Snapshot) {
 			mean(func(x sample.Snapshot) float64 { return x.Pressure.CPU }), mean(func(x sample.Snapshot) float64 { return x.Pressure.Memory }), mean(func(x sample.Snapshot) float64 { return x.Pressure.Disk }))
 	}
 	fmt.Printf("  fetch %.0f ns", mean(func(x sample.Snapshot) float64 { return x.Fetch }))
+	fmt.Printf("  sent %.0f/s, again %.1f %%", mean(func(x sample.Snapshot) float64 { return x.Sent }), 100*mean(func(x sample.Snapshot) float64 { return x.Resent }))
 	if len(last.Hung) > 0 {
 		fmt.Printf("  hung %v", last.Hung)
 	}
