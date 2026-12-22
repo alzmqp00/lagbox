@@ -66,6 +66,11 @@ func TestVerdicts(t *testing.T) {
 		{"hot laptop", func(s *sample.Snapshot) { s.CPU, s.Speed = 0.7, 0.35 }, Slowed, ""},
 		{"idle laptop runs slowly on purpose", func(s *sample.Snapshot) { s.CPU, s.Speed = 0.05, 0.3 }, NoReason, ""},
 		{"one full core", func(s *sample.Snapshot) { s.Programs[1].Peak, s.Programs[1].CPU = 0.99, 1.05 }, OneCore, "Code"},
+		{"one full core next to a bigger program", func(s *sample.Snapshot) {
+			s.CPU = 0.6
+			s.Programs[1].Peak, s.Programs[1].CPU = 0.98, 0.98
+			s.Programs = append(s.Programs, sample.Program{Name: "llama-server", CPU: 4, Peak: 4})
+		}, OneCore, "Code"},
 		{"unknown values do not count as problems", func(s *sample.Snapshot) {
 			s.Speed, s.Commit, s.PageIns, s.DiskBusy, s.DiskDelay = -1, -1, -1, -1, -1
 		}, NoReason, ""},

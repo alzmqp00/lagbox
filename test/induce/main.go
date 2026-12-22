@@ -27,10 +27,16 @@ func main() {
 		runtime.GOMAXPROCS(1)
 		spin(1, end)
 	case "disk":
-		if err := churn(*megabytes, end); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
+		// One writer cannot slow down a modern SSD. Many at once make a queue.
+		var wait sync.WaitGroup
+		for range 64 {
+			wait.Go(func() {
+				if err := churn(*megabytes/64, end); err != nil {
+					fmt.Fprintln(os.Stderr, err)
+				}
+			})
 		}
+		wait.Wait()
 	case "memory":
 		hold(*megabytes, end)
 	default:
@@ -43,11 +49,11 @@ func spin(threads int, end time.Time) {
 	var wait sync.WaitGroup
 	for range threads {
 		wait.Go(func() {
-			for x := uint64(1); ; x = x*6364136223846793005 + 1 {
-				if x&0xfffff == 0 && time.Now().After(end) {
-					return
+			for x := uint64(1); time.Now().Before(end); {
+				for range 1 << 20 {
+					x = x*6364136223846793005 + 1
 				}
-				if x%(1<<20) == 1 && time.Now().After(end) {
+				if x == 0 { // never true; it keeps the compiler from removing the loop
 					return
 				}
 			}

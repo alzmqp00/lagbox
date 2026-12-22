@@ -218,8 +218,14 @@ func processor(m sample.Snapshot, _ string) *Verdict {
 // oneCore is a hint, not an alarm: the computer is fine, but one program cannot
 // go faster because it uses a single core.
 func oneCore(m sample.Snapshot, _ string) *Verdict {
-	top := most(m.Programs, func(p sample.Program) float64 { return p.Peak })
-	if top == nil || m.Cores < 4 || m.CPU >= busyCPU || top.Peak < oneCoreFull || top.Peak > 1.15 {
+	// Look at every program: one that uses eight cores must not hide one that is stuck on a single one.
+	top := most(m.Programs, func(p sample.Program) float64 {
+		if p.Peak < oneCoreFull || p.Peak > 1.15 {
+			return 0
+		}
+		return p.Peak
+	})
+	if top == nil || m.Cores < 4 || m.CPU >= busyCPU {
 		return nil
 	}
 	return &Verdict{
