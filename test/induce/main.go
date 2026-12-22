@@ -14,8 +14,11 @@ import (
 	"time"
 )
 
+// more holds the causes that only one operating system has.
+var more = map[string]func(end time.Time){}
+
 func main() {
-	cause := flag.String("cause", "", "cpu, onecore, disk or memory")
+	cause := flag.String("cause", "", "cpu, onecore, disk, memory, and on Windows hang or freeze")
 	seconds := flag.Int("seconds", 10, "stop after this time, at most 60")
 	megabytes := flag.Int("megabytes", 1024, "how much memory to take, or the size of the test file")
 	flag.Parse()
@@ -40,6 +43,10 @@ func main() {
 	case "memory":
 		hold(*megabytes, end)
 	default:
+		if run := more[*cause]; run != nil {
+			run(end)
+			return
+		}
 		flag.Usage()
 		os.Exit(2)
 	}

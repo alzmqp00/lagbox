@@ -3,6 +3,7 @@ package sample
 import (
 	"fmt"
 	"runtime"
+	"slices"
 	"syscall"
 	"time"
 	"unicode/utf16"
@@ -61,6 +62,17 @@ type processInfo struct {
 	bytesRead, bytesWritten, bytesOther      int64
 }
 
+// threadInfo is SYSTEM_THREAD_INFORMATION. One for each thread follows a processInfo.
+type threadInfo struct {
+	kernel, user, created         int64
+	waited                        uint32
+	start, process, id            uintptr
+	priority, base                int32
+	switches, state, reason, fill uint32
+}
+
+type threadTime struct{ created, cpu int64 }
+
 type times struct {
 	created int64
 	cpu     int64 // in units of 100 ns
@@ -71,6 +83,7 @@ type windowsReader struct {
 	query    uintptr
 	counters map[string]uintptr
 	last     map[uintptr]times
+	threads  map[uintptr]threadTime
 	idle     int64 // of all cores together
 	total    int64
 	at       time.Time
@@ -78,6 +91,7 @@ type windowsReader struct {
 }
 
 func New() (Reader, error) {
+	runAtFullSpeed()
 	r := &windowsReader{counters: map[string]uintptr{}, buffer: make([]byte, 1<<20)}
 	if code, _, _ := pdhOpen.Call(0, 0, uintptr(unsafe.Pointer(&r.query))); code != 0 {
 		return nil, fmt.Errorf("performance counters are not available (0x%x)", code)
@@ -106,6 +120,16 @@ func New() (Reader, error) {
 	return r, nil
 }
 
+// runAtFullSpeed asks Windows not to move this program to the slow cores, which it
+// does with programs in the background. Our own waiting would then say more about
+// those cores than about what the person in front of the screen feels.
+func runAtFullSpeed() {
+	self, _, _ := kernel32.NewProc("GetCurrentProcess").Call()
+	const powerThrottling = 4
+	setting := struct{ version, control, state uint32 }{1, 1, 0}
+	kernel32.NewProc("SetProcessInformation").Call(self, powerThrottling, uintptr(unsafe.Pointer(&setting)), unsafe.Sizeof(setting))
+}
+
 func (r *windowsReader) Close() error {
 	pdhClose.Call(r.query)
 	return nil
@@ -122,6 +146,13 @@ func (r *windowsReader) Read() (Snapshot, error) {
 		s.GPU = graphics(use, all)
 	}
 	s.Programs = merge(all, 6)
+	for _, id := range hung() {
+		for _, p := range all {
+			if p.id == id && !slices.Contains(s.Hung, p.name) {
+				s.Hung = append(s.Hung, p.name)
+			}
+		}
+	}
 	s.PageIns = first(r.values("pages"), 1)
 	s.Speed = first(r.values("speed"), 100)
 	s.DiskBusy, s.DiskDelay = -1, -1
@@ -181,7 +212,8 @@ func (r *windowsReader) processes() ([]process, error) {
 	}
 	now := time.Now()
 	elapsed := now.Sub(r.at).Seconds()
-	seen := map[uintptr]times{}
+	seen := make(map[uintptr]times, len(r.last))
+	threads := make(map[uintptr]threadTime, len(r.threads))
 	var out []process
 	for offset := uintptr(0); ; {
 		p := (*processInfo)(unsafe.Pointer(&r.buffer[offset]))
@@ -194,6 +226,18 @@ func (r *windowsReader) processes() ([]process, error) {
 				q.cpu = float64(t.cpu-old.cpu) / 1e7 / elapsed
 				q.io = float64(t.io-old.io) / elapsed
 			}
+			first := unsafe.Add(unsafe.Pointer(p), unsafe.Sizeof(*p))
+			for _, thread := range unsafe.Slice((*threadInfo)(first), p.threads) {
+				now := threadTime{thread.created, thread.kernel + thread.user}
+				threads[thread.id] = now
+				if old, ok := r.threads[thread.id]; ok && old.created == now.created && elapsed > 0 {
+					use := float64(now.cpu-old.cpu) / 1e7 / elapsed
+					q.peak = max(q.peak, use)
+					if use > 0.9 {
+						q.full++
+					}
+				}
+			}
 			out = append(out, q)
 		}
 		if p.next == 0 {
@@ -201,7 +245,7 @@ func (r *windowsReader) processes() ([]process, error) {
 		}
 		offset += uintptr(p.next)
 	}
-	r.last, r.at = seen, now
+	r.last, r.threads, r.at = seen, threads, now
 	return out, nil
 }
 

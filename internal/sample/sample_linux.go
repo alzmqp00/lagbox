@@ -149,6 +149,7 @@ func (r *linuxReader) processes(elapsed float64) ([]process, error) {
 				q.io = float64(t.io-old.io) / elapsed
 			}
 		}
+		q.peak = q.cpu
 		out = append(out, q)
 	}
 	r.last = seen

@@ -3,6 +3,7 @@ package sample
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 	"unsafe"
@@ -20,6 +21,46 @@ func TestLayoutOfProcessInfo(t *testing.T) {
 			t.Errorf("%s is at %d, want %d", name, c[0], c[1])
 		}
 	}
+}
+
+func TestThreadsAreMeasuredOneByOne(t *testing.T) {
+	var x threadInfo
+	if unsafe.Sizeof(x) != 80 || unsafe.Offsetof(x.id) != 48 {
+		t.Fatalf("size %d, id at %d", unsafe.Sizeof(x), unsafe.Offsetof(x.id))
+	}
+	done := make(chan struct{})
+	defer close(done)
+	for range 3 {
+		go func() {
+			runtime.LockOSThread()
+			for {
+				select {
+				case <-done:
+					return
+				default:
+				}
+			}
+		}()
+	}
+	r, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	time.Sleep(1500 * time.Millisecond)
+	s, err := r.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range s.Programs {
+		if p.Name == display(filepath.Base(os.Args[0])) {
+			if p.CPU < 1.5 || p.Peak < 0.5 || p.Peak > 1.1 || p.Full < 2 || p.Full > 3 { // on a loaded computer one may get less
+				t.Errorf("three busy threads were measured as %+v", p)
+			}
+			return
+		}
+	}
+	t.Errorf("not among %+v", s.Programs)
 }
 
 func TestFindsItself(t *testing.T) {

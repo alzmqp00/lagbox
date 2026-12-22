@@ -16,7 +16,8 @@ type Program struct {
 	Name      string  `json:"name"`
 	Processes int     `json:"processes"`
 	CPU       float64 `json:"cpu"`    // in cores: 1.0 is one core at full load
-	Peak      float64 `json:"peak"`   // the busiest single process, in cores
+	Peak      float64 `json:"peak"`   // its busiest single thread, in cores; the busiest process where threads are unknown
+	Full      int     `json:"full"`   // threads that keep a core busy; 0 where threads are unknown
 	Memory    uint64  `json:"memory"` // bytes that nobody else can use
 	IO        float64 `json:"io"`     // bytes per second, read and written
 	GPU       float64 `json:"gpu"`    // 0 to 1, its part of the busiest engine of the graphics card
@@ -39,6 +40,7 @@ type Snapshot struct {
 	Late      time.Duration `json:"late"`  // how long a program waits for its turn; 0 is unknown
 	Worst     time.Duration `json:"worst"` // the longest single wait, which a mean would hide
 	Programs  []Program     `json:"programs"`
+	Hung      []string      `json:"hung,omitempty"` // programs with a window that does not respond
 }
 
 // Reader produces snapshots. The first call after New covers a short interval.
@@ -52,6 +54,8 @@ type process struct {
 	id     uint64 // only where something else has to be matched to it
 	name   string
 	cpu    float64
+	peak   float64
+	full   int
 	memory uint64
 	io     float64
 	gpu    float64
@@ -69,7 +73,8 @@ func merge(all []process, keep int) []Program {
 		}
 		m.Processes++
 		m.CPU += p.cpu
-		m.Peak = max(m.Peak, p.cpu)
+		m.Peak = max(m.Peak, p.peak)
+		m.Full += p.full
 		m.Memory += p.memory
 		m.IO += p.io
 		m.GPU += p.gpu

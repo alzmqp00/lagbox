@@ -46,6 +46,7 @@ several commands and knowing what "commit charge" means. That should be one word
 - many programs share it
 - the processor is full, but nothing has to wait for it
 - the graphics card is full (Windows)
+- a program has stopped responding although the computer is fine (Windows)
 - the processor was slowed down by heat or power saving
 - the computer is fine, but one program is stuck on a single core
 - nothing is overloaded
@@ -71,7 +72,7 @@ It blames the processor only when programs wait 4 ms or longer.
 ## What it cannot see yet
 
 - the graphics card on Linux and macOS
-- a window that does not respond although the computer is fine
+- a window that does not respond, on Linux and macOS
 - the network
 
 It says so instead of guessing.
@@ -94,10 +95,13 @@ It is written in Go with the standard library only, so there is no other code to
 ## How well does it work?
 
 `test/induce` makes a computer slow on purpose, in random order, and lagbox has to
-name the cause without being told. The first version got 4 of 8. The current one gets
-8 of 8 on the one Windows computer it was tried on: full processor, one full core, busy
-disk, and nothing at all. These are clear cases that were made on purpose, on one
-machine. Memory, heat and other computers are still to come.
+name the cause without being told. There are six cases: a full processor, one full
+core, a busy disk, a window that hangs, half of the cores at work (which is not a
+problem), and nothing at all. The first version got 4 of 8 and the first run of the
+harder set 3 of 6; now it gets 6 of 6.
+
+These are clear cases, made on purpose, on one Windows computer. A full memory, heat
+and other computers are still to come.
 
 Recording costs about 0.2 % of one core and 22 MB of memory.
 

@@ -24,7 +24,9 @@ const (
 	Slowed   Cause = "slowed"   // the processor runs below its normal speed
 	OneCore  Cause = "one-core" // one program is limited by a single core
 	Graphics Cause = "graphics" // the graphics card is full
-	Busy     Cause = "busy"     // the processor is full, but nobody has to wait
+	Frozen   Cause = "frozen"   // a window does not respond
+	Stutter  Cause = "stutter"  // everything stood still for a moment
+	Busy     Cause = "busy"     // the processor or the disk is full, but nobody has to wait
 	Unclear  Cause = "unclear"  // programs have to wait, and the numbers do not say why
 	NoReason Cause = "none"     // nothing is overloaded
 )
@@ -63,6 +65,11 @@ const (
 	// 0.3 ms at rest, 0.7 ms while compiling, 1.3 ms when it is nearly full, and
 	// 11 ms when there is more work than cores.
 	longWait = 4 * time.Millisecond
+	// The longest single wait in 5 seconds. In 500 such intervals of normal use the
+	// middle was 1 ms and the maximum 14 ms. Programs of high priority on every core
+	// gave 16 to 48 ms, because Windows lets others in between. A real standstill
+	// has not been measured yet; 100 ms is where a person begins to see it.
+	standstill = 100 * time.Millisecond
 )
 
 // Explain returns the verdicts for a stretch of time, the most likely first.
@@ -73,7 +80,7 @@ func Explain(s []sample.Snapshot, system string) []Verdict {
 	}
 	m := average(s)
 	var out []Verdict
-	for _, rule := range []func(sample.Snapshot, string) *Verdict{memory, disk, slowed, processor, graphics, oneCore} {
+	for _, rule := range []func(sample.Snapshot, string) *Verdict{memory, disk, slowed, processor, frozen, stutter, graphics, oneCore} {
 		if v := rule(m, system); v != nil {
 			out = append(out, *v)
 		}
@@ -86,6 +93,12 @@ func Explain(s []sample.Snapshot, system string) []Verdict {
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Weight > out[j].Weight })
 	if len(out) == 0 {
 		out = append(out, nothing(m))
+	}
+	// Something worse may be the reason why a window hangs. Then it is a fact.
+	if out[0].Cause != Frozen {
+		for _, name := range m.Hung {
+			out[0].Facts = append(out[0].Facts, Fact{name, "not responding", ""})
+		}
 	}
 	return out
 }
@@ -150,8 +163,22 @@ func memory(m sample.Snapshot, system string) *Verdict {
 }
 
 func disk(m sample.Snapshot, _ string) *Verdict {
-	if m.DiskBusy < busyDisk || m.DiskDelay < slowDisk {
+	if m.DiskBusy < busyDisk {
 		return nil
+	}
+	if m.DiskDelay < slowDisk {
+		v := &Verdict{
+			Cause:    Busy,
+			Headline: "Your disk is busy without a break, but it still answers quickly.",
+			Because:  "Programs that need it get their turn soon, so this is probably not what feels slow.",
+			Advice:   "If you are copying or installing something, it just needs time.",
+			Weight:   0.55,
+			Facts:    []Fact{{"disk busy", Percent(m.DiskBusy), "under 50 %"}},
+		}
+		if m.DiskDelay >= 0 {
+			v.Facts = append(v.Facts, Fact{"time per request", milliseconds(m.DiskDelay), "under 5 ms"})
+		}
+		return v
 	}
 	v := &Verdict{
 		Cause:    Disk,
@@ -286,7 +313,7 @@ func users(m sample.Snapshot) []Fact {
 func oneCore(m sample.Snapshot, _ string) *Verdict {
 	// Look at every program: one that uses eight cores must not hide one that is stuck on a single one.
 	top := most(m.Programs, func(p sample.Program) float64 {
-		if p.Peak < oneCoreFull || p.Peak > 1.15 {
+		if p.Peak < oneCoreFull || p.Peak > 1.15 || p.Full > 1 { // several full threads share the work well
 			return 0
 		}
 		return p.Peak
@@ -303,7 +330,7 @@ func oneCore(m sample.Snapshot, _ string) *Verdict {
 		Cause:    OneCore,
 		Culprit:  top.Name,
 		Headline: headline,
-		Because:  fmt.Sprintf("It can only use one of your %d cores, and that one is full. The others cannot help it.", m.Cores),
+		Because:  fmt.Sprintf("One part of it keeps a whole core busy, and your other %d cores cannot help with that part.", m.Cores-1),
 		Advice:   closeIt(top.Name, fmt.Sprintf("If %s is what feels slow, give it time. If it stays like this and does nothing useful, restart it.", top.Name)),
 		Weight:   0.5,
 		Facts: []Fact{
@@ -311,6 +338,43 @@ func oneCore(m sample.Snapshot, _ string) *Verdict {
 			{"processor busy", words, "under 85 %"},
 		},
 	}
+}
+
+func frozen(m sample.Snapshot, _ string) *Verdict {
+	if len(m.Hung) == 0 {
+		return nil
+	}
+	name := m.Hung[0]
+	v := &Verdict{
+		Cause:    Frozen,
+		Culprit:  name,
+		Headline: fmt.Sprintf("%s has stopped responding.", name),
+		Because:  "Its window has not reacted for at least five seconds. The problem is in that program, not in your computer.",
+		Advice:   closeIt(name, "Give it a minute if it is opening or saving something. If nothing changes, end it in Task Manager; what you have not saved is lost."),
+		Weight:   1,
+	}
+	for _, p := range m.Programs {
+		if p.Name == name {
+			v.Facts = append(v.Facts, Fact{name, fmt.Sprintf("%.1f of %d cores", p.CPU, m.Cores), ""})
+		}
+	}
+	return v
+}
+
+func stutter(m sample.Snapshot, _ string) *Verdict {
+	if m.Worst < standstill {
+		return nil
+	}
+	v := &Verdict{
+		Cause:    Stutter,
+		Headline: "Your computer stood still for a moment.",
+		Because:  fmt.Sprintf("At the worst point, a program had to wait %.0f ms for its turn.", float64(m.Worst)/float64(time.Millisecond)),
+		Advice:   "Once is nothing to worry about. If it keeps happening, look at what is busy each time.",
+		Weight:   0.8,
+		Facts:    []Fact{{"longest wait", fmt.Sprintf("%.0f ms", float64(m.Worst)/float64(time.Millisecond)), "under 20 ms"}},
+	}
+	v.Facts = append(v.Facts, users(m)...)
+	return v
 }
 
 // graphics is a hint as well: a game that uses the whole card is healthy, and only
@@ -431,6 +495,21 @@ func average(s []sample.Snapshot) sample.Snapshot {
 	}), 0))
 	out.MemFree = uint64(max(mean(func(x sample.Snapshot) float64 { return float64(x.MemFree) }), 0))
 
+	out.Worst, out.Hung = 0, nil
+	stuck := map[string]int{}
+	for _, x := range s {
+		out.Worst = max(out.Worst, x.Worst)
+		for _, name := range x.Hung {
+			stuck[name]++
+		}
+	}
+	for name, times := range stuck {
+		if 2*times > len(s) {
+			out.Hung = append(out.Hung, name)
+		}
+	}
+	sort.Strings(out.Hung)
+
 	sums := map[string]*sample.Program{}
 	for _, x := range s {
 		for _, p := range x.Programs {
@@ -444,6 +523,7 @@ func average(s []sample.Snapshot) sample.Snapshot {
 			t.GPU += p.GPU
 			t.IO += p.IO
 			t.Memory = max(t.Memory, p.Memory)
+			t.Full = max(t.Full, p.Full)
 			t.Processes = max(t.Processes, p.Processes)
 		}
 	}
@@ -519,12 +599,13 @@ func inPast(v Verdict) Verdict {
 		"Your disk cannot keep up", "Your disk could not keep up", " is reading and writing ", " was reading and writing ", "everything else has to wait", "everything else had to wait",
 		"to the disk waits in line", "to the disk waited in line", "I cannot see", "I could not see", "that causes it", "that caused it",
 		"Your processor has been slowed", "Your processor was slowed", "It has work to do but runs at", "It had work to do but ran at", "That is how", "That is how",
-		" is using your whole processor", " was using your whole processor", "Your processor is full", "Your processor was full", "It keeps ", "It kept ", "Programs have to wait", "Programs had to wait", "It takes ", "It took ", "a program gets the", "a program got the", "nothing looks overloaded", "nothing looked overloaded", "so everything else gets what is left", "so everything else got what was left",
+		" is using your whole processor", " was using your whole processor", "Your processor is full", "Your processor was full",
+		" has stopped responding", " stopped responding", "Its window has not reacted", "Its window did not react", "The problem is in", "The problem was in", "It keeps ", "It kept ", "Programs have to wait", "Programs had to wait", "It takes ", "It took ", "a program gets the", "a program got the", "nothing looks overloaded", "nothing looked overloaded", "so everything else gets what is left", "so everything else got what was left",
 		"Too many programs are working", "Too many programs were working", "No single one is to blame. The biggest are", "No single one was to blame. The biggest were", " programs add up", " programs added up",
-		"Your computer is fine, but ", "Your computer was fine, but ", " is working flat out", " was working flat out", "It can only use", "It could only use", "that one is full", "that one was full", "The others cannot help it", "The others could not help it",
+		"Your computer is fine, but ", "Your computer was fine, but ", " is working flat out", " was working flat out", "One part of it keeps", "One part of it kept", "cores cannot help", "cores could not help",
 	)
 	v.Headline, v.Because = r.Replace(v.Headline), r.Replace(v.Because)
-	if !strings.HasPrefix(v.Advice, "If ") && !strings.HasPrefix(v.Advice, "No ") {
+	if !strings.HasPrefix(v.Advice, "If ") && !strings.HasPrefix(v.Advice, "No ") && !strings.HasPrefix(v.Advice, "Once ") {
 		v.Advice = "If it happens again, " + strings.ToLower(v.Advice[:1]) + v.Advice[1:]
 	}
 	return v
@@ -557,7 +638,7 @@ func Episodes(s []sample.Snapshot, system string) []Episode {
 			continue
 		}
 		v := Explain(s[start:i+1], system)[0]
-		if v.Cause == NoReason || v.Cause == OneCore || v.Cause == Busy || v.Cause == Graphics {
+		if v.Cause == NoReason || v.Cause == OneCore || v.Cause == Busy || v.Cause == Graphics || v.Cause == Stutter {
 			continue
 		}
 		if n := len(out) - 1; n >= 0 && out[n].Verdict.Cause == v.Cause && out[n].Verdict.Culprit == v.Culprit && s[start].Time.Sub(out[n].To) <= gap {
@@ -568,6 +649,16 @@ func Episodes(s []sample.Snapshot, system string) []Episode {
 			continue
 		}
 		out = append(out, Episode{s[start].Time, s[i].Time, v})
+	}
+	for i := range s {
+		// A moment has no neighbours to compare with, so look at each interval alone.
+		// The one after a sleep is left out: waking up takes a while.
+		if i == 0 || s[i].Time.Sub(s[i-1].Time) > gap {
+			continue
+		}
+		if v := stutter(average(s[i:i+1]), system); v != nil {
+			out = append(out, Episode{s[i-1].Time, s[i].Time, *v})
+		}
 	}
 	for i := range out {
 		out[i].Verdict = inPast(out[i].Verdict)
@@ -583,6 +674,9 @@ func withoutEdges(sorted []Episode) []Episode {
 	for _, e := range sorted {
 		edge := false
 		for _, worse := range out {
+			if worse.Verdict.Cause == Frozen {
+				continue // a window that hangs does not explain anything else
+			}
 			if e.From.Before(worse.To.Add(window)) && e.To.After(worse.From.Add(-window)) && e.To.Sub(e.From) <= 2*window {
 				edge = true
 			}

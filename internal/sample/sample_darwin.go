@@ -98,6 +98,7 @@ func (r *darwinReader) Read() (Snapshot, error) {
 				pageIns += usage.pageIns - old.pageIns
 			}
 		}
+		p.peak = p.cpu
 		all = append(all, p)
 	}
 	if len(all) == 0 {

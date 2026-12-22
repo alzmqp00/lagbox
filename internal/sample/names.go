@@ -10,7 +10,7 @@ var friendly = map[string]string{
 	"chrome": "Chrome", "msedge": "Edge", "msedgewebview2": "Edge WebView", "firefox": "Firefox", "brave": "Brave", "opera": "Opera",
 	"code": "VS Code", "cursor": "Cursor", "devenv": "Visual Studio", "idea64": "IntelliJ IDEA", "pycharm64": "PyCharm", "java": "Java", "javaw": "Java",
 	"node": "Node.js", "python": "Python", "pythonw": "Python", "python3": "Python",
-	"claude": "Claude", "discord": "Discord", "slack": "Slack", "ms-teams": "Teams", "teams": "Teams", "zoom": "Zoom", "spotify": "Spotify", "steam": "Steam", "obs64": "OBS",
+	"claude": "Claude", "powershell": "PowerShell", "pwsh": "PowerShell", "discord": "Discord", "slack": "Slack", "ms-teams": "Teams", "teams": "Teams", "zoom": "Zoom", "spotify": "Spotify", "steam": "Steam", "obs64": "OBS",
 	"winword": "Word", "excel": "Excel", "powerpnt": "PowerPoint", "outlook": "Outlook", "onedrive": "OneDrive", "dropbox": "Dropbox",
 	"vmmem": "WSL", "vmmemwsl": "WSL", "vmwp": "Virtual machine", "com.docker.backend": "Docker",
 	"msmpeng": "Windows antivirus", "searchindexer": "Windows Search", "searchhost": "Windows Search", "tiworker": "Windows Update", "trustedinstaller": "Windows Update",

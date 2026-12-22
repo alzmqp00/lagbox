@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 	"time"
 
@@ -45,9 +46,9 @@ func main() {
 }
 
 func run(args []string, w io.Writer) error {
-	folder, err := recorder.Folder()
-	if err != nil {
-		return err
+	folder, noFolder := recorder.Folder() // only some commands need it
+	if noFolder != nil {
+		folder = noFolder.Error()
 	}
 	flags := flag.NewFlagSet("lagbox", flag.ContinueOnError)
 	flags.SetOutput(w)
@@ -77,6 +78,9 @@ func run(args []string, w io.Writer) error {
 		command, rest = words[0], words[1:]
 	}
 	argument := strings.Join(rest, " ")
+	if noFolder != nil && slices.Contains([]string{"record", "back", "at", "forget"}, command) {
+		return noFolder
+	}
 	switch command {
 	case "":
 		return now(w, *seconds, *asJSON)

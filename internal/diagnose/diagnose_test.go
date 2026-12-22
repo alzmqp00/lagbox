@@ -65,7 +65,7 @@ func TestVerdicts(t *testing.T) {
 			s.Programs[1].IO = 9e7
 		}, Disk, "Code"},
 		{"disk without a culprit", func(s *sample.Snapshot) { s.DiskBusy, s.DiskDelay = 0.99, 80*time.Millisecond }, Disk, ""},
-		{"busy but quick disk", func(s *sample.Snapshot) { s.DiskBusy = 0.99 }, NoReason, ""},
+		{"busy but quick disk", func(s *sample.Snapshot) { s.DiskBusy = 0.99 }, Busy, ""},
 		{"hot laptop", func(s *sample.Snapshot) { s.CPU, s.Speed = 0.7, 0.35 }, Slowed, ""},
 		{"idle laptop runs slowly on purpose", func(s *sample.Snapshot) { s.CPU, s.Speed = 0.05, 0.3 }, NoReason, ""},
 		{"one full core", func(s *sample.Snapshot) { s.Programs[1].Peak, s.Programs[1].CPU = 0.99, 1.05 }, OneCore, "Code"},
@@ -185,6 +185,8 @@ func TestThePastIsToldInThePast(t *testing.T) {
 		func(s *sample.Snapshot) { s.MemFree, s.PageIns, s.Programs = gb/4, 2500, nil },
 		func(s *sample.Snapshot) { s.MemFree, s.Commit = gb/4, 0.99 },
 		func(s *sample.Snapshot) { s.Late = 20 * time.Millisecond },
+		func(s *sample.Snapshot) { s.Hung = []string{"Code"} },
+		func(s *sample.Snapshot) { s.Worst = 300 * time.Millisecond },
 		func(s *sample.Snapshot) { s.CPU, s.Programs[1].Peak, s.Programs[1].CPU = -1, 0.99, 1.05 },
 		func(s *sample.Snapshot) { s.DiskBusy, s.DiskDelay, s.Programs[1].IO = 1, 60*time.Millisecond, 2e8 },
 		func(s *sample.Snapshot) { s.DiskBusy, s.DiskDelay = 1, 60*time.Millisecond },
@@ -318,5 +320,55 @@ func TestGraphicsCard(t *testing.T) {
 	playing := record(3, func(m int, s *sample.Snapshot) { s.GPU, s.Programs[0].GPU = 0.99, 0.95 })
 	if got := Episodes(playing, "Windows"); len(got) != 0 {
 		t.Errorf("an evening of games is not a lag: %+v", got)
+	}
+}
+
+func TestAWindowThatDoesNotRespond(t *testing.T) {
+	v := Explain(with(func(s *sample.Snapshot) { s.Hung = []string{"Code"} }), "Windows")[0]
+	if v.Cause != Frozen || v.Culprit != "Code" {
+		t.Errorf("%+v", v)
+	}
+	v = Explain(with(func(s *sample.Snapshot) {
+		s.Hung, s.MemFree, s.PageIns = []string{"Code"}, gb/4, 2500
+	}), "Windows")[0]
+	if v.Cause != Memory || v.Facts[len(v.Facts)-1].Value != "not responding" {
+		t.Errorf("a hung window hides the reason for it: %+v", v)
+	}
+	s := with(func(*sample.Snapshot) {})
+	s[2].Hung = []string{"Code"}
+	if v := Explain(s, "Windows")[0]; v.Cause == Frozen {
+		t.Errorf("one reading of three is not enough: %+v", v)
+	}
+}
+
+func TestAMomentOfStandstill(t *testing.T) {
+	moment := record(5, func(m int, s *sample.Snapshot) { s.Worst = 14 * time.Millisecond })
+	if got := Episodes(moment, "Windows"); len(got) != 0 {
+		t.Errorf("normal use: %+v", got)
+	}
+	moment[30].Worst = 140 * time.Millisecond
+	got := Episodes(moment, "Windows")
+	if len(got) != 1 || got[0].Verdict.Cause != Stutter || got[0].To.Sub(got[0].From) > 5*time.Second {
+		t.Errorf("%+v", got)
+	}
+	moment[30].Time = moment[30].Time.Add(8 * time.Hour)
+	if got := Episodes(moment[:31], "Windows"); len(got) != 0 {
+		t.Errorf("waking up is not a standstill: %+v", got)
+	}
+}
+
+func TestABusyDiskThatAnswersIsNotSlow(t *testing.T) {
+	v := Explain(with(func(s *sample.Snapshot) { s.DiskBusy, s.DiskDelay = 1, 6*time.Millisecond }), "Windows")[0]
+	if v.Cause != Busy || strings.Contains(v.Because, "room to spare") {
+		t.Errorf("%+v", v)
+	}
+}
+
+func TestSharedWorkIsNotStuckOnOneCore(t *testing.T) {
+	v := Explain(with(func(s *sample.Snapshot) {
+		s.CPU, s.Programs[0].CPU, s.Programs[0].Peak, s.Programs[0].Full = 0.5, 4, 1, 4
+	}), "Windows")[0]
+	if v.Cause != NoReason {
+		t.Errorf("%+v", v)
 	}
 }

@@ -122,6 +122,7 @@ func small(s sample.Snapshot) sample.Snapshot {
 	s.Time = s.Time.Round(time.Millisecond)
 	s.Late, s.Worst = s.Late.Round(10*time.Microsecond), s.Worst.Round(10*time.Microsecond)
 	s.GPU = short(s.GPU)
+	s.Hung = s.Hung[:min(len(s.Hung), 5)]
 	s.CPU, s.Speed, s.Commit, s.DiskBusy, s.PageIns = short(s.CPU), short(s.Speed), short(s.Commit), short(s.DiskBusy), math.Round(s.PageIns)
 	return s
 }
