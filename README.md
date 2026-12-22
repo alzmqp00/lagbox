@@ -1,66 +1,63 @@
 # lagbox
 
-Your computer is slow. This tells you why, in one sentence.
+lagbox explains why a computer is slow, in one sentence, even after the slowdown is over.
+
+<img src="docs/window.png" width="847" alt="The window of lagbox. At the top: Your computer was out of memory. Node.js needed 14 GB of the 16 GB in this computer. Below it an hour of processor, memory and disk use with the slow moments marked, and a list of them.">
+
+<sub>Windows. The day in this picture is an example; the numbers of each event come from the tests.</sub>
+
+- It runs on Windows, Linux and macOS as a single file and needs no administrator rights.
+- It uses no network and changes nothing on the computer.
+- It is available in English and Traditional Chinese ([中文說明](README.zh-TW.md)).
+
+## The window
+
+On Windows, start `lagbox.exe` with a double click. It checks the computer and begins to
+record. By the time a task manager is open, a slowdown is usually over and every number
+looks normal. lagbox marks the slow moments in the graph; a click on one shows its cause
+and the numbers behind it. When minimised, it keeps recording next to the clock.
+
+The window uses only the controls, fonts and icons of Windows. The colours of the graphs
+are those of the task manager.
+
+## The terminal
+
+The same answers are available on every system:
 
 <img src="docs/demo/lagbox.svg" width="800" alt="Somebody types lagbox. After three seconds it answers: Your computer is out of memory. Node.js holds most of it. Later, when everything is fine again, lagbox back 10m says what had happened.">
 
 <sub>Real output. A Node.js build filled a small server with 1 GB of memory, a virtual one: [docs/demo](docs/demo).</sub>
 
-It runs on Windows, Linux and macOS, is a single file, and needs no administrator rights.
-It answers in English or, where the computer does, in Traditional Chinese
-([中文說明](README.zh-TW.md)). Another language is one list of sentences in
-[internal/speak](internal/speak), and a test tells which ones are missing.
-
-## The black box
-
-The second half of the picture is the point of the name. By the time you open Task
-Manager, the lag is over and every number looks fine. So leave this running:
-
-    lagbox record
-
-It works like the black box in a plane: it keeps the last day and throws away the rest.
-Later you ask:
-
-    lagbox back 10m      what went wrong in the last ten minutes?
-    lagbox at 14:32      what went wrong around that time?
-
-Windows keeps a diary of its own, which hardly anybody reads. `lagbox events` picks out
-the few lines that matter: overheating, blue screens, disk errors, sudden stops.
-
-`lagbox startup` shows how to start the recording whenever you log in, and how to undo
-that.
-
-Not a friend of terminals? On Windows, double-click it. The window answers, stays open and
-remembers. After the next lag, press Enter in it.
+    lagbox               check the computer now
+    lagbox record        record, and keep the last 24 hours
+    lagbox back 10m      what happened in the last ten minutes
+    lagbox at 14:32      what happened around that time
+    lagbox events        overheating, blue screens and disk errors recorded by Windows
+    lagbox startup       how to start recording at login
 
 ## Why
 
 It began with a computer on which almost nothing worked any more. A program had filled
-the memory. Task Manager showed all of the numbers and none of the answer: finding the
-culprit took several commands and knowing what "commit charge" means. That should take
-one word.
+the memory. The task manager showed all of the numbers and none of the answer: finding
+the program took several commands and knowing what "commit charge" means.
 
 ## What it can tell apart
 
-- memory is full and pages go back and forth to the disk, also while some of it still
-  counts as free
-- the way between processor and memory is jammed: the processor looks half idle, and
-  everything is slow anyway
-- the disk cannot keep up, and whether it is too hot, too full or an old hard drive
-- one program takes the whole processor
-- many programs share it
-- the processor is full, but nothing has to wait for it
-- the graphics card is full (Windows)
-- a program has stopped responding although the computer is fine (Windows)
-- the processor was slowed down: by heat, a power limit, a setting or a weak charger
-- the computer is fine, but one program is stuck on a single core
-- nothing is overloaded
+- Memory is full and pages move back and forth to the disk, even while some of it still
+  counts as free.
+- Memory access is congested: the processor looks half idle, and everything is slow anyway.
+- The disk is overloaded, and whether it is too hot, too full or an old hard drive.
+- One program takes the whole processor, or many programs share it.
+- The processor is busy, but nothing has to wait for it.
+- The processor was slowed down: by heat, a power limit, a setting or a weak charger.
+- The graphics card is fully used (Windows).
+- A program has stopped responding although the computer is working normally (Windows).
+- One program is limited by a single core.
 
-That is the short list. [docs/causes.md](docs/causes.md) has all of them, how lagbox
-recognises each one, which ones were tested on purpose, and which ones it cannot see.
+[docs/causes.md](docs/causes.md) has the complete list: how lagbox recognises each cause,
+which ones were tested on purpose, and which ones it cannot see.
 
-If the numbers do not point anywhere, it says that. A wrong culprit is worse than
-none, and every answer shows the numbers behind it.
+If the numbers do not point anywhere, it says so. A wrong culprit is worse than none.
 
 ## Busy is not the same as slow
 
@@ -76,7 +73,7 @@ of work twice a second and looks at how long that takes compared with an idle co
 | Linux, 4 on 4 threads       |           1.5 times |
 | Linux, 8 on 4               |           2.1 times |
 
-It tells you the factor. Below 1.8 it says that you may hardly notice.
+It reports the factor. Below 1.8 it says that the difference is hardly noticeable.
 
 Memory works the same way. Nearly full is a warning. It is called the reason only when
 programs stand still because something has to come back from the disk first.
@@ -101,12 +98,12 @@ It says so instead of guessing.
   Go's own file code mentions it. It is never loaded, and a test checks that too.
 - **Change anything.** It closes nothing and deletes nothing except its own record.
   Disks are asked for their counters without the right to read or write them.
-  It does not even add itself to the startup programs; it prints the commands, and
-  you decide.
+  It does not add itself to the startup programs either; it prints the commands instead.
 - **Ask for administrator rights.**
 - **Remember private things.** The record holds program names and numbers. No
-  command lines, window titles or file names. It stays below 20 MB on your
-  computer, and `lagbox forget` removes it.
+  command lines, window titles or file names. It takes at most 20 MB on your
+  computer, and `lagbox forget` removes it. Next to it is a small file with your
+  settings, such as the language.
 
 It is written in Go with the standard library only, so there is no other code to trust.
 
@@ -119,7 +116,7 @@ another one fills the disk; two things going wrong at once.
 
 | | |
 |---|---|
-| Windows, a desktop computer in daily use, with a jam on the way to memory | 8 of 8 |
+| Windows, a desktop computer in daily use, with congested memory | 8 of 8 |
 | Linux, 2 processors and a disk as slow as an old hard drive | 10 of 10 |
 | Linux, 4 processors and a cheap SSD | 10 of 10 |
 | Linux, no swap space | 10 of 10 |
@@ -134,8 +131,8 @@ The first versions got 4 of 8 and 3 of 6, and every wrong answer became a test. 
 these are clear cases, though, made on purpose. Heat, weak batteries and
 real games are still to come.
 
-Recording costs about 0.6 % of one core and 33 MB of memory. In Task Manager it can look
-like more, because Windows estimates the time of programs that wake up only briefly.
+Recording costs about 0.6 % of one core and 33 MB of memory, or 45 MB with the window. In
+Task Manager it can look like more, because Windows estimates the time of programs that wake up only briefly.
 
 ## Status
 

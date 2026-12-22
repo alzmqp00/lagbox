@@ -664,7 +664,9 @@ func (a *app) head(dc uintptr, width int, draw bool) (bottom int) {
 		also := fmt.Sprintf(a.tr("Also: %s"), a.text.Sentence(a.current[1].Headline))
 		y += a.write(dc, a.fontBody, words, also, area(), flags) + a.px(5)
 	}
-	return max(y, a.px(14+32+14)) + a.px(5)
+	// Most answers need two lines below the headline. Keeping that room for shorter ones
+	// stops everything below from jumping.
+	return max(y+a.px(5), a.px(142))
 }
 
 // The colours of the three lines are those of the task manager, so nobody has to learn
