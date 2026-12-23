@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -117,6 +118,7 @@ func TestSeesProgramsThatLiveOnlyBriefly(t *testing.T) {
 		t.Skip("too few cores for a clear answer")
 	}
 	stop := make(chan struct{})
+	var used atomic.Int64 // what the programs that have ended really used
 	var workers sync.WaitGroup
 	defer workers.Wait()
 	defer close(stop)
@@ -135,6 +137,7 @@ func TestSeesProgramsThatLiveOnlyBriefly(t *testing.T) {
 				if c.Run() != nil {
 					return
 				}
+				used.Add(int64(c.ProcessState.UserTime() + c.ProcessState.SystemTime()))
 			}
 		}()
 	}
@@ -144,6 +147,7 @@ func TestSeesProgramsThatLiveOnlyBriefly(t *testing.T) {
 	}
 	defer r.Close()
 	name, sum, n := display(filepath.Base(os.Args[0])), 0.0, 0
+	began, before := time.Now(), used.Load()
 	for range 3 {
 		time.Sleep(2 * time.Second)
 		s, err := r.Read()
@@ -157,13 +161,17 @@ func TestSeesProgramsThatLiveOnlyBriefly(t *testing.T) {
 			}
 		}
 	}
-	// Starting a program takes time too, so it is less than two cores. macOS does not say what
-	// its own programs have used, and some of that is taken for theirs.
-	most := 2.6
-	if System == "macOS" {
-		most = 3.4
+	// Other tests may run at the same time, so the programs do not always get two cores. What counts
+	// is how much they really got.
+	truth := time.Duration(used.Load()-before).Seconds() / time.Since(began).Seconds()
+	if truth < 0.5 {
+		t.Skipf("this computer is too busy: %d programs at a time got only %.2f cores", atOnce, truth)
 	}
-	if mean := sum / float64(n); mean < 0.8 || mean > most {
-		t.Errorf("programs that keep nearly %d cores busy were measured as %.2f", atOnce, mean)
+	most := 1.4 * truth
+	if System == "macOS" { // it does not say what its own programs have used, and some of that is taken for theirs
+		most += 0.8
+	}
+	if mean := sum / float64(n); mean < 0.4*truth || mean > most {
+		t.Errorf("programs that used %.2f cores were measured as %.2f", truth, mean)
 	}
 }
