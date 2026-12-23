@@ -1,11 +1,11 @@
-# lagbox
+# lagbox: find out why your computer is slow
 
 **English** · [繁體中文](README.zh-TW.md)
 
 Your computer freezes for a minute. You open Task Manager, and everything looks normal again.
 
-lagbox runs in the background and remembers what happened. Open it after a slowdown to see which
-program caused it and what you can do about it.
+lagbox runs in the background and records what happens. When your PC has been slow, lagged or frozen,
+open it to see which program was the cause and what you can do about it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/window-dark.png">
@@ -64,15 +64,24 @@ The record goes back 24 hours. To run lagbox every day, choose "Start at login" 
 
 ## What it can find
 
-- **Memory** is full, and which program uses most of it.
-- **The processor** is busy. lagbox also finds the cause when hundreds of small programs run for less
-  than a second each.
-- **The disk** cannot keep up, is nearly full, or is about to fail.
-- **Windows antivirus** is checking files while you copy or build something.
-- **Heat or a power limit** is slowing the processor down.
-- **A window** has stopped responding.
-- **The graphics card** or its memory is full.
-- **Network ports** have run out, so new connections fail.
+- **High memory usage**, and which program uses most of it.
+- **High CPU usage**, also when hundreds of small programs run for less than a second each.
+- **A disk at 100%** that cannot keep up, and a disk that is nearly full or about to fail.
+- **Windows antivirus** that is checking files while you copy or build something.
+- **Overheating or a power limit** that slows the processor down.
+- **A program that is not responding.**
+- **A graphics card** that is fully used, or whose memory is full.
+- **Network ports** that have run out, so new connections fail.
+
+lagbox also explains the names that puzzle people in Task Manager:
+
+| In Task Manager | What it is |
+|---|---|
+| Antimalware Service Executable, `MsMpEng.exe` | Windows antivirus |
+| `vmmem`, `vmmemWSL` | WSL, which Docker uses too |
+| `TiWorker.exe` | Windows Update |
+| `SearchIndexer.exe` | Windows Search |
+| `CompatTelRunner.exe` | Windows telemetry |
 
 This is what it said while a folder with thousands of small files was being copied:
 
