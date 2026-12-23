@@ -209,7 +209,7 @@ func traffic(m sample.Snapshot, _ string) *Verdict {
 	v := &Verdict{
 		Cause:    Traffic,
 		Mild:     factor < 2.75,
-		Headline: "Memory access is congested.",
+		Headline: "Memory cannot keep up with your programs.",
 		Because:  fmt.Sprintf("Fetching data from memory takes about %s as long %s. Programs that move large amounts of data compete for access to memory and for the processor cache.", times(factor), compared),
 		Advice:   "Pause one of the programs that are processing large amounts of data.",
 		Weight:   weighTraffic,

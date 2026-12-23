@@ -50,7 +50,7 @@ func inPast(v Verdict) Verdict {
 		" is too hot and slows itself down", " was too hot and slowed itself down",
 		"Your processor has reached", "Your processor had reached",
 		"Your virtual memory is", "Your virtual memory was",
-		"Memory access is congested", "Memory access was congested",
+		"Memory cannot keep up", "Memory could not keep up",
 		"A device keeps", "A device kept",
 		"virtual machine runs on is busy", "virtual machine runs on was busy",
 		"Your disk is full", "Your disk was full",
