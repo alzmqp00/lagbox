@@ -8,7 +8,7 @@ import (
 
 // Version is what the file properties show. It is not the version that
 // `lagbox -version` prints: that one is set when a release is built.
-var Version = [4]uint16{0, 1, 0, 0}
+var Version = [4]uint16{0, 1, 1, 0}
 
 // The numbers Windows gives to kinds of resources.
 const (
