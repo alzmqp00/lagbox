@@ -25,8 +25,7 @@ var french = Language{
   -lang en            utiliser une autre langue cette fois seulement
   -version            afficher la version
 
-L'historique ne contient que des noms de programmes et des nombres. Il reste sur cet
-ordinateur, occupe au maximum 20 Mo et se trouve ici :
+L'historique occupe au maximum 20 Mo et se trouve ici :
   %s
 `,
 	again: "Si cela se reproduit, ",
@@ -374,8 +373,8 @@ ordinateur, occupe au maximum 20 Mo et se trouve ici :
 		`Once is not a concern\. If it keeps happening, check what is busy each time\.`, `Une seule fois n'a rien d'inquiétant. Si cela se répète, vérifiez à chaque fois ce qui est en activité.`,
 		`Close windows that play video or show 3D content\.`, `Fermez les fenêtres qui lisent une vidéo ou affichent du contenu 3D.`,
 		`If (.+) is a game that stutters, lower the resolution or the detail settings\. If it is not a game, close the window that causes this\.`, `Si *1 est un jeu qui saccade, baissez la résolution ou le niveau de détail. Si ce n'est pas un jeu, fermez la fenêtre en cause.`,
-		`If it still feels slow, the cause may be the network, the graphics card or the program itself\. These cannot be checked here\.`, `Si une lenteur persiste, la cause est peut-être le réseau, la carte graphique ou le programme lui-même. Ces éléments ne peuvent pas être vérifiés ici.`,
-		`If it still feels slow, the cause may be the network or the program itself\. These cannot be checked here\.`, `Si une lenteur persiste, la cause est peut-être le réseau ou le programme lui-même. Ces éléments ne peuvent pas être vérifiés ici.`,
+		`If it still feels slow, the cause may be the network, the graphics card or the program itself\.`, `Si une lenteur persiste, la cause est peut-être le réseau, la carte graphique ou le programme lui-même.`,
+		`If it still feels slow, the cause may be the network or the program itself\.`, `Si une lenteur persiste, la cause est peut-être le réseau ou le programme lui-même.`,
 		`If it feels slow, the cause may be in those parts, or in the network\.`, `Si vous constatez une lenteur, la cause est peut-être à chercher dans ces éléments ou dans le réseau.`,
 		`Run lagbox while it is slow, to see whether this continues\.`, `Lancez lagbox pendant une lenteur pour voir si cela continue.`,
 		`Do not close it, because it is part of the system\. It usually finishes by itself; if it does not, restart the computer\.`, `Ne fermez pas ce programme, car il fait partie du système. Il se termine généralement de lui-même ; sinon, redémarrez l'ordinateur.`,
@@ -392,15 +391,15 @@ ordinateur, occupe au maximum 20 Mo et se trouve ici :
 		"%.0f seconds":                               "%.0f secondes",
 		"%.0f minutes":                               "%.0f minutes",
 		"%.1f hours":                                 "%.1f heures",
-		"This folder may belong to somebody else: %s":                                                                                         "Ce dossier appartient peut-être à quelqu'un d'autre : %s",
-		"\n  Nothing was overloaded for 20 seconds or longer between %s and %s.\n\n":                                                          "\n  Rien n'a été surchargé pendant 20 secondes ou plus entre %s et %s.\n\n",
-		"If something felt slow, the cause may have been the network or the program itself. These cannot be checked here.":                    "Si vous avez constaté une lenteur, la cause était peut-être le réseau ou le programme lui-même. Ces éléments ne peuvent pas être vérifiés ici.",
-		"If something felt slow, the cause may have been the network, the graphics card or the program itself. These cannot be checked here.": "Si vous avez constaté une lenteur, la cause était peut-être le réseau, la carte graphique ou le programme lui-même. Ces éléments ne peuvent pas être vérifiés ici.",
-		"\n  There is no record of that time.\n\n  Keep `lagbox record` running to capture the next slowdown.\n\n":                            "\n  Aucun enregistrement pour ce moment.\n\n  Laissez `lagbox record` s'exécuter pour capturer le prochain ralentissement.\n\n",
-		"Recording. After a slowdown, open another terminal and run: lagbox back 10m":                                                         "Enregistrement en cours. Après un ralentissement, ouvrez un autre terminal et exécutez : lagbox back 10m",
-		"This moment could not be recorded. Trying again:":                                                                                    "Impossible d'enregistrer cet instant. Nouvelle tentative :",
-		"\n  Windows has recorded no overheating, crashes or disk errors in the last three months.\n\n":                                       "\n  Windows n'a consigné aucune surchauffe, aucun plantage ni aucune erreur de disque ces trois derniers mois.\n\n",
-		"Recorded by Windows in the last three months":                                                                                        "Consigné par Windows ces trois derniers mois",
+		"This folder may belong to somebody else: %s":                                                              "Ce dossier appartient peut-être à quelqu'un d'autre : %s",
+		"\n  Nothing was overloaded for 20 seconds or longer between %s and %s.\n\n":                               "\n  Rien n'a été surchargé pendant 20 secondes ou plus entre %s et %s.\n\n",
+		"If something felt slow, the cause may have been the network or the program itself.":                       "Si vous avez constaté une lenteur, la cause était peut-être le réseau ou le programme lui-même.",
+		"If something felt slow, the cause may have been the network, the graphics card or the program itself.":    "Si vous avez constaté une lenteur, la cause était peut-être le réseau, la carte graphique ou le programme lui-même.",
+		"\n  There is no record of that time.\n\n  Keep `lagbox record` running to capture the next slowdown.\n\n": "\n  Aucun enregistrement pour ce moment.\n\n  Laissez `lagbox record` s'exécuter pour capturer le prochain ralentissement.\n\n",
+		"Recording. After a slowdown, open another terminal and run: lagbox back 10m":                              "Enregistrement en cours. Après un ralentissement, ouvrez un autre terminal et exécutez : lagbox back 10m",
+		"This moment could not be recorded. Trying again:":                                                         "Impossible d'enregistrer cet instant. Nouvelle tentative :",
+		"\n  Windows has recorded no overheating, crashes or disk errors in the last three months.\n\n":            "\n  Windows n'a consigné aucune surchauffe, aucun plantage ni aucune erreur de disque ces trois derniers mois.\n\n",
+		"Recorded by Windows in the last three months":                                                             "Consigné par Windows ces trois derniers mois",
 		"%d times since %s": "%d fois depuis le %s",
 		"Some of these events can lead to data loss. Back up important files.": "Certains de ces événements peuvent entraîner une perte de données. Sauvegardez vos fichiers importants.",
 		"%s, recorded by Windows: %s":                                          "%s, consigné par Windows : %s",
@@ -409,12 +408,12 @@ ordinateur, occupe au maximum 20 Mo et se trouve ici :
 		"The record is deleted.":                                               "L'historique a été supprimé.",
 		"a terminal":                                                           "un terminal",
 		"PowerShell":                                                           "PowerShell",
-		"\n  lagbox does not change your computer by itself.\n  Run this in %s to start recording whenever you log in:\n\n%s\n\n  To undo it:\n\n%s\n\n  Do not move the program afterwards. It is stored here:\n  %s\n\n": "\n  lagbox ne modifie pas votre ordinateur de lui-même.\n  Exécutez ceci dans %s pour enregistrer à chaque ouverture de session :\n\n%s\n\n  Pour annuler :\n\n%s\n\n  Ne déplacez plus le programme ensuite. Il se trouve ici :\n  %s\n\n",
+		"\n  Run this in %s to start recording whenever you log in:\n\n%s\n\n  To undo it:\n\n%s\n\n  Do not move the program afterwards. It is stored here:\n  %s\n\n": "\n  Exécutez ceci dans %s pour enregistrer à chaque ouverture de session :\n\n%s\n\n  Pour annuler :\n\n%s\n\n  Ne déplacez plus le programme ensuite. Il se trouve ici :\n  %s\n\n",
 
 		// the window
 		"&File": "&Fichier", "&Check now": "&Vérifier", "Copy &report": "Copier le &rapport", "&Delete the record...": "&Supprimer l'historique...", "E&xit": "&Quitter",
 		"Start at &login...": "&Lancer à l'ouverture de session...", "&Notify me after a severe slowdown": "&Me prévenir après un ralentissement grave",
-		"lagbox does not change your computer by itself. To let Windows start it when you log in:\n\n1. Press Windows+R, type shell:startup and press Enter. A folder opens.\n2. Hold the Alt key and drag %[1]s into that folder. This creates a shortcut.\n\nFrom the next login on, lagbox records next to the clock. To undo it, delete the shortcut.\n\n%[1]s is here and should stay here:\n%[2]s": "lagbox ne modifie pas votre ordinateur de lui-même. Pour que Windows le lance à l'ouverture de session :\n\n1. Appuyez sur Windows+R, saisissez shell:startup et appuyez sur Entrée. Un dossier s'ouvre.\n2. Maintenez la touche Alt enfoncée et faites glisser %[1]s dans ce dossier. Un raccourci est créé.\n\nDès la prochaine ouverture de session, lagbox enregistre dans la zone de notification. Pour annuler, supprimez le raccourci.\n\n%[1]s se trouve ici et doit y rester :\n%[2]s",
+		"To let Windows start it when you log in:\n\n1. Press Windows+R, type shell:startup and press Enter. A folder opens.\n2. Hold the Alt key and drag %[1]s into that folder. This creates a shortcut.\n\nFrom the next login on, lagbox records next to the clock. To undo it, delete the shortcut.\n\n%[1]s is here and should stay here:\n%[2]s": "Pour que Windows le lance à l'ouverture de session :\n\n1. Appuyez sur Windows+R, saisissez shell:startup et appuyez sur Entrée. Un dossier s'ouvre.\n2. Maintenez la touche Alt enfoncée et faites glisser %[1]s dans ce dossier. Un raccourci est créé.\n\nDès la prochaine ouverture de session, lagbox enregistre dans la zone de notification. Pour annuler, supprimez le raccourci.\n\n%[1]s se trouve ici et doit y rester :\n%[2]s",
 		"&View": "&Affichage", "Minimise to the notification &area": "Réduire dans la &zone de notification",
 		"&Language": "Langue (&Language)", "&System language": "Langue du &système",
 		"&Help": "Ai&de", "&About lagbox": "À &propos de lagbox", "&Open lagbox": "&Ouvrir lagbox",
@@ -438,8 +437,8 @@ ordinateur, occupe au maximum 20 Mo et se trouve ici :
 		"Item": "Élément", "Value": "Valeur", "Normal range": "Plage normale",
 		"Last occurred": "Dernière fois", "Count": "Nombre", "Description": "Description",
 
-		"Recording every 5 seconds. All data stays on this computer.":   "Enregistrement toutes les 5 secondes. Les données restent sur cet ordinateur.",
-		"Another lagbox is recording. All data stays on this computer.": "Un autre lagbox enregistre. Les données restent sur cet ordinateur.",
+		"Recording every 5 seconds.":               "Enregistrement toutes les 5 secondes.",
+		"Another lagbox is recording.":             "Un autre lagbox enregistre.",
 		"Not recorded: %s":                         "Non enregistré : %s",
 		"%q is unknown; see lagbox help":           "%q est inconnu ; voir lagbox help",
 		"%q is not a time; try 14:32":              "%q n'est pas une heure ; essayez 14:32",
@@ -451,9 +450,9 @@ ordinateur, occupe au maximum 20 Mo et se trouve ici :
 		"Not recording":               "Enregistrement arrêté",
 		"Record since %s":             "Historique depuis le %s",
 		"The report has been copied.": "Le rapport a été copié.",
-		"Delete everything that has been recorded so far? This cannot be undone.": "Supprimer tout ce qui a été enregistré jusqu'ici ? Cette action est irréversible.",
-		"The record is in use by another lagbox. Close that one first.":           "Un autre lagbox utilise l'historique. Fermez-le d'abord.",
-		"lagbox %s\n\nExplains why a computer is slow, also after the fact.\n\nIt does not use the network, changes nothing on the computer and needs no administrator rights. The record holds program names and numbers only.\n\nLicence: MIT\ngithub.com/alzmqp00/lagbox": "lagbox %s\n\nExplique pourquoi un ordinateur est lent, même après coup.\n\nIl n'utilise pas le réseau, ne modifie rien sur l'ordinateur et ne demande aucun droit d'administrateur. L'historique ne contient que des noms de programmes et des nombres.\n\nLicence : MIT\ngithub.com/alzmqp00/lagbox",
+		"Delete everything that has been recorded so far? This cannot be undone.":                                        "Supprimer tout ce qui a été enregistré jusqu'ici ? Cette action est irréversible.",
+		"The record is in use by another lagbox. Close that one first.":                                                  "Un autre lagbox utilise l'historique. Fermez-le d'abord.",
+		"lagbox %s\n\nExplains why a computer is slow, also after the fact.\n\nLicence: MIT\ngithub.com/alzmqp00/lagbox": "lagbox %s\n\nExplique pourquoi un ordinateur est lent, même après coup.\n\nLicence : MIT\ngithub.com/alzmqp00/lagbox",
 
 		"Processor load": "Utilisation du processeur", "Processor speed (relative to nominal)": "Vitesse (par rapport à la vitesse de base)", "Guaranteed processor performance": "Performances garanties du processeur", "Processor power": "Puissance du processeur",
 		"Long-term power limit": "Limite de puissance à long terme", "Processor temperature": "Température du processeur", "Scheduling delay": "Délai de planification", "Interrupts and drivers (busiest core)": "Interruptions et pilotes (cœur le plus chargé)",

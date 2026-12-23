@@ -23,8 +23,7 @@ var korean = Language{
   -lang en            이번에만 다른 언어를 사용합니다
   -version            버전을 표시합니다
 
-기록에는 프로그램 이름과 숫자만 들어 있습니다. 기록은 이 컴퓨터에만 보관되고
-최대 20 MB를 차지하며, 다음 위치에 저장됩니다:
+기록은 최대 20 MB를 차지하며, 다음 위치에 저장됩니다:
   %s
 `,
 	again: "다시 발생하면 ",
@@ -347,8 +346,8 @@ var korean = Language{
 		`Once is not a concern\. If it keeps happening, check what is busy each time\.`, `한 번이라면 걱정하지 않아도 됩니다. 계속 반복되면 그때마다 무엇이 작업 중인지 확인하세요.`,
 		`Close windows that play video or show 3D content\.`, `동영상을 재생하거나 3D 콘텐츠를 표시하는 창을 닫으세요.`,
 		`If (.+) is a game that stutters, lower the resolution or the detail settings\. If it is not a game, close the window that causes this\.`, `$1 프로그램이 게임이고 화면이 끊긴다면 해상도나 그래픽 품질 설정을 낮추세요. 게임이 아니라면 원인이 되는 창을 닫으세요.`,
-		`If it still feels slow, the cause may be the network, the graphics card or the program itself\. These cannot be checked here\.`, `그래도 느리게 느껴지면 네트워크, 그래픽 카드 또는 프로그램 자체가 원인일 수 있습니다. 이 항목들은 여기에서 확인할 수 없습니다.`,
-		`If it still feels slow, the cause may be the network or the program itself\. These cannot be checked here\.`, `그래도 느리게 느껴지면 네트워크나 프로그램 자체가 원인일 수 있습니다. 이 항목들은 여기에서 확인할 수 없습니다.`,
+		`If it still feels slow, the cause may be the network, the graphics card or the program itself\.`, `그래도 느리게 느껴지면 네트워크, 그래픽 카드 또는 프로그램 자체가 원인일 수 있습니다.`,
+		`If it still feels slow, the cause may be the network or the program itself\.`, `그래도 느리게 느껴지면 네트워크나 프로그램 자체가 원인일 수 있습니다.`,
 		`If it feels slow, the cause may be in those parts, or in the network\.`, `느리게 느껴지면 측정하지 못한 부분이나 네트워크가 원인일 수 있습니다.`,
 		`Run lagbox while it is slow, to see whether this continues\.`, `느릴 때 lagbox를 실행해 이 상태가 계속되는지 확인하세요.`,
 		`Do not close it, because it is part of the system\. It usually finishes by itself; if it does not, restart the computer\.`, `시스템의 일부이므로 닫지 마세요. 보통은 저절로 끝납니다. 끝나지 않으면 컴퓨터를 다시 시작하세요.`,
@@ -365,15 +364,15 @@ var korean = Language{
 		"%.0f seconds":                               "%.0f초",
 		"%.0f minutes":                               "%.0f분",
 		"%.1f hours":                                 "%.1f시간",
-		"This folder may belong to somebody else: %s":                                                                                         "이 폴더는 다른 사용자의 것일 수 있습니다: %s",
-		"\n  Nothing was overloaded for 20 seconds or longer between %s and %s.\n\n":                                                          "\n  %s부터 %s까지 20초 이상 과부하가 걸린 부분은 없었습니다.\n\n",
-		"If something felt slow, the cause may have been the network or the program itself. These cannot be checked here.":                    "느리게 느껴졌다면 네트워크나 프로그램 자체가 원인이었을 수 있습니다. 이 항목들은 여기에서 확인할 수 없습니다.",
-		"If something felt slow, the cause may have been the network, the graphics card or the program itself. These cannot be checked here.": "느리게 느껴졌다면 네트워크, 그래픽 카드 또는 프로그램 자체가 원인이었을 수 있습니다. 이 항목들은 여기에서 확인할 수 없습니다.",
-		"\n  There is no record of that time.\n\n  Keep `lagbox record` running to capture the next slowdown.\n\n":                            "\n  해당 시간의 기록이 없습니다.\n\n  `lagbox record`를 계속 실행해 두면 다음에 느려질 때의 상황을 기록할 수 있습니다.\n\n",
-		"Recording. After a slowdown, open another terminal and run: lagbox back 10m":                                                         "기록 중입니다. 컴퓨터가 느려지면 다른 터미널을 열고 다음을 실행하세요: lagbox back 10m",
-		"This moment could not be recorded. Trying again:":                                                                                    "이 시점의 데이터를 기록하지 못했습니다. 다시 시도합니다:",
-		"\n  Windows has recorded no overheating, crashes or disk errors in the last three months.\n\n":                                       "\n  지난 3개월 동안 Windows가 기록한 과열, 비정상 종료, 디스크 오류가 없습니다.\n\n",
-		"Recorded by Windows in the last three months":                                                                                        "지난 3개월 동안 Windows가 기록한 이벤트",
+		"This folder may belong to somebody else: %s":                                                              "이 폴더는 다른 사용자의 것일 수 있습니다: %s",
+		"\n  Nothing was overloaded for 20 seconds or longer between %s and %s.\n\n":                               "\n  %s부터 %s까지 20초 이상 과부하가 걸린 부분은 없었습니다.\n\n",
+		"If something felt slow, the cause may have been the network or the program itself.":                       "느리게 느껴졌다면 네트워크나 프로그램 자체가 원인이었을 수 있습니다.",
+		"If something felt slow, the cause may have been the network, the graphics card or the program itself.":    "느리게 느껴졌다면 네트워크, 그래픽 카드 또는 프로그램 자체가 원인이었을 수 있습니다.",
+		"\n  There is no record of that time.\n\n  Keep `lagbox record` running to capture the next slowdown.\n\n": "\n  해당 시간의 기록이 없습니다.\n\n  `lagbox record`를 계속 실행해 두면 다음에 느려질 때의 상황을 기록할 수 있습니다.\n\n",
+		"Recording. After a slowdown, open another terminal and run: lagbox back 10m":                              "기록 중입니다. 컴퓨터가 느려지면 다른 터미널을 열고 다음을 실행하세요: lagbox back 10m",
+		"This moment could not be recorded. Trying again:":                                                         "이 시점의 데이터를 기록하지 못했습니다. 다시 시도합니다:",
+		"\n  Windows has recorded no overheating, crashes or disk errors in the last three months.\n\n":            "\n  지난 3개월 동안 Windows가 기록한 과열, 비정상 종료, 디스크 오류가 없습니다.\n\n",
+		"Recorded by Windows in the last three months":                                                             "지난 3개월 동안 Windows가 기록한 이벤트",
 		"%d times since %s": "%[2]s 이후 %[1]d회",
 		"Some of these events can lead to data loss. Back up important files.": "이 이벤트 중 일부는 데이터 손실로 이어질 수 있습니다. 중요한 파일을 백업하세요.",
 		"%s, recorded by Windows: %s":                                          "%s, Windows 기록: %s",
@@ -383,12 +382,12 @@ var korean = Language{
 		// The space belongs to it: the name of PowerShell comes with one as well.
 		"a terminal": " 터미널",
 		"PowerShell": " PowerShell",
-		"\n  lagbox does not change your computer by itself.\n  Run this in %s to start recording whenever you log in:\n\n%s\n\n  To undo it:\n\n%s\n\n  Do not move the program afterwards. It is stored here:\n  %s\n\n": "\n  lagbox는 컴퓨터 설정을 스스로 바꾸지 않습니다.\n  다음 명령을%s에서 실행하면 로그인할 때마다 기록이 시작됩니다:\n\n%s\n\n  되돌리려면:\n\n%s\n\n  실행한 뒤에는 프로그램을 옮기지 마세요. 현재 위치:\n  %s\n\n",
+		"\n  Run this in %s to start recording whenever you log in:\n\n%s\n\n  To undo it:\n\n%s\n\n  Do not move the program afterwards. It is stored here:\n  %s\n\n": "\n  다음 명령을%s에서 실행하면 로그인할 때마다 기록이 시작됩니다:\n\n%s\n\n  되돌리려면:\n\n%s\n\n  실행한 뒤에는 프로그램을 옮기지 마세요. 현재 위치:\n  %s\n\n",
 
 		// the window
 		"&File": "파일(&F)", "&Check now": "지금 검사(&C)", "Copy &report": "보고서 복사(&R)", "&Delete the record...": "기록 삭제(&D)...", "E&xit": "끝내기(&X)",
 		"Start at &login...": "로그인할 때 시작(&L)...", "&Notify me after a severe slowdown": "심각한 문제 후 알림(&N)",
-		"lagbox does not change your computer by itself. To let Windows start it when you log in:\n\n1. Press Windows+R, type shell:startup and press Enter. A folder opens.\n2. Hold the Alt key and drag %[1]s into that folder. This creates a shortcut.\n\nFrom the next login on, lagbox records next to the clock. To undo it, delete the shortcut.\n\n%[1]s is here and should stay here:\n%[2]s": "lagbox는 컴퓨터 설정을 스스로 바꾸지 않습니다. Windows에 로그인할 때 시작하려면:\n\n1. Windows+R을 누르고 shell:startup을 입력한 다음 Enter를 누르세요. 폴더가 열립니다.\n2. Alt 키를 누른 채 %[1]s 파일을 그 폴더로 끌어다 놓으세요. 바로 가기가 만들어집니다.\n\n다음 로그인부터 lagbox가 알림 영역에서 기록합니다. 취소하려면 바로 가기를 삭제하세요.\n\n%[1]s 파일은 다음 위치에 있으며, 옮기지 마세요:\n%[2]s",
+		"To let Windows start it when you log in:\n\n1. Press Windows+R, type shell:startup and press Enter. A folder opens.\n2. Hold the Alt key and drag %[1]s into that folder. This creates a shortcut.\n\nFrom the next login on, lagbox records next to the clock. To undo it, delete the shortcut.\n\n%[1]s is here and should stay here:\n%[2]s": "Windows에 로그인할 때 시작하려면:\n\n1. Windows+R을 누르고 shell:startup을 입력한 다음 Enter를 누르세요. 폴더가 열립니다.\n2. Alt 키를 누른 채 %[1]s 파일을 그 폴더로 끌어다 놓으세요. 바로 가기가 만들어집니다.\n\n다음 로그인부터 lagbox가 알림 영역에서 기록합니다. 취소하려면 바로 가기를 삭제하세요.\n\n%[1]s 파일은 다음 위치에 있으며, 옮기지 마세요:\n%[2]s",
 		"&View": "보기(&V)", "Minimise to the notification &area": "알림 영역으로 최소화(&A)",
 		"&Language": "언어 (&Language)", "&System language": "시스템 언어(&S)",
 		"&Help": "도움말(&H)", "&About lagbox": "lagbox 정보(&A)", "&Open lagbox": "lagbox 열기(&O)",
@@ -412,8 +411,8 @@ var korean = Language{
 		"Item": "항목", "Value": "값", "Normal range": "정상 범위",
 		"Last occurred": "마지막 발생", "Count": "횟수", "Description": "설명",
 
-		"Recording every 5 seconds. All data stays on this computer.":   "5초마다 기록합니다. 모든 데이터는 이 컴퓨터에만 보관됩니다.",
-		"Another lagbox is recording. All data stays on this computer.": "다른 lagbox가 기록 중입니다. 모든 데이터는 이 컴퓨터에만 보관됩니다.",
+		"Recording every 5 seconds.":               "5초마다 기록합니다.",
+		"Another lagbox is recording.":             "다른 lagbox가 기록 중입니다.",
 		"Not recorded: %s":                         "기록 없음: %s",
 		"%q is unknown; see lagbox help":           "%q은(는) 알 수 없습니다. lagbox help를 참고하세요.",
 		"%q is not a time; try 14:32":              "%q은(는) 시각이 아닙니다. 예: 14:32",
@@ -425,9 +424,9 @@ var korean = Language{
 		"Not recording":               "기록하지 않음",
 		"Record since %s":             "기록 시작: %s",
 		"The report has been copied.": "보고서를 복사했습니다.",
-		"Delete everything that has been recorded so far? This cannot be undone.": "지금까지 기록한 내용을 모두 삭제할까요? 이 작업은 되돌릴 수 없습니다.",
-		"The record is in use by another lagbox. Close that one first.":           "다른 lagbox가 기록을 사용하고 있습니다. 먼저 해당 프로그램을 닫으세요.",
-		"lagbox %s\n\nExplains why a computer is slow, also after the fact.\n\nIt does not use the network, changes nothing on the computer and needs no administrator rights. The record holds program names and numbers only.\n\nLicence: MIT\ngithub.com/alzmqp00/lagbox": "lagbox %s\n\n컴퓨터가 느려진 원인을 설명합니다. 나중에 확인할 수도 있습니다.\n\n네트워크를 사용하지 않고, 컴퓨터의 어떤 설정도 바꾸지 않으며, 관리자 권한이 필요 없습니다. 기록에는 프로그램 이름과 숫자만 들어 있습니다.\n\n라이선스: MIT\ngithub.com/alzmqp00/lagbox",
+		"Delete everything that has been recorded so far? This cannot be undone.":                                        "지금까지 기록한 내용을 모두 삭제할까요? 이 작업은 되돌릴 수 없습니다.",
+		"The record is in use by another lagbox. Close that one first.":                                                  "다른 lagbox가 기록을 사용하고 있습니다. 먼저 해당 프로그램을 닫으세요.",
+		"lagbox %s\n\nExplains why a computer is slow, also after the fact.\n\nLicence: MIT\ngithub.com/alzmqp00/lagbox": "lagbox %s\n\n컴퓨터가 느려진 원인을 설명합니다. 나중에 확인할 수도 있습니다.\n\n라이선스: MIT\ngithub.com/alzmqp00/lagbox",
 
 		"Processor load": "프로세서 사용률", "Processor speed (relative to nominal)": "프로세서 속도(기본 속도 대비)", "Guaranteed processor performance": "보장된 프로세서 성능", "Processor power": "프로세서 소비 전력",
 		"Long-term power limit": "장시간 전력 제한", "Processor temperature": "프로세서 온도", "Scheduling delay": "스케줄링 지연", "Interrupts and drivers (busiest core)": "인터럽트 및 드라이버(가장 바쁜 코어)",

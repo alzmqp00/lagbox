@@ -9,7 +9,7 @@ PackageName: lagbox
 PackageUrl: https://github.com/alzmqp00/lagbox
 License: MIT
 LicenseUrl: https://github.com/alzmqp00/lagbox/blob/v@VERSION@/LICENSE
-ShortDescription: Says in one sentence why a computer is slow, even after the slowdown is over.
+ShortDescription: Shows what slowed your computer down, even after it is over.
 Description: >-
   lagbox checks what is slowing a computer down and records the last day, so that a
   slowdown can be explained after it is over. It uses no network, changes nothing on

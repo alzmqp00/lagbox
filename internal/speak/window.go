@@ -6,7 +6,7 @@ func init() {
 	for english, other := range map[string]string{
 		"&File": "檔案(&F)", "&Check now": "立即檢查(&C)", "Copy &report": "複製報告(&R)", "&Delete the record...": "刪除紀錄(&D)...", "E&xit": "結束(&X)",
 		"Start at &login...": "登入時啟動(&L)...", "&Notify me after a severe slowdown": "嚴重變慢後通知我(&N)",
-		"lagbox does not change your computer by itself. To let Windows start it when you log in:\n\n1. Press Windows+R, type shell:startup and press Enter. A folder opens.\n2. Hold the Alt key and drag %[1]s into that folder. This creates a shortcut.\n\nFrom the next login on, lagbox records next to the clock. To undo it, delete the shortcut.\n\n%[1]s is here and should stay here:\n%[2]s": "lagbox 不會自行變更您的電腦。若要在登入 Windows 時自動啟動：\n\n1. 按 Windows+R，輸入 shell:startup 後按 Enter，會開啟一個資料夾。\n2. 按住 Alt 鍵，將 %[1]s 拖曳到該資料夾，就會建立捷徑。\n\n從下次登入起，lagbox 會在通知區域自動記錄。如要取消，請刪除該捷徑。\n\n%[1]s 位於下列位置，之後請勿移動：\n%[2]s",
+		"To let Windows start it when you log in:\n\n1. Press Windows+R, type shell:startup and press Enter. A folder opens.\n2. Hold the Alt key and drag %[1]s into that folder. This creates a shortcut.\n\nFrom the next login on, lagbox records next to the clock. To undo it, delete the shortcut.\n\n%[1]s is here and should stay here:\n%[2]s": "若要在登入 Windows 時自動啟動：\n\n1. 按 Windows+R，輸入 shell:startup 後按 Enter，會開啟一個資料夾。\n2. 按住 Alt 鍵，將 %[1]s 拖曳到該資料夾，就會建立捷徑。\n\n從下次登入起，lagbox 會在通知區域自動記錄。如要取消，請刪除該捷徑。\n\n%[1]s 位於下列位置，之後請勿移動：\n%[2]s",
 		"&View": "檢視(&V)", "Minimise to the notification &area": "最小化至通知區域(&A)",
 		"&Language": "語言 (&Language)", "&System language": "系統語言(&S)",
 		"&Help": "說明(&H)", "&About lagbox": "關於 lagbox(&A)", "&Open lagbox": "開啟 lagbox(&O)",
@@ -30,8 +30,8 @@ func init() {
 		"Item": "項目", "Value": "數值", "Normal range": "正常範圍",
 		"Last occurred": "最近發生時間", "Count": "次數", "Description": "說明",
 
-		"Recording every 5 seconds. All data stays on this computer.":   "每 5 秒記錄一次，所有資料只保存在這台電腦。",
-		"Another lagbox is recording. All data stays on this computer.": "另一個 lagbox 正在記錄，所有資料只保存在這台電腦。",
+		"Recording every 5 seconds.":               "每 5 秒記錄一次。",
+		"Another lagbox is recording.":             "另一個 lagbox 正在記錄。",
 		"Not recorded: %s":                         "沒有紀錄的時段：%s",
 		"%q is unknown; see lagbox help":           "無法辨識 %q，請參閱 lagbox help",
 		"%q is not a time; try 14:32":              "%q 不是時間，請輸入如 14:32",
@@ -43,9 +43,9 @@ func init() {
 		"Not recording":               "未記錄",
 		"Record since %s":             "紀錄始於 %s",
 		"The report has been copied.": "已複製報告。",
-		"Delete everything that has been recorded so far? This cannot be undone.": "要刪除目前為止的所有紀錄嗎？此動作無法復原。",
-		"The record is in use by another lagbox. Close that one first.":           "另一個 lagbox 正在使用紀錄，請先將它關閉。",
-		"lagbox %s\n\nExplains why a computer is slow, also after the fact.\n\nIt does not use the network, changes nothing on the computer and needs no administrator rights. The record holds program names and numbers only.\n\nLicence: MIT\ngithub.com/alzmqp00/lagbox": "lagbox %s\n\n說明電腦變慢的原因，事後也能查詢。\n\n不使用網路、不變更電腦上的任何設定，也不需要系統管理員權限。紀錄只包含程式名稱與數值。\n\n授權條款：MIT\ngithub.com/alzmqp00/lagbox",
+		"Delete everything that has been recorded so far? This cannot be undone.":                                        "要刪除目前為止的所有紀錄嗎？此動作無法復原。",
+		"The record is in use by another lagbox. Close that one first.":                                                  "另一個 lagbox 正在使用紀錄，請先將它關閉。",
+		"lagbox %s\n\nExplains why a computer is slow, also after the fact.\n\nLicence: MIT\ngithub.com/alzmqp00/lagbox": "lagbox %s\n\n說明電腦變慢的原因，事後也能查詢。\n\n授權條款：MIT\ngithub.com/alzmqp00/lagbox",
 
 		"Processor load": "處理器使用率", "Processor speed (relative to nominal)": "處理器速度（相對於基本速度）", "Guaranteed processor performance": "處理器保證效能", "Processor power": "處理器功耗",
 		"Long-term power limit": "長時間功耗上限", "Processor temperature": "處理器溫度", "Scheduling delay": "排程延遲", "Interrupts and drivers (busiest core)": "中斷與驅動程式（最忙的核心）",

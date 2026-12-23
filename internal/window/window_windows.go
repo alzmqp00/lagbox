@@ -355,7 +355,7 @@ func (a *app) command(id int) {
 	case cmdSystemLanguage:
 		a.setLanguage("")
 	case cmdAbout:
-		a.say(fmt.Sprintf(a.tr("lagbox %s\n\nExplains why a computer is slow, also after the fact.\n\nIt does not use the network, changes nothing on the computer and needs no administrator rights. The record holds program names and numbers only.\n\nLicence: MIT\ngithub.com/alzmqp00/lagbox"), a.version), 0x40)
+		a.say(fmt.Sprintf(a.tr("lagbox %s\n\nExplains why a computer is slow, also after the fact.\n\nLicence: MIT\ngithub.com/alzmqp00/lagbox"), a.version), 0x40)
 	case cmdOpen:
 		a.show()
 	case cmdBack:

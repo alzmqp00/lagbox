@@ -82,5 +82,5 @@ func (a *app) explainLogin() {
 	if err != nil {
 		path = "lagbox.exe"
 	}
-	a.say(fmt.Sprintf(a.tr("lagbox does not change your computer by itself. To let Windows start it when you log in:\n\n1. Press Windows+R, type shell:startup and press Enter. A folder opens.\n2. Hold the Alt key and drag %[1]s into that folder. This creates a shortcut.\n\nFrom the next login on, lagbox records next to the clock. To undo it, delete the shortcut.\n\n%[1]s is here and should stay here:\n%[2]s"), filepath.Base(path), path), 0x40)
+	a.say(fmt.Sprintf(a.tr("To let Windows start it when you log in:\n\n1. Press Windows+R, type shell:startup and press Enter. A folder opens.\n2. Hold the Alt key and drag %[1]s into that folder. This creates a shortcut.\n\nFrom the next login on, lagbox records next to the clock. To undo it, delete the shortcut.\n\n%[1]s is here and should stay here:\n%[2]s"), filepath.Base(path), path), 0x40)
 }

@@ -1,4 +1,4 @@
-// Command lagbox says in one sentence why the computer is slow.
+// Command lagbox says why the computer is slow.
 package main
 
 import (
@@ -368,9 +368,9 @@ func past(w io.Writer, folder string, from, to time.Time, asJSON bool) error {
 			from, to = seen[0].Time.Local().Format("15:04:05"), seen[len(seen)-1].Time.Local().Format("15:04:05")
 		}
 		fmt.Fprintf(w, language.Words("\n  Nothing was overloaded for 20 seconds or longer between %s and %s.\n\n"), from, to)
-		hidden := "If something felt slow, the cause may have been the network, the graphics card or the program itself. These cannot be checked here."
+		hidden := "If something felt slow, the cause may have been the network, the graphics card or the program itself."
 		if seen[len(seen)-1].GPU > 0 {
-			hidden = "If something felt slow, the cause may have been the network or the program itself. These cannot be checked here."
+			hidden = "If something felt slow, the cause may have been the network or the program itself."
 		}
 		paragraph(w, language.Words(hidden))
 	}

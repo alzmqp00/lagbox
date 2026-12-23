@@ -1,6 +1,6 @@
 {
   "version": "@VERSION@",
-  "description": "Says in one sentence why a computer is slow, even after the slowdown is over.",
+  "description": "Shows what slowed your computer down, even after it is over.",
   "homepage": "https://github.com/alzmqp00/lagbox",
   "license": "MIT",
   "architecture": {

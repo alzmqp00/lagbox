@@ -21,7 +21,7 @@ var chinese = Language{
   -lang en            只有這次使用其他語言
   -version            顯示版本
 
-紀錄只包含程式名稱與數值，只保存在這台電腦，最多 20 MB，位於：
+紀錄最多 20 MB，位於：
   %s
 `,
 	again: "若再次發生，",
@@ -299,8 +299,8 @@ var chinese = Language{
 		`Once is not a concern\. If it keeps happening, check what is busy each time\.`, `偶爾發生一次不需擔心。若持續發生，請查看每次是哪些程式正在忙碌。`,
 		`Close windows that play video or show 3D content\.`, `請關閉正在播放影片或顯示 3D 內容的視窗。`,
 		`If (.+) is a game that stutters, lower the resolution or the detail settings\. If it is not a game, close the window that causes this\.`, `若 $1 是遊戲且畫面不順，請調低解析度或畫質。若不是遊戲，請關閉造成此情況的視窗。`,
-		`If it still feels slow, the cause may be the network, the graphics card or the program itself\. These cannot be checked here\.`, `若仍覺得緩慢，原因可能是網路、顯示卡或程式本身，這些項目目前無法檢查。`,
-		`If it still feels slow, the cause may be the network or the program itself\. These cannot be checked here\.`, `若仍覺得緩慢，原因可能是網路或程式本身，這些項目目前無法檢查。`,
+		`If it still feels slow, the cause may be the network, the graphics card or the program itself\.`, `若仍覺得緩慢，原因可能是網路、顯示卡或程式本身。`,
+		`If it still feels slow, the cause may be the network or the program itself\.`, `若仍覺得緩慢，原因可能是網路或程式本身。`,
 		`If it feels slow, the cause may be in those parts, or in the network\.`, `若覺得緩慢，原因可能出在上述無法測量的部分，或是網路。`,
 		`Run lagbox while it is slow, to see whether this continues\.`, `請在速度緩慢時再執行一次 lagbox，確認此情況是否持續。`,
 		`Do not close it, because it is part of the system\. It usually finishes by itself; if it does not, restart the computer\.`, `請勿關閉此程式，它是系統的一部分。通常會自行完成；若持續未完成，請重新啟動電腦。`,
@@ -323,15 +323,15 @@ var chinese = Language{
 		"%.0f seconds":                               "%.0f 秒",
 		"%.0f minutes":                               "%.0f 分鐘",
 		"%.1f hours":                                 "%.1f 小時",
-		"This folder may belong to somebody else: %s":                                                                                         "這個資料夾可能屬於其他使用者：%s",
-		"\n  Nothing was overloaded for 20 seconds or longer between %s and %s.\n\n":                                                          "\n  %s 到 %s 之間，沒有任何資源持續超出負荷 20 秒以上。\n\n",
-		"If something felt slow, the cause may have been the network or the program itself. These cannot be checked here.":                    "若當時覺得緩慢，原因可能是網路或程式本身，這些項目目前無法檢查。",
-		"If something felt slow, the cause may have been the network, the graphics card or the program itself. These cannot be checked here.": "若當時覺得緩慢，原因可能是網路、顯示卡或程式本身，這些項目目前無法檢查。",
-		"\n  There is no record of that time.\n\n  Keep `lagbox record` running to capture the next slowdown.\n\n":                            "\n  該時段沒有紀錄。\n\n  讓 `lagbox record` 持續執行，即可記錄下一次變慢的情況。\n\n",
-		"Recording. After a slowdown, open another terminal and run: lagbox back 10m":                                                         "正在記錄。電腦變慢後，請開啟另一個終端機視窗並執行：lagbox back 10m",
-		"This moment could not be recorded. Trying again:":                                                                                    "無法記錄這一次的資料，程式會繼續嘗試：",
-		"\n  Windows has recorded no overheating, crashes or disk errors in the last three months.\n\n":                                       "\n  過去三個月內，Windows 沒有記錄到任何過熱、當機或磁碟錯誤。\n\n",
-		"Recorded by Windows in the last three months":                                                                                        "Windows 在過去三個月記錄的事件",
+		"This folder may belong to somebody else: %s":                                                              "這個資料夾可能屬於其他使用者：%s",
+		"\n  Nothing was overloaded for 20 seconds or longer between %s and %s.\n\n":                               "\n  %s 到 %s 之間，沒有任何資源持續超出負荷 20 秒以上。\n\n",
+		"If something felt slow, the cause may have been the network or the program itself.":                       "若當時覺得緩慢，原因可能是網路或程式本身。",
+		"If something felt slow, the cause may have been the network, the graphics card or the program itself.":    "若當時覺得緩慢，原因可能是網路、顯示卡或程式本身。",
+		"\n  There is no record of that time.\n\n  Keep `lagbox record` running to capture the next slowdown.\n\n": "\n  該時段沒有紀錄。\n\n  讓 `lagbox record` 持續執行，即可記錄下一次變慢的情況。\n\n",
+		"Recording. After a slowdown, open another terminal and run: lagbox back 10m":                              "正在記錄。電腦變慢後，請開啟另一個終端機視窗並執行：lagbox back 10m",
+		"This moment could not be recorded. Trying again:":                                                         "無法記錄這一次的資料，程式會繼續嘗試：",
+		"\n  Windows has recorded no overheating, crashes or disk errors in the last three months.\n\n":            "\n  過去三個月內，Windows 沒有記錄到任何過熱、當機或磁碟錯誤。\n\n",
+		"Recorded by Windows in the last three months":                                                             "Windows 在過去三個月記錄的事件",
 		"%d times since %s": "自 %[2]s 起共 %[1]d 次",
 		"Some of these events can lead to data loss. Back up important files.": "其中部分狀況可能造成資料遺失，請備份重要資料。",
 		"%s, recorded by Windows: %s":                                          "%s，Windows 記錄：%s",
@@ -340,6 +340,6 @@ var chinese = Language{
 		"The record is deleted.":                                               "紀錄已刪除。",
 		"a terminal":                                                           "終端機",
 		"PowerShell":                                                           " PowerShell",
-		"\n  lagbox does not change your computer by itself.\n  Run this in %s to start recording whenever you log in:\n\n%s\n\n  To undo it:\n\n%s\n\n  Do not move the program afterwards. It is stored here:\n  %s\n\n": "\n  lagbox 不會自行變更您的電腦。\n  將下列內容貼到%s 並按 Enter，之後每次登入就會自動開始記錄：\n\n%s\n\n  如要復原：\n\n%s\n\n  完成後請勿移動程式。目前位置：\n  %s\n\n",
+		"\n  Run this in %s to start recording whenever you log in:\n\n%s\n\n  To undo it:\n\n%s\n\n  Do not move the program afterwards. It is stored here:\n  %s\n\n": "\n  將下列內容貼到%s 並按 Enter，之後每次登入就會自動開始記錄：\n\n%s\n\n  如要復原：\n\n%s\n\n  完成後請勿移動程式。目前位置：\n  %s\n\n",
 	},
 }

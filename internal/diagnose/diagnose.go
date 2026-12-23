@@ -490,11 +490,11 @@ func nothing(m sample.Snapshot) Verdict {
 		Cause:    NoReason,
 		Headline: "Nothing on this computer is overloaded.",
 		Because:  "Processor, memory and disk all have spare capacity.",
-		Advice:   "If it still feels slow, the cause may be the network, the graphics card or the program itself. These cannot be checked here.",
+		Advice:   "If it still feels slow, the cause may be the network, the graphics card or the program itself.",
 	}
 	if m.GPU >= 0 {
 		v.Because = "Processor, memory, disk and graphics card all have spare capacity."
-		v.Advice = "If it still feels slow, the cause may be the network or the program itself. These cannot be checked here."
+		v.Advice = "If it still feels slow, the cause may be the network or the program itself."
 	}
 	var hidden []string
 	if m.CPU < 0 {

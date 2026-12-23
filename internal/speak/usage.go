@@ -18,7 +18,6 @@ const usage = `lagbox explains why a computer is slow.
   -lang de            use another language this time only
   -version            print the version
 
-The record contains only program names and numbers. It stays on this computer, takes
-at most 20 MB, and is stored in:
+The record takes at most 20 MB and is stored in:
   %s
 `

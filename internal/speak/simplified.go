@@ -21,7 +21,7 @@ var simplified = Language{
   -lang en            仅本次使用其他语言
   -version            显示版本
 
-记录只包含程序名称和数值，只保存在这台电脑上，最多占用 20 MB，位置：
+记录最多占用 20 MB，位置：
   %s
 `,
 	again: "如果再次出现这种情况，",
@@ -302,8 +302,8 @@ var simplified = Language{
 		`Once is not a concern\. If it keeps happening, check what is busy each time\.`, `偶尔一次不必担心。如果反复出现，请查看每次是哪些程序正在忙碌。`,
 		`Close windows that play video or show 3D content\.`, `请关闭正在播放视频或显示 3D 内容的窗口。`,
 		`If (.+) is a game that stutters, lower the resolution or the detail settings\. If it is not a game, close the window that causes this\.`, `如果 $1 是游戏并且画面卡顿，请降低分辨率或画质设置。如果它不是游戏，请关闭造成这一情况的窗口。`,
-		`If it still feels slow, the cause may be the network, the graphics card or the program itself\. These cannot be checked here\.`, `如果仍然觉得慢，原因可能在网络、显卡或程序本身。这些项目在这里无法检查。`,
-		`If it still feels slow, the cause may be the network or the program itself\. These cannot be checked here\.`, `如果仍然觉得慢，原因可能在网络或程序本身。这些项目在这里无法检查。`,
+		`If it still feels slow, the cause may be the network, the graphics card or the program itself\.`, `如果仍然觉得慢，原因可能在网络、显卡或程序本身。`,
+		`If it still feels slow, the cause may be the network or the program itself\.`, `如果仍然觉得慢，原因可能在网络或程序本身。`,
 		`If it feels slow, the cause may be in those parts, or in the network\.`, `如果觉得慢，原因可能在这些无法测量的部分，或在网络。`,
 		`Run lagbox while it is slow, to see whether this continues\.`, `请在电脑变慢时运行 lagbox，查看这种情况是否持续。`,
 		`Do not close it, because it is part of the system\. It usually finishes by itself; if it does not, restart the computer\.`, `请不要关闭它，因为它是系统的一部分。它通常会自行完成；如果一直没有完成，请重启电脑。`,
@@ -326,15 +326,15 @@ var simplified = Language{
 		"%.0f seconds":                               "%.0f 秒",
 		"%.0f minutes":                               "%.0f 分钟",
 		"%.1f hours":                                 "%.1f 小时",
-		"This folder may belong to somebody else: %s":                                                                                         "这个文件夹可能属于其他用户：%s",
-		"\n  Nothing was overloaded for 20 seconds or longer between %s and %s.\n\n":                                                          "\n  %s 到 %s 之间，没有任何部件持续超负荷 20 秒以上。\n\n",
-		"If something felt slow, the cause may have been the network or the program itself. These cannot be checked here.":                    "如果当时觉得慢，原因可能在网络或程序本身。这些项目在这里无法检查。",
-		"If something felt slow, the cause may have been the network, the graphics card or the program itself. These cannot be checked here.": "如果当时觉得慢，原因可能在网络、显卡或程序本身。这些项目在这里无法检查。",
-		"\n  There is no record of that time.\n\n  Keep `lagbox record` running to capture the next slowdown.\n\n":                            "\n  该时间段没有记录。\n\n  让 `lagbox record` 保持运行，即可记录下一次变慢的情况。\n\n",
-		"Recording. After a slowdown, open another terminal and run: lagbox back 10m":                                                         "正在记录。电脑变慢后，请另开一个终端并运行：lagbox back 10m",
-		"This moment could not be recorded. Trying again:":                                                                                    "无法记录这一时刻的数据，正在重试：",
-		"\n  Windows has recorded no overheating, crashes or disk errors in the last three months.\n\n":                                       "\n  过去三个月内，Windows 没有记录到过热、崩溃或磁盘错误。\n\n",
-		"Recorded by Windows in the last three months":                                                                                        "过去三个月内 Windows 记录的事件",
+		"This folder may belong to somebody else: %s":                                                              "这个文件夹可能属于其他用户：%s",
+		"\n  Nothing was overloaded for 20 seconds or longer between %s and %s.\n\n":                               "\n  %s 到 %s 之间，没有任何部件持续超负荷 20 秒以上。\n\n",
+		"If something felt slow, the cause may have been the network or the program itself.":                       "如果当时觉得慢，原因可能在网络或程序本身。",
+		"If something felt slow, the cause may have been the network, the graphics card or the program itself.":    "如果当时觉得慢，原因可能在网络、显卡或程序本身。",
+		"\n  There is no record of that time.\n\n  Keep `lagbox record` running to capture the next slowdown.\n\n": "\n  该时间段没有记录。\n\n  让 `lagbox record` 保持运行，即可记录下一次变慢的情况。\n\n",
+		"Recording. After a slowdown, open another terminal and run: lagbox back 10m":                              "正在记录。电脑变慢后，请另开一个终端并运行：lagbox back 10m",
+		"This moment could not be recorded. Trying again:":                                                         "无法记录这一时刻的数据，正在重试：",
+		"\n  Windows has recorded no overheating, crashes or disk errors in the last three months.\n\n":            "\n  过去三个月内，Windows 没有记录到过热、崩溃或磁盘错误。\n\n",
+		"Recorded by Windows in the last three months":                                                             "过去三个月内 Windows 记录的事件",
 		"%d times since %s": "自 %[2]s 起共 %[1]d 次",
 		"Some of these events can lead to data loss. Back up important files.": "其中部分事件可能导致数据丢失，请备份重要文件。",
 		"%s, recorded by Windows: %s":                                          "%s，Windows 记录：%s",
@@ -343,12 +343,12 @@ var simplified = Language{
 		"The record is deleted.":                                               "记录已删除。",
 		"a terminal":                                                           "终端",
 		"PowerShell":                                                           " PowerShell",
-		"\n  lagbox does not change your computer by itself.\n  Run this in %s to start recording whenever you log in:\n\n%s\n\n  To undo it:\n\n%s\n\n  Do not move the program afterwards. It is stored here:\n  %s\n\n": "\n  lagbox 不会自行更改您的电脑。\n  请把下面的命令粘贴到%s 并按 Enter，之后每次登录都会自动开始记录：\n\n%s\n\n  如需撤销：\n\n%s\n\n  运行后请不要移动程序。它目前位于：\n  %s\n\n",
+		"\n  Run this in %s to start recording whenever you log in:\n\n%s\n\n  To undo it:\n\n%s\n\n  Do not move the program afterwards. It is stored here:\n  %s\n\n": "\n  请把下面的命令粘贴到%s 并按 Enter，之后每次登录都会自动开始记录：\n\n%s\n\n  如需撤销：\n\n%s\n\n  运行后请不要移动程序。它目前位于：\n  %s\n\n",
 
 		// the window
 		"&File": "文件(&F)", "&Check now": "立即检查(&C)", "Copy &report": "复制报告(&R)", "&Delete the record...": "删除记录(&D)...", "E&xit": "退出(&X)",
 		"Start at &login...": "登录时启动(&L)...", "&Notify me after a severe slowdown": "严重变慢后通知我(&N)",
-		"lagbox does not change your computer by itself. To let Windows start it when you log in:\n\n1. Press Windows+R, type shell:startup and press Enter. A folder opens.\n2. Hold the Alt key and drag %[1]s into that folder. This creates a shortcut.\n\nFrom the next login on, lagbox records next to the clock. To undo it, delete the shortcut.\n\n%[1]s is here and should stay here:\n%[2]s": "lagbox 不会自行更改您的电脑。如果要在登录 Windows 时自动启动：\n\n1. 按 Windows+R，输入 shell:startup 并按 Enter，会打开一个文件夹。\n2. 按住 Alt 键，把 %[1]s 拖到该文件夹，就会创建快捷方式。\n\n从下次登录起，lagbox 会在通知区域自动记录。如需取消，请删除该快捷方式。\n\n%[1]s 位于以下位置，之后请不要移动：\n%[2]s",
+		"To let Windows start it when you log in:\n\n1. Press Windows+R, type shell:startup and press Enter. A folder opens.\n2. Hold the Alt key and drag %[1]s into that folder. This creates a shortcut.\n\nFrom the next login on, lagbox records next to the clock. To undo it, delete the shortcut.\n\n%[1]s is here and should stay here:\n%[2]s": "如果要在登录 Windows 时自动启动：\n\n1. 按 Windows+R，输入 shell:startup 并按 Enter，会打开一个文件夹。\n2. 按住 Alt 键，把 %[1]s 拖到该文件夹，就会创建快捷方式。\n\n从下次登录起，lagbox 会在通知区域自动记录。如需取消，请删除该快捷方式。\n\n%[1]s 位于以下位置，之后请不要移动：\n%[2]s",
 		"&View": "查看(&V)", "Minimise to the notification &area": "最小化到通知区域(&A)",
 		"&Language": "语言 (&Language)", "&System language": "系统语言(&S)",
 		"&Help": "帮助(&H)", "&About lagbox": "关于 lagbox(&A)", "&Open lagbox": "打开 lagbox(&O)",
@@ -372,8 +372,8 @@ var simplified = Language{
 		"Item": "项目", "Value": "数值", "Normal range": "正常范围",
 		"Last occurred": "上次发生时间", "Count": "次数", "Description": "说明",
 
-		"Recording every 5 seconds. All data stays on this computer.":   "每 5 秒记录一次。所有数据只保存在这台电脑上。",
-		"Another lagbox is recording. All data stays on this computer.": "另一个 lagbox 正在记录。所有数据只保存在这台电脑上。",
+		"Recording every 5 seconds.":               "每 5 秒记录一次。",
+		"Another lagbox is recording.":             "另一个 lagbox 正在记录。",
 		"Not recorded: %s":                         "没有记录的时间段：%s",
 		"%q is unknown; see lagbox help":           "无法识别 %q，请参阅 lagbox help",
 		"%q is not a time; try 14:32":              "%q 不是时间，请输入如 14:32",
@@ -385,9 +385,9 @@ var simplified = Language{
 		"Not recording":               "未在记录",
 		"Record since %s":             "记录开始于 %s",
 		"The report has been copied.": "报告已复制。",
-		"Delete everything that has been recorded so far? This cannot be undone.": "要删除目前为止的所有记录吗？此操作无法撤消。",
-		"The record is in use by another lagbox. Close that one first.":           "另一个 lagbox 正在使用记录。请先关闭它。",
-		"lagbox %s\n\nExplains why a computer is slow, also after the fact.\n\nIt does not use the network, changes nothing on the computer and needs no administrator rights. The record holds program names and numbers only.\n\nLicence: MIT\ngithub.com/alzmqp00/lagbox": "lagbox %s\n\n说明电脑变慢的原因，事后也可以查询。\n\n不使用网络，不更改电脑上的任何内容，也不需要管理员权限。记录只包含程序名称和数值。\n\n许可证：MIT\ngithub.com/alzmqp00/lagbox",
+		"Delete everything that has been recorded so far? This cannot be undone.":                                        "要删除目前为止的所有记录吗？此操作无法撤消。",
+		"The record is in use by another lagbox. Close that one first.":                                                  "另一个 lagbox 正在使用记录。请先关闭它。",
+		"lagbox %s\n\nExplains why a computer is slow, also after the fact.\n\nLicence: MIT\ngithub.com/alzmqp00/lagbox": "lagbox %s\n\n说明电脑变慢的原因，事后也可以查询。\n\n许可证：MIT\ngithub.com/alzmqp00/lagbox",
 
 		"Processor load": "处理器使用率", "Processor speed (relative to nominal)": "处理器速度（相对于基准速度）", "Guaranteed processor performance": "处理器保证性能", "Processor power": "处理器功耗",
 		"Long-term power limit": "长时功耗上限", "Processor temperature": "处理器温度", "Scheduling delay": "调度延迟", "Interrupts and drivers (busiest core)": "中断和驱动程序（最忙的核心）",

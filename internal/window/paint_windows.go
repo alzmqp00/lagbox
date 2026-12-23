@@ -338,9 +338,9 @@ func (a *app) statusLine() {
 	left := a.tr("Not recording")
 	switch who {
 	case watch.Here:
-		left = a.tr("Recording every 5 seconds. All data stays on this computer.")
+		left = a.tr("Recording every 5 seconds.")
 	case watch.Elsewhere:
-		left = a.tr("Another lagbox is recording. All data stays on this computer.")
+		left = a.tr("Another lagbox is recording.")
 	}
 	if trouble != nil {
 		left += ": " + trouble.Error()

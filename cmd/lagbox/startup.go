@@ -62,7 +62,7 @@ rm ~/Library/LaunchAgents/lagbox.plist`
 	if system == "Windows" {
 		where = language.Words("PowerShell") // with the spaces that the language wants around it
 	}
-	return fmt.Sprintf(language.Words("\n  lagbox does not change your computer by itself.\n  Run this in %s to start recording whenever you log in:\n\n%s\n\n  To undo it:\n\n%s\n\n  Do not move the program afterwards. It is stored here:\n  %s\n\n"),
+	return fmt.Sprintf(language.Words("\n  Run this in %s to start recording whenever you log in:\n\n%s\n\n  To undo it:\n\n%s\n\n  Do not move the program afterwards. It is stored here:\n  %s\n\n"),
 		where, indent(do), indent(undo), path), nil
 }
 

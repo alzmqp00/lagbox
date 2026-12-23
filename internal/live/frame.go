@@ -355,7 +355,7 @@ func (l *live) footer(width int) string {
 	who, trouble := watch.Nobody, error(nil)
 	l.watcher.See(func(s *watch.State) { who, trouble = s.Who, s.Trouble })
 	note := l.text.Words(map[watch.Who]string{
-		watch.Nobody: "Not recording", watch.Here: "Recording every 5 seconds. All data stays on this computer.", watch.Elsewhere: "Another lagbox is recording. All data stays on this computer.",
+		watch.Nobody: "Not recording", watch.Here: "Recording every 5 seconds.", watch.Elsewhere: "Another lagbox is recording.",
 	}[who])
 	room := width
 	if trouble != nil { // the reason matters more than the keys

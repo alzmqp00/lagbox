@@ -3,7 +3,7 @@
 <style>text{font:14px ui-monospace,"Cascadia Mono","SF Mono",Menlo,Consolas,"DejaVu Sans Mono",monospace;white-space:pre}</style>
 <rect width="859" height="587" rx="6" fill="#1d1b18"/>
 <rect x="34.8" y="18.0" width="8.8" height="19.0" fill="#e5573f"/>
-<text x="51.6" y="32.0" textLength="285.6" fill="#8f8778">2026-12-23 13:47:37, duration 55 s</text>
+<text x="51.6" y="32.0" textLength="285.6" fill="#8f8778">2026-12-23 14:29:28, duration 55 s</text>
 <rect x="34.8" y="37.0" width="8.8" height="19.0" fill="#e5573f"/>
 <text x="51.6" y="51.0" textLength="268.8" fill="#ffffff" font-weight="700">Your computer was out of memory.</text>
 <text x="51.6" y="70.0" textLength="739.2" fill="#d3ccbe">Node.js needed 14 GB of the 16 GB in this computer. Windows had to use the disk as extra</text>
@@ -351,23 +351,23 @@
 <rect x="538.8" y="341.0" width="8.8" height="9.5" fill="#5e9fdc"/>
 <rect x="706.8" y="341.0" width="8.8" height="9.5" fill="#dba11c"/>
 <rect x="715.2" y="341.0" width="8.8" height="9.5" fill="#dba11c"/>
-<text x="34.8" y="374.0" textLength="722.4" fill="#8f8778">Last hour                    13:50        14:00        14:10        14:20        14:30</text>
+<text x="34.8" y="374.0" textLength="806.4" fill="#8f8778">Last hour                 14:30        14:40        14:50        15:00        15:10        15:20</text>
 <rect x="34.8" y="398.0" width="142.8" height="19.0" fill="#d3ccbe"/>
 <text x="43.2" y="412.0" textLength="126.0" fill="#1d1b18">Recorded events</text>
 <text x="194.4" y="412.0" textLength="100.8" fill="#8f8778">Measurements</text>
 <text x="320.4" y="412.0" textLength="142.8" fill="#8f8778">Windows event log</text>
 <text x="34.8" y="431.0" textLength="8.4" fill="#dba11c">●</text>
-<text x="51.6" y="431.0" textLength="772.8" fill="#d3ccbe">12-23 14:27     70 s  Memory could not keep up with your pro…  FFmpeg             Noticeable</text>
+<text x="51.6" y="431.0" textLength="772.8" fill="#d3ccbe">12-23 15:09     70 s  Memory could not keep up with your pro…  FFmpeg             Noticeable</text>
 <text x="34.8" y="450.0" textLength="8.4" fill="#5e9fdc">●</text>
-<text x="51.6" y="450.0" textLength="739.2" fill="#d3ccbe">12-23 14:08    4 min  MSVC was using your whole processor.     MSVC               Slight</text>
+<text x="51.6" y="450.0" textLength="739.2" fill="#d3ccbe">12-23 14:50    4 min  MSVC was using your whole processor.     MSVC               Slight</text>
 <rect x="34.8" y="455.0" width="806.4" height="19.0" fill="#d3ccbe"/>
-<text x="34.8" y="469.0" textLength="756.0" fill="#1d1b18">● 12-23 13:47     55 s  Your computer was out of memory.         Node.js            Severe</text>
+<text x="34.8" y="469.0" textLength="756.0" fill="#1d1b18">● 12-23 14:29     55 s  Your computer was out of memory.         Node.js            Severe</text>
 <text x="34.8" y="488.0" textLength="8.4" fill="#dba11c">●</text>
-<text x="51.6" y="488.0" textLength="772.8" fill="#d3ccbe">12-23 09:19    2 min  Your disk was overloaded.                Windows antivirus  Noticeable</text>
+<text x="51.6" y="488.0" textLength="772.8" fill="#d3ccbe">12-23 10:01    2 min  Your disk was overloaded.                Windows antivirus  Noticeable</text>
 <text x="34.8" y="507.0" textLength="8.4" fill="#dba11c">●</text>
-<text x="51.6" y="507.0" textLength="772.8" fill="#d3ccbe">12-23 07:39     40 s  Word stopped responding.                 Word               Noticeable</text>
+<text x="51.6" y="507.0" textLength="772.8" fill="#d3ccbe">12-23 08:21     40 s  Word stopped responding.                 Word               Noticeable</text>
 <text x="34.8" y="526.0" textLength="8.4" fill="#dba11c">●</text>
-<text x="51.6" y="526.0" textLength="772.8" fill="#d3ccbe">12-23 05:29    2 min  Python was using your whole processor.   Python             Noticeable</text>
+<text x="51.6" y="526.0" textLength="772.8" fill="#d3ccbe">12-23 06:11    2 min  Python was using your whole processor.   Python             Noticeable</text>
 <text x="34.8" y="564.0" textLength="16.8" fill="#ffffff" font-weight="700">↑↓</text>
 <text x="60.0" y="564.0" textLength="50.4" fill="#8f8778">Select</text>
 <text x="135.6" y="564.0" textLength="25.2" fill="#ffffff" font-weight="700">Esc</text>
@@ -380,4 +380,5 @@
 <text x="454.8" y="564.0" textLength="50.4" fill="#8f8778">Period</text>
 <text x="530.4" y="564.0" textLength="8.4" fill="#ffffff" font-weight="700">Q</text>
 <text x="547.2" y="564.0" textLength="33.6" fill="#8f8778">Quit</text>
+<text x="622.8" y="564.0" textLength="218.4" fill="#8f8778">Recording every 5 seconds.</text>
 </svg>

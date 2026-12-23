@@ -22,8 +22,7 @@ var japanese = Language{
   -lang en            今回だけ別の言語を使います
   -version            バージョンを表示します
 
-記録に含まれるのはプログラム名と数値だけです。このコンピューターの外には出ません。
-最大 20 MB で、次の場所に保存されます:
+記録は最大 20 MB で、次の場所に保存されます:
   %s
 `,
 	again: "再び発生した場合は、",
@@ -345,8 +344,8 @@ var japanese = Language{
 		`Once is not a concern\. If it keeps happening, check what is busy each time\.`, `一度だけなら心配ありません。繰り返し起こる場合は、そのたびに何が動いているかを確認してください。`,
 		`Close windows that play video or show 3D content\.`, `動画を再生している、または 3D コンテンツを表示しているウィンドウを閉じてください。`,
 		`If (.+) is a game that stutters, lower the resolution or the detail settings\. If it is not a game, close the window that causes this\.`, `$1がゲームで、動きがカクつく場合は、解像度か画質の設定を下げてください。ゲームでない場合は、原因となっているウィンドウを閉じてください。`,
-		`If it still feels slow, the cause may be the network, the graphics card or the program itself\. These cannot be checked here\.`, `それでも遅く感じる場合は、ネットワーク、グラフィックス カード、またはプログラム自体が原因の可能性があります。これらはここでは確認できません。`,
-		`If it still feels slow, the cause may be the network or the program itself\. These cannot be checked here\.`, `それでも遅く感じる場合は、ネットワークかプログラム自体が原因の可能性があります。これらはここでは確認できません。`,
+		`If it still feels slow, the cause may be the network, the graphics card or the program itself\.`, `それでも遅く感じる場合は、ネットワーク、グラフィックス カード、またはプログラム自体が原因の可能性があります。`,
+		`If it still feels slow, the cause may be the network or the program itself\.`, `それでも遅く感じる場合は、ネットワークかプログラム自体が原因の可能性があります。`,
 		`If it feels slow, the cause may be in those parts, or in the network\.`, `遅く感じる場合は、測定できなかった部分かネットワークが原因の可能性があります。`,
 		`Run lagbox while it is slow, to see whether this continues\.`, `動作が遅いときに lagbox を実行して、この状態が続いているかを確認してください。`,
 		`Do not close it, because it is part of the system\. It usually finishes by itself; if it does not, restart the computer\.`, `システムの一部なので閉じないでください。通常は自然に終了します。終了しない場合は、コンピューターを再起動してください。`,
@@ -369,15 +368,15 @@ var japanese = Language{
 		"%.0f seconds":                               "%.0f秒",
 		"%.0f minutes":                               "%.0f分",
 		"%.1f hours":                                 "%.1f時間",
-		"This folder may belong to somebody else: %s":                                                                                         "このフォルダーは別のユーザーのものかもしれません: %s",
-		"\n  Nothing was overloaded for 20 seconds or longer between %s and %s.\n\n":                                                          "\n  %sから%sまで、20 秒以上続いた過負荷はありませんでした。\n\n",
-		"If something felt slow, the cause may have been the network or the program itself. These cannot be checked here.":                    "遅く感じた場合は、ネットワークかプログラム自体が原因だった可能性があります。これらはここでは確認できません。",
-		"If something felt slow, the cause may have been the network, the graphics card or the program itself. These cannot be checked here.": "遅く感じた場合は、ネットワーク、グラフィックス カード、またはプログラム自体が原因だった可能性があります。これらはここでは確認できません。",
-		"\n  There is no record of that time.\n\n  Keep `lagbox record` running to capture the next slowdown.\n\n":                            "\n  その時間帯の記録はありません。\n\n  `lagbox record` を実行したままにすると、次に遅くなったときの状況を記録できます。\n\n",
-		"Recording. After a slowdown, open another terminal and run: lagbox back 10m":                                                         "記録しています。動作が遅くなったら、別のターミナルを開いて次を実行してください: lagbox back 10m",
-		"This moment could not be recorded. Trying again:":                                                                                    "この時点のデータを記録できませんでした。再試行します:",
-		"\n  Windows has recorded no overheating, crashes or disk errors in the last three months.\n\n":                                       "\n  過去3か月間、Windows は過熱、異常終了、ディスク エラーを記録していません。\n\n",
-		"Recorded by Windows in the last three months":                                                                                        "過去3か月間に Windows が記録した出来事",
+		"This folder may belong to somebody else: %s":                                                              "このフォルダーは別のユーザーのものかもしれません: %s",
+		"\n  Nothing was overloaded for 20 seconds or longer between %s and %s.\n\n":                               "\n  %sから%sまで、20 秒以上続いた過負荷はありませんでした。\n\n",
+		"If something felt slow, the cause may have been the network or the program itself.":                       "遅く感じた場合は、ネットワークかプログラム自体が原因だった可能性があります。",
+		"If something felt slow, the cause may have been the network, the graphics card or the program itself.":    "遅く感じた場合は、ネットワーク、グラフィックス カード、またはプログラム自体が原因だった可能性があります。",
+		"\n  There is no record of that time.\n\n  Keep `lagbox record` running to capture the next slowdown.\n\n": "\n  その時間帯の記録はありません。\n\n  `lagbox record` を実行したままにすると、次に遅くなったときの状況を記録できます。\n\n",
+		"Recording. After a slowdown, open another terminal and run: lagbox back 10m":                              "記録しています。動作が遅くなったら、別のターミナルを開いて次を実行してください: lagbox back 10m",
+		"This moment could not be recorded. Trying again:":                                                         "この時点のデータを記録できませんでした。再試行します:",
+		"\n  Windows has recorded no overheating, crashes or disk errors in the last three months.\n\n":            "\n  過去3か月間、Windows は過熱、異常終了、ディスク エラーを記録していません。\n\n",
+		"Recorded by Windows in the last three months":                                                             "過去3か月間に Windows が記録した出来事",
 		"%d times since %s": "%[2]s以降 %[1]d回",
 		"Some of these events can lead to data loss. Back up important files.": "これらの出来事の中には、データが失われるおそれのあるものがあります。重要なファイルをバックアップしてください。",
 		"%s, recorded by Windows: %s":                                          "%s、Windows の記録: %s",
@@ -386,12 +385,12 @@ var japanese = Language{
 		"The record is deleted.":                                               "記録を削除しました。",
 		"a terminal":                                                           "ターミナル",
 		"PowerShell":                                                           " PowerShell ",
-		"\n  lagbox does not change your computer by itself.\n  Run this in %s to start recording whenever you log in:\n\n%s\n\n  To undo it:\n\n%s\n\n  Do not move the program afterwards. It is stored here:\n  %s\n\n": "\n  lagbox はコンピューターの設定を自動では変更しません。\n  次の内容を%sで実行すると、サインインするたびに記録が始まります:\n\n%s\n\n  元に戻すには:\n\n%s\n\n  実行した後はプログラムを移動しないでください。現在の場所:\n  %s\n\n",
+		"\n  Run this in %s to start recording whenever you log in:\n\n%s\n\n  To undo it:\n\n%s\n\n  Do not move the program afterwards. It is stored here:\n  %s\n\n": "\n  次の内容を%sで実行すると、サインインするたびに記録が始まります:\n\n%s\n\n  元に戻すには:\n\n%s\n\n  実行した後はプログラムを移動しないでください。現在の場所:\n  %s\n\n",
 
 		// the window
 		"&File": "ファイル(&F)", "&Check now": "今すぐ確認(&C)", "Copy &report": "レポートのコピー(&R)", "&Delete the record...": "記録の削除(&D)...", "E&xit": "終了(&X)",
 		"Start at &login...": "サインイン時に起動(&L)...", "&Notify me after a severe slowdown": "重大な問題の後に通知する(&N)",
-		"lagbox does not change your computer by itself. To let Windows start it when you log in:\n\n1. Press Windows+R, type shell:startup and press Enter. A folder opens.\n2. Hold the Alt key and drag %[1]s into that folder. This creates a shortcut.\n\nFrom the next login on, lagbox records next to the clock. To undo it, delete the shortcut.\n\n%[1]s is here and should stay here:\n%[2]s": "lagbox はコンピューターの設定を自動では変更しません。Windows へのサインイン時に起動するには:\n\n1. Windows+R キーを押し、shell:startup と入力して Enter キーを押します。フォルダーが開きます。\n2. Alt キーを押しながら %[1]s をそのフォルダーにドラッグします。ショートカットが作成されます。\n\n次回のサインインから、lagbox は通知領域で記録を行います。元に戻すには、ショートカットを削除してください。\n\n%[1]s は次の場所にあります。移動しないでください:\n%[2]s",
+		"To let Windows start it when you log in:\n\n1. Press Windows+R, type shell:startup and press Enter. A folder opens.\n2. Hold the Alt key and drag %[1]s into that folder. This creates a shortcut.\n\nFrom the next login on, lagbox records next to the clock. To undo it, delete the shortcut.\n\n%[1]s is here and should stay here:\n%[2]s": "Windows へのサインイン時に起動するには:\n\n1. Windows+R キーを押し、shell:startup と入力して Enter キーを押します。フォルダーが開きます。\n2. Alt キーを押しながら %[1]s をそのフォルダーにドラッグします。ショートカットが作成されます。\n\n次回のサインインから、lagbox は通知領域で記録を行います。元に戻すには、ショートカットを削除してください。\n\n%[1]s は次の場所にあります。移動しないでください:\n%[2]s",
 		"&View": "表示(&V)", "Minimise to the notification &area": "通知領域に最小化(&A)",
 		"&Language": "言語 (&Language)", "&System language": "システムの言語(&S)",
 		"&Help": "ヘルプ(&H)", "&About lagbox": "lagbox のバージョン情報(&A)", "&Open lagbox": "lagbox を開く(&O)",
@@ -415,8 +414,8 @@ var japanese = Language{
 		"Item": "項目", "Value": "値", "Normal range": "正常な範囲",
 		"Last occurred": "最終発生日時", "Count": "回数", "Description": "説明",
 
-		"Recording every 5 seconds. All data stays on this computer.":   "5秒ごとに記録しています。データはこのコンピューター内にのみ保存されます。",
-		"Another lagbox is recording. All data stays on this computer.": "別の lagbox が記録中です。データはこのコンピューター内にのみ保存されます。",
+		"Recording every 5 seconds.":               "5秒ごとに記録しています。",
+		"Another lagbox is recording.":             "別の lagbox が記録中です。",
 		"Not recorded: %s":                         "記録なし: %s",
 		"%q is unknown; see lagbox help":           "%q は不明です。lagbox help をご覧ください。",
 		"%q is not a time; try 14:32":              "%q は時刻ではありません。例: 14:32",
@@ -428,9 +427,9 @@ var japanese = Language{
 		"Not recording":               "記録していません",
 		"Record since %s":             "記録開始: %s",
 		"The report has been copied.": "レポートをコピーしました。",
-		"Delete everything that has been recorded so far? This cannot be undone.": "これまでの記録をすべて削除しますか? この操作は元に戻せません。",
-		"The record is in use by another lagbox. Close that one first.":           "別の lagbox が記録を使用しています。先にそちらを閉じてください。",
-		"lagbox %s\n\nExplains why a computer is slow, also after the fact.\n\nIt does not use the network, changes nothing on the computer and needs no administrator rights. The record holds program names and numbers only.\n\nLicence: MIT\ngithub.com/alzmqp00/lagbox": "lagbox %s\n\nコンピューターが遅い原因を説明します。後から調べることもできます。\n\nネットワークを使わず、コンピューターの設定を変更せず、管理者権限も必要ありません。記録に含まれるのはプログラム名と数値だけです。\n\nライセンス: MIT\ngithub.com/alzmqp00/lagbox",
+		"Delete everything that has been recorded so far? This cannot be undone.":                                        "これまでの記録をすべて削除しますか? この操作は元に戻せません。",
+		"The record is in use by another lagbox. Close that one first.":                                                  "別の lagbox が記録を使用しています。先にそちらを閉じてください。",
+		"lagbox %s\n\nExplains why a computer is slow, also after the fact.\n\nLicence: MIT\ngithub.com/alzmqp00/lagbox": "lagbox %s\n\nコンピューターが遅い原因を説明します。後から調べることもできます。\n\nライセンス: MIT\ngithub.com/alzmqp00/lagbox",
 
 		"Processor load": "プロセッサ使用率", "Processor speed (relative to nominal)": "プロセッサの速度 (基本速度比)", "Guaranteed processor performance": "保証されたプロセッサ性能", "Processor power": "プロセッサの消費電力",
 		"Long-term power limit": "長時間の電力制限", "Processor temperature": "プロセッサの温度", "Scheduling delay": "スケジューリングの遅延", "Interrupts and drivers (busiest core)": "割り込みとドライバー (最も忙しいコア)",

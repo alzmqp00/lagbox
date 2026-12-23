@@ -1,6 +1,6 @@
 // Package notes finds, in the records the operating system keeps about itself,
 // the few entries that explain a slow, freezing or suddenly switched off
-// computer, and says each in one sentence.
+// computer, and says what each means.
 //
 // A record also names the computer, users and files. None of that may leave
 // this package, so only chosen fields are ever copied into a note.
